@@ -206,3 +206,76 @@ describe('PalazzoProgramClient live input', () => {
     h.client.stop();
   });
 });
+
+// gaulatti/palazzo#70: Palazzo reports live input as an event when it changes, and on each heartbeat. A reading from an
+// event or heartbeat refreshes the freshness window; an older Palazzo's heartbeat leaves the snapshot's window to run out.
+describe('PalazzoProgramClient live input from events (gaulatti/palazzo#70)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('reads a live.changed event at once, without waiting for a snapshot', async () => {
+    const h = harness(true);
+    h.client.start();
+    await settle();
+    h.push(event(1, 'snapshot', { state: state(1, true, { onAir: false }) }));
+    await settle();
+    expect(h.client.getStatus()).toMatchObject({ live: { onAir: false } });
+
+    h.push(event(2, 'live.changed', { onAir: true }));
+    await settle();
+    expect(h.client.getStatus()).toMatchObject({ live: { onAir: true } });
+    expect(h.client.liveFresh()).toBe(true);
+    expect(h.statuses.at(-1)).toMatchObject({ live: { onAir: true } });
+    h.client.stop();
+  });
+
+  it('keeps the reading fresh past the snapshot window through each heartbeat', async () => {
+    const h = harness(true);
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    h.client.start();
+    await settle();
+    h.push(event(1, 'snapshot', { state: state(1, true, { onAir: false }) }));
+    await settle();
+
+    // Past the snapshot's window: a snapshot-only reading now reads as unknown.
+    clock.mockReturnValue(1_000_000 + PALAZZO_EVENT_IDLE_MS + 60_000);
+    expect(h.client.liveFresh()).toBe(false);
+    expect(h.client.getStatus()).not.toHaveProperty('live');
+
+    // A heartbeat that carries the reading renews it, and live input shows as on.
+    h.push(event(2, 'heartbeat', { liquidsoapSequence: 2, liveOnAir: true }));
+    await settle();
+    expect(h.client.liveFresh()).toBe(true);
+    expect(h.client.getStatus()).toMatchObject({ live: { onAir: true } });
+    h.client.stop();
+  });
+
+  it('leaves the snapshot window to run out on a heartbeat from an older Palazzo', async () => {
+    const h = harness(true);
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(2_000_000);
+    h.client.start();
+    await settle();
+    h.push(event(1, 'snapshot', { state: state(1, true, { onAir: false }) }));
+    await settle();
+
+    clock.mockReturnValue(2_000_000 + PALAZZO_EVENT_IDLE_MS + 60_000);
+    h.push(event(2, 'heartbeat', { liquidsoapSequence: 2 }));
+    await settle();
+    expect(h.client.liveFresh()).toBe(false);
+    expect(h.client.getStatus()).not.toHaveProperty('live');
+    h.client.stop();
+  });
+
+  it('ignores a live reading that is not a boolean', async () => {
+    const h = harness(true);
+    h.client.start();
+    await settle();
+    h.push(event(1, 'snapshot', { state: state(1, true, { onAir: false }) }));
+    await settle();
+
+    h.push(event(2, 'live.changed', { onAir: 'yes' }));
+    h.push(event(3, 'heartbeat', { liquidsoapSequence: 3, liveOnAir: 1 }));
+    await settle();
+    expect(h.client.getStatus()).toMatchObject({ live: { onAir: false } });
+    h.client.stop();
+  });
+});

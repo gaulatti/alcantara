@@ -145,6 +145,17 @@ export class PalazzoProgramClient {
     };
   }
 
+  /** Records a live reading from an event; anything but a boolean is ignored (an older Palazzo, a malformed field). */
+  private recordLiveReading(onAir: unknown): void {
+    if (typeof onAir !== 'boolean') return;
+    const changed = this.live?.onAir !== onAir;
+    this.live = { onAir };
+    this.liveReportedAt = Date.now();
+    if (changed) {
+      this.options.callbacks.onStatus(this.options.programId, this.getStatus());
+    }
+  }
+
   /**
    * Whether the live input reading is fresh enough to show (gaulatti/palazzo#48). Palazzo reports it only in a
    * snapshot, and sends no event when it changes, so a reading is trusted only while the stream is heard and the
@@ -473,6 +484,10 @@ export class PalazzoProgramClient {
 
     this.lastSequence = event.sequence;
     this.touch(event);
+    // Live input from Palazzo's own events (gaulatti/palazzo#70): a change, and each heartbeat's reading. Either
+    // refreshes the reading and its freshness window; a heartbeat without the field leaves it to the snapshot.
+    if (event.type === 'live.changed') this.recordLiveReading(event.data?.onAir);
+    else if (event.type === 'heartbeat') this.recordLiveReading(event.data?.liveOnAir);
     if (event.type === 'telemetry.disconnected') this.setPlayout('down');
     else if (event.type === 'telemetry.connected') this.setPlayout('up');
     // Palazzo emits levels, position and heartbeat only from a Liquidsoap sample (after its telemetry.connected), so

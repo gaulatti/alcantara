@@ -114,6 +114,7 @@ export type PalazzoPlaybackEventType =
   | 'instant.ended'
   | 'playback.position'
   | 'audio.levels'
+  | 'live.changed'
   | 'heartbeat'
   | 'replay.gap';
 
@@ -424,6 +425,7 @@ const EVENT_TYPES: ReadonlySet<string> = new Set<PalazzoPlaybackEventType>([
   'playback.position',
   'audio.levels',
   'heartbeat',
+  'live.changed',
   'replay.gap',
 ]);
 
