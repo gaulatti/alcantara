@@ -486,8 +486,10 @@ export class PalazzoProgramClient {
     this.touch(event);
     // Live input from Palazzo's own events (gaulatti/palazzo#70): a change, and each heartbeat's reading. Either
     // refreshes the reading and its freshness window; a heartbeat without the field leaves it to the snapshot.
-    if (event.type === 'live.changed') this.recordLiveReading(event.data?.onAir);
-    else if (event.type === 'heartbeat') this.recordLiveReading(event.data?.liveOnAir);
+    if (event.type === 'live.changed')
+      this.recordLiveReading(event.data?.onAir);
+    else if (event.type === 'heartbeat')
+      this.recordLiveReading(event.data?.liveOnAir);
     if (event.type === 'telemetry.disconnected') this.setPlayout('down');
     else if (event.type === 'telemetry.connected') this.setPlayout('up');
     // Palazzo emits levels, position and heartbeat only from a Liquidsoap sample (after its telemetry.connected), so
