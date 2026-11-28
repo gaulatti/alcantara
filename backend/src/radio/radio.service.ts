@@ -1101,8 +1101,10 @@ export class RadioService {
     const settings = await this.requireRadioSettings(programId);
     // Outside the try: a missing address is Alcántara's configuration, not a Palazzo failure.
     const url = this.palazzoUrl(settings);
+    // The song on air, so Palazzo stops only that playback (gaulatti/palazzo#69). Unknown: the stop is unscoped, as before.
+    const playbackId = await this.songOnAirId(programId);
     try {
-      await this.palazzo.stopSong(url, programId);
+      await this.palazzo.stopSong(url, programId, playbackId);
     } catch (error) {
       this.logMachineFailure('stopSong', programId, error);
       throw palazzoCommandFailure('song stop', error);
@@ -1155,6 +1157,15 @@ export class RadioService {
     } catch (error) {
       this.logMachineFailure('getMixer', programId, error);
       throw new BadGatewayException('Palazzo mixer state is unavailable');
+    }
+  }
+
+  /** The playback id of the song on air, or undefined when it cannot be read or nothing is on air. */
+  private async songOnAirId(programId: string): Promise<string | undefined> {
+    try {
+      return (await this.getPlaybackState(programId)).track?.playbackRequestId;
+    } catch {
+      return undefined;
     }
   }
 

@@ -1598,10 +1598,35 @@ describe('RadioService coverage', () => {
   });
 
   describe('machine command wrappers', () => {
-    it('stops the song', async () => {
+    it('stops the song, naming the playback on air (gaulatti/palazzo#69)', async () => {
       const { service, palazzo } = build();
+      palazzo.getPlaybackState.mockResolvedValue({
+        track: { playbackRequestId: 'p-1' },
+      });
       await service.stopSong('p');
-      expect(palazzo.stopSong).toHaveBeenCalledWith('http://palazzo:3100', 'p');
+      expect(palazzo.stopSong).toHaveBeenCalledWith(
+        'http://palazzo:3100',
+        'p',
+        'p-1',
+      );
+    });
+
+    it('stops unscoped when the song on air cannot be read or nothing is on air', async () => {
+      const { service, palazzo } = build();
+      palazzo.getPlaybackState.mockRejectedValueOnce(new Error('down'));
+      await service.stopSong('p');
+      expect(palazzo.stopSong).toHaveBeenLastCalledWith(
+        'http://palazzo:3100',
+        'p',
+        undefined,
+      );
+      palazzo.getPlaybackState.mockResolvedValueOnce({ track: null });
+      await service.stopSong('p');
+      expect(palazzo.stopSong).toHaveBeenLastCalledWith(
+        'http://palazzo:3100',
+        'p',
+        undefined,
+      );
     });
 
     it('maps stop song failures and logs unknown reasons as unavailable', async () => {
