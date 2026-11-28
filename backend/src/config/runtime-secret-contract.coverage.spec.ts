@@ -168,9 +168,9 @@ describe('runtime secret contract', () => {
       ['1', JSON.stringify({ '1': 'not base64!' })],
       ['1', JSON.stringify({ '1': Buffer.alloc(16).toString('base64') })],
     ])('rejects version %p with keys %p', (version, keys) => {
-      expect(() =>
-        validateExternalSourceEncryption(version, keys as string | undefined),
-      ).toThrow(malformed);
+      expect(() => validateExternalSourceEncryption(version, keys)).toThrow(
+        malformed,
+      );
     });
   });
 

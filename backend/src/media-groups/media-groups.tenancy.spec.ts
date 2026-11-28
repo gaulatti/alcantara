@@ -15,8 +15,7 @@ describe('media groups scoped to a team, against Postgres', () => {
   const page = { page: 1, limit: 0 };
   let prisma: PrismaService;
 
-  const service = () =>
-    new MediaGroupsService(prisma as PrismaService, noRecorder());
+  const service = () => new MediaGroupsService(prisma, noRecorder());
 
   beforeAll(async () => {
     process.env.DATABASE_URL ||= CI_DATABASE_URL;

@@ -59,10 +59,10 @@ describe('media assets and labels scoped to a team, against Postgres', () => {
       );
     const asset = await create(mine, 'mine');
     const foreign = await create(theirs, 'theirs');
-    const label = (await service().createLabel(
+    const label = await service().createLabel(
       { name: `${search} label` },
       mine,
-    ))!;
+    );
 
     const all = (await service().findAll(page, unscoped)).data;
     expect(all).toHaveLength(2);

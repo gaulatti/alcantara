@@ -20,7 +20,7 @@ describe('scenes scoped to a team, against Postgres', () => {
   let layoutId = 0;
 
   const service = () =>
-    new ScenesService(prisma as PrismaService, programs as never, {} as never);
+    new ScenesService(prisma, programs as never, {} as never);
 
   beforeAll(async () => {
     process.env.DATABASE_URL ||= CI_DATABASE_URL;

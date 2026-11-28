@@ -2,8 +2,6 @@ import { BadRequestException } from '@nestjs/common';
 import {
   DEFAULT_PRODUCTION_TEMPLATE_ORIGINS,
   PROGRAM_TEMPLATE_SIGNALS,
-  PROGRAM_TEMPLATE_V2_CAPABILITIES,
-  PROGRAM_TEMPLATE_V2_SIGNALS,
   ProgramTemplateService,
   V2_ONLY_SIGNALS,
   getApprovedTemplateOrigins,

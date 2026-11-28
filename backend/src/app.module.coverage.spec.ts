@@ -24,9 +24,9 @@ describe('AppModule metadata', () => {
   });
 
   it('imports the platform modules and a global ConfigModule', async () => {
-    const imports = (await Promise.all(
+    const imports = await Promise.all(
       Reflect.getMetadata('imports', AppModule) as unknown[],
-    )) as unknown[];
+    );
     expect(imports).toEqual(
       expect.arrayContaining([
         ObservabilityModule,

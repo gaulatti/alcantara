@@ -3,7 +3,6 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { lastValueFrom, of, throwError } from 'rxjs';
 import { ManagedMetricsService } from './managed-metrics.service';
 import { MetricsTokenGuard } from './metrics-token.guard';
 

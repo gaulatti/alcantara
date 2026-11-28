@@ -10,7 +10,6 @@ import {
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { listenOnLoopback } from './loopback-supertest';
-import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { DEPLOY_CANDIDATE_ENV } from '../src/config/deploy-candidate';
 import { PrismaService } from '../src/prisma.service';
