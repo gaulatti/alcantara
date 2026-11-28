@@ -39,8 +39,8 @@ describe('songs scoped to a team, against Postgres', () => {
   });
 
   it("creates, reads, changes and removes only the team's songs", async () => {
-    const mine = (await service().create(song('mine'), team))!;
-    const theirs = (await service().create(song('theirs'), other))!;
+    const mine = await service().create(song('mine'), team);
+    const theirs = await service().create(song('theirs'), other);
     expect(mine.teamId).toBe(team);
     await expect(
       prisma.mediaAsset.findUnique({ where: { id: mine.assetId! } }),

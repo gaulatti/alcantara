@@ -15,8 +15,7 @@ describe('stingers scoped to a team, against Postgres', () => {
   let prisma: PrismaService;
   const created: number[] = [];
 
-  const service = () =>
-    new StingersService(prisma as PrismaService, noRecorder());
+  const service = () => new StingersService(prisma, noRecorder());
   const input = (name: string) => ({
     name,
     videoUrl: `https://media.test/${name}.webm`,

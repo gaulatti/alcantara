@@ -439,7 +439,7 @@ describe('a legacy slideshow label', () => {
 describe('plans for a target with unusual data', () => {
   it('names a scene whose settings are empty as no reader, and an asset with no capability', async () => {
     const { programs, services, plan } = build();
-    const state = (await programs.listPrograms())[0] as any;
+    const state = (await programs.listPrograms())[0];
     state.scenes[0].scene.metadata = null;
     programs.listPrograms.mockResolvedValue([state]);
     services.assets.findOne.mockResolvedValue({ ...asset, capabilities: [] });

@@ -135,10 +135,7 @@ describe('runtime secret payload and private service boundaries', () => {
     'rejects malformed or incomplete versioned encryption configuration (%#)',
     (version, keys) => {
       expect(() =>
-        validateExternalSourceEncryption(
-          version as string,
-          JSON.stringify(keys),
-        ),
+        validateExternalSourceEncryption(version, JSON.stringify(keys)),
       ).toThrow('External source encryption configuration is malformed');
     },
   );

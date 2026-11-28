@@ -535,7 +535,7 @@ describe('ProgramService part 3 (scene/media/stinger/instant/stream)', () => {
           state: makeState({ scenes: [{ sceneId: 4, scene }] }),
         });
         jest.spyOn(service, 'broadcastUpdate').mockReturnValue(undefined);
-        const result = await service.stageScene(id as number | null);
+        const result = await service.stageScene(id);
         expect(prisma.programState.update).toHaveBeenCalledWith({
           where: { id: 1 },
           data: { stagedSceneId: null },

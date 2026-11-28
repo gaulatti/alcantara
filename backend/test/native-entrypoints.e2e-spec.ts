@@ -118,7 +118,7 @@ describe('native command entry points and real local migration transactions', ()
     expect(result.status).toBe(0);
     expect(result.stdout).toBe('Alcantara production secret contract passed\n');
     expect(result.stderr).toBe('');
-    for (const value of Object.values(fixture) as string[])
+    for (const value of Object.values(fixture))
       expect(result.stdout).not.toContain(value);
   });
 

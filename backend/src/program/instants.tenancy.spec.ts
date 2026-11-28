@@ -47,8 +47,8 @@ describe('instants scoped to a team, against Postgres', () => {
   });
 
   it("creates, reads, changes and deletes only the team's instants", async () => {
-    const mine = (await service().createInstant(clip('mine'), team))!;
-    const theirs = (await service().createInstant(clip('theirs'), other))!;
+    const mine = await service().createInstant(clip('mine'), team);
+    const theirs = await service().createInstant(clip('theirs'), other);
     created.push(mine.id, theirs.id);
     expect(mine.teamId).toBe(team);
     await expect(

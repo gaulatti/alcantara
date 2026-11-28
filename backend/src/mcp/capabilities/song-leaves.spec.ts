@@ -19,7 +19,7 @@ const spec = specNamed(
   new SongLeavesMcpTools(programs as never).specs(),
   'program_remove_program_song_leaves_by_id',
 );
-const schema = z.object(spec.shape as z.ZodRawShape);
+const schema = z.object(spec.shape);
 
 beforeEach(() => {
   jest.resetAllMocks();
