@@ -278,4 +278,20 @@ describe('PalazzoProgramClient live input from events (gaulatti/palazzo#70)', ()
     expect(h.client.getStatus()).toMatchObject({ live: { onAir: false } });
     h.client.stop();
   });
+
+  it('does not report a status for a reading that repeats the last one', async () => {
+    const h = harness(true);
+    h.client.start();
+    await settle();
+    h.push(event(1, 'snapshot', { state: state(1, true, { onAir: true }) }));
+    await settle();
+    const before = h.statuses.length;
+
+    h.push(event(2, 'heartbeat', { liquidsoapSequence: 2, liveOnAir: true }));
+    h.push(event(3, 'live.changed', { onAir: true }));
+    await settle();
+    expect(h.statuses.length).toBe(before);
+    expect(h.client.getStatus()).toMatchObject({ live: { onAir: true } });
+    h.client.stop();
+  });
 });
