@@ -585,7 +585,7 @@ describe('SongsService generic chart fields and identity', () => {
   });
 
   it('creates song with externalChart fields and upserts SongChartIdentity', async () => {
-    const { service, prisma, tx } = build();
+    const { service, tx } = build();
     (tx as any).songChartIdentity = { upsert: jest.fn() };
     tx.song.create.mockResolvedValue({
       ...base,
