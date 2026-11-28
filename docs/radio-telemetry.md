@@ -756,8 +756,10 @@ instead of holding the operator's request until it answers. A retryable command 
 with its own bound, except after a timeout: a timed-out attempt may still reach Palazzo late, so only a read, a PUT
 of the whole state, or a command with an idempotency key is sent again then. A song stop, an instant stop and a next
 withdrawal carry no key, and Palazzo cannot scope them to one playback, so a late first stop plus its retry could
-stop the song that followed. They fail after the first timeout instead, so a frozen engine answers an operator's
-stop in about 10 s. They still retry a server error (429 or 5xx) or a refused connection, which Palazzo answered or
+stop the song that followed. A song stop sends the playback id on the air (gaulatti/palazzo#69), so a Palazzo that
+scopes stops stops only that playback. A song stop is sent again after a timeout only once this Palazzo has answered
+with a `stopped` field, which shows it scopes stops; a Palazzo without that field is never sent a stop again after a
+timeout. Otherwise the stop fails after the first timeout, so a frozen engine answers an operator's stop in about 10 s. They still retry a server error (429 or 5xx) or a refused connection, which Palazzo answered or
 never received. The event stream is long-lived and output-monitor has its own 10 s bound, so neither uses this
 one. `filler-prepare` has its own bound (30 s plus 15 s per file, at most 15 minutes) and is not sent again after
 a timeout, because Palazzo prepares every file before it answers (gaulatti/alcantara#20). A caller's own
