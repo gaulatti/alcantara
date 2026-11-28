@@ -15,6 +15,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import { WebrtcService } from './webrtc.service';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
+import { acceptingKey } from '../renderer-keys/renderer-auth.testing';
 
 jest.mock('livekit-server-sdk', () => {
   const actual = jest.requireActual('livekit-server-sdk');
@@ -120,6 +121,8 @@ function setup(config: Record<string, string> = baseConfig) {
     new ConfigService(config),
     prisma as never,
     new ManagedMetricsService(),
+    undefined,
+    acceptingKey(config.WEBRTC_RENDERER_KEY),
   );
   return { service, prisma, livekit };
 }
@@ -131,6 +134,18 @@ function without(...keys: string[]) {
 }
 
 describe('WebrtcService coverage', () => {
+  it('refuses every renderer call when no credential check is provided, whatever key is presented', async () => {
+    const bare = new WebrtcService(
+      new ConfigService(baseConfig),
+      {} as never,
+      new ManagedMetricsService(),
+    );
+    await expect(
+      bare.authorizeFor('on_air', 'any-key', 'station-a'),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(() => bare.authorizeFleet('any-key')).toThrow(UnauthorizedException);
+  });
+
   describe('configuration', () => {
     it('reports enabled only when every credential is present', () => {
       expect(setup().service.getPublicConfig()).toEqual({

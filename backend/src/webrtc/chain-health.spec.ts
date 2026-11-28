@@ -19,6 +19,7 @@ import {
   LIVEKIT_HEALTH_TIMEOUT_MS,
   WebrtcService,
 } from './webrtc.service';
+import { acceptingKey } from '../renderer-keys/renderer-auth.testing';
 
 jest.mock('livekit-server-sdk', () => {
   const actual = jest.requireActual('livekit-server-sdk');
@@ -54,6 +55,8 @@ function setup(values: Record<string, string> = config) {
     new ConfigService(values),
     prisma as never,
     metrics,
+    undefined,
+    acceptingKey(values.WEBRTC_RENDERER_KEY),
   );
   const returns = new ReturnRouterService(webrtc, {} as never, metrics);
   let clock = 1_000_000;

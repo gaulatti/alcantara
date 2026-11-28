@@ -18,6 +18,7 @@ import {
 } from 'livekit-server-sdk';
 import { WebrtcService } from './webrtc.service';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
+import { acceptingKey } from '../renderer-keys/renderer-auth.testing';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const invitationToken = `${id}.fictional-invitation-secret`;
@@ -118,6 +119,11 @@ function fixture(overrides: Record<string, unknown> = {}) {
     new ConfigService({ ...config, ...overrides }),
     prisma as any,
     new ManagedMetricsService(),
+    undefined,
+    acceptingKey(
+      ({ ...config, ...overrides } as Record<string, string | undefined>)
+        .WEBRTC_RENDERER_KEY,
+    ),
   );
   return { service, prisma, invitation: () => invitation };
 }

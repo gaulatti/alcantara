@@ -1195,9 +1195,9 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * A program endpoint's renderer credential: that program's key, or the shared key until it is removed
-   * (gaulatti/alcantara#884). Returns the program's id. A program id that is not valid is refused as before, after
-   * the credential is checked against the shared key alone.
+   * A program endpoint's renderer credential: that program's own key (gaulatti/alcantara#884). Returns the program's
+   * id. A program id that is not valid matches no key, so it is refused as a missing credential, before anything else.
+   * Without the credential check (a module that does not provide it) every request is refused.
    */
   async authorizeFor(
     endpoint: RendererAuthEndpoint,
@@ -1207,27 +1207,21 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
     let programId: string;
     try {
       programId = this.normalizeProgramId(programIdValue);
-    } catch (error) {
-      this.requireRendererKey(rendererKey);
-      throw error;
+    } catch {
+      throw new UnauthorizedException('Renderer credential required.');
     }
-    if (this.rendererAuth) {
-      await this.rendererAuth.authorizeProgram(
-        endpoint,
-        rendererKey,
-        programId,
-      );
-    } else {
-      this.requireRendererKey(rendererKey);
-    }
+    if (!this.rendererAuth)
+      throw new UnauthorizedException('Renderer credential required.');
+    await this.rendererAuth.authorizeProgram(endpoint, rendererKey, programId);
     return programId;
   }
 
-  /** The return runner's cross-program router list: the fleet key, or the shared key until it is removed. */
+  /** The return runner's cross-program router list: the fleet key. */
   authorizeFleet(rendererKey: string | undefined) {
     this.requireConfiguration();
-    if (this.rendererAuth) this.rendererAuth.authorizeFleet(rendererKey);
-    else this.requireRendererKey(rendererKey);
+    if (!this.rendererAuth)
+      throw new UnauthorizedException('Renderer credential required.');
+    this.rendererAuth.authorizeFleet(rendererKey);
   }
 
   /**
@@ -1969,13 +1963,6 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
       leftBuffer.length === rightBuffer.length &&
       timingSafeEqual(leftBuffer, rightBuffer)
     );
-  }
-
-  private requireRendererKey(rendererKey: string | undefined) {
-    const expected = this.config.get<string>('WEBRTC_RENDERER_KEY') ?? '';
-    if (!expected || !rendererKey || !this.safeEqual(rendererKey, expected)) {
-      throw new UnauthorizedException('Renderer credential required.');
-    }
   }
 
   private screeningRoomName(invitationId: string) {

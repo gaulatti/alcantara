@@ -1,8 +1,4 @@
-import {
-  ForbiddenException,
-  Logger,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { RendererAuthService } from './renderer-auth.service';
 
@@ -28,15 +24,7 @@ function setup(
 }
 
 describe('RendererAuthService', () => {
-  let warn: jest.SpyInstance;
-  beforeEach(() => {
-    warn = jest
-      .spyOn(Logger.prototype, 'warn')
-      .mockImplementation(() => undefined);
-  });
-  afterEach(() => warn.mockRestore());
-
-  it("takes a program's own key, quietly", async () => {
+  it("takes a program's own key", async () => {
     const { service, keys, metrics } = setup();
     keys.match.mockResolvedValue('program');
     await expect(
@@ -47,7 +35,6 @@ describe('RendererAuthService', () => {
       'program',
       'accepted',
     );
-    expect(warn).not.toHaveBeenCalled();
   });
 
   it("refuses another program's key with 403", async () => {
@@ -63,22 +50,27 @@ describe('RendererAuthService', () => {
     );
   });
 
-  it('takes the shared key, counted and logged with its program and never its value', async () => {
+  it('refuses the shared key, which is no longer a credential, as no credential', async () => {
     const { service, metrics } = setup();
-    await service.authorizeProgram('renderer_state', SHARED, 'station-a');
+    await expect(
+      service.authorizeProgram('renderer_state', SHARED, 'station-a'),
+    ).rejects.toThrow(UnauthorizedException);
     expect(metrics.recordRendererAuth).toHaveBeenCalledWith(
       'renderer_state',
+      'none',
+      'refused',
+    );
+    expect(() => service.authorizeFleet(SHARED)).toThrow(UnauthorizedException);
+    expect(metrics.recordRendererAuth).toHaveBeenCalledWith(
+      'return_routers',
+      'none',
+      'refused',
+    );
+    expect(metrics.recordRendererAuth).not.toHaveBeenCalledWith(
+      expect.anything(),
       'shared',
-      'accepted',
+      expect.anything(),
     );
-    expect(warn).toHaveBeenCalledWith(
-      'Shared renderer key accepted for program station-a on renderer_state',
-    );
-    service.authorizeFleet(SHARED);
-    expect(warn).toHaveBeenCalledWith(
-      'Shared renderer key accepted on return_routers',
-    );
-    expect(JSON.stringify(warn.mock.calls)).not.toContain(SHARED);
   });
 
   it('refuses anything else with 401, a key of another length included', async () => {
@@ -112,12 +104,30 @@ describe('RendererAuthService', () => {
     );
   });
 
-  it('takes no shared or fleet key when none is configured', async () => {
+  it('takes no fleet key when none is configured', () => {
     const { service } = setup({});
-    await expect(
-      service.authorizeProgram('on_air', SHARED, 'station-a'),
-    ).rejects.toThrow(UnauthorizedException);
     expect(() => service.authorizeFleet(FLEET)).toThrow(UnauthorizedException);
+    expect(() => service.authorizeFleet(undefined)).toThrow(
+      UnauthorizedException,
+    );
+  });
+
+  it('counts a program write by its session result, and refuses and counts one with no credential', () => {
+    const { service, metrics } = setup();
+    service.recordSession('audio_meter', 'accepted');
+    expect(metrics.recordRendererAuth).toHaveBeenCalledWith(
+      'audio_meter',
+      'session',
+      'accepted',
+    );
+    expect(() => service.refuseUncredentialed('countdown_complete')).toThrow(
+      UnauthorizedException,
+    );
+    expect(metrics.recordRendererAuth).toHaveBeenCalledWith(
+      'countdown_complete',
+      'none',
+      'refused',
+    );
   });
 
   it('records Object for each dependency whose module is not loaded yet', () => {

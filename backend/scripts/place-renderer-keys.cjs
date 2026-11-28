@@ -186,7 +186,7 @@ async function placeKeys({ entries, issued, dryRun, getSecret, putSecret, valida
     report(
       placed[entry.programId]
         ? `${entry.programId}: version ${entry.version}, kept, already placed`
-        : `${entry.programId}: version ${entry.version}, kept, holder uses shared`,
+        : `${entry.programId}: version ${entry.version}, kept, not placed: its runner and worker have no key until it is rotated`,
     );
   }
   if (!issued.length) return;

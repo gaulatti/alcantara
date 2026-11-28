@@ -28,9 +28,8 @@ type WriteRequest = AuthorizedRequest & {
 
 /**
  * A program write the on-air renderer page makes (gaulatti/alcantara#884): a signed-in session with program.operate,
- * or this program's renderer key (or the shared key until it is removed). A session that fails is refused unless a
- * renderer key is also presented, which then decides. A key that fails is refused.
- * A request with no credential is still accepted, counted and logged with its program until that is refused too.
+ * or this program's renderer key. A session that fails is refused unless a renderer key is also presented, which then
+ * decides. A key that fails, and a request with no credential, are refused.
  */
 @Injectable()
 export class RendererWriteGuard implements CanActivate {
@@ -74,8 +73,7 @@ export class RendererWriteGuard implements CanActivate {
       );
       return true;
     }
-    this.renderer.acceptUncredentialed(endpoint, programId);
-    return true;
+    this.renderer.refuseUncredentialed(endpoint);
   }
 }
 

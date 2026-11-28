@@ -16,6 +16,7 @@ import {
 } from './return-router.service';
 import { ReturnRouterController } from './return-router.controller';
 import { WebrtcService } from './webrtc.service';
+import { acceptingKey } from '../renderer-keys/renderer-auth.testing';
 
 jest.mock('livekit-server-sdk', () => {
   const actual = jest.requireActual('livekit-server-sdk');
@@ -49,6 +50,8 @@ function setup(values: Record<string, string> = config) {
     new ConfigService(values),
     prisma as never,
     metrics,
+    undefined,
+    acceptingKey(values.WEBRTC_RENDERER_KEY),
   );
   const monitor = {
     issue: jest.fn().mockResolvedValue({
@@ -267,8 +270,9 @@ describe('the program audio for the return router', () => {
         'alcantara_webrtc_return_audio_tickets_total{result="rejected"}',
       ),
     ).toMatch(/ 1$/);
+    // No key can match a program id that is not valid, so it is refused as a missing credential.
     await expect(returns.audioTicket(KEY, 'news/main')).rejects.toBeInstanceOf(
-      BadRequestException,
+      UnauthorizedException,
     );
     monitor.issue.mockRejectedValueOnce(
       new BadGatewayException('Radio connection is unavailable'),

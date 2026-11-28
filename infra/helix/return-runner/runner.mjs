@@ -37,17 +37,14 @@ export function readConfig(env) {
 }
 
 /**
- * The runner's renderer keys (gaulatti/alcantara#884): the fleet key for the router list, each program's own key for its
- * page, and the shared key for whichever of those is not configured, until it is removed. At least one of the fleet
- * and shared keys is needed for the list.
+ * The runner's renderer keys (gaulatti/alcantara#884): the fleet key for the router list, and each program's own key
+ * for its page.
  */
 export function readKeys(env) {
-  const value = (name) => (env[name] ?? "").trim();
-  const shared = value("WEBRTC_RENDERER_KEY");
-  const fleet = value("WEBRTC_FLEET_KEY");
-  if (!fleet && !shared) throw new Error("WEBRTC_FLEET_KEY or WEBRTC_RENDERER_KEY is required");
+  const fleet = (env.WEBRTC_FLEET_KEY ?? "").trim();
+  if (!fleet) throw new Error("WEBRTC_FLEET_KEY is required");
   const programs = new Map();
-  const raw = value("WEBRTC_PROGRAM_KEYS");
+  const raw = (env.WEBRTC_PROGRAM_KEYS ?? "").trim();
   if (raw) {
     let parsed;
     try {
@@ -61,17 +58,17 @@ export function readKeys(env) {
       programs.set(programId, key.trim());
     }
   }
-  return { shared, fleet, programs };
+  return { fleet, programs };
 }
 
-/** The key a program's page presents: its own, else the shared key. Empty when it has neither. */
+/** The key a program's page presents: its own. Empty when it has none. */
 export function keyFor(config, programId) {
-  return config.programs.get(programId) ?? config.shared;
+  return config.programs.get(programId) ?? "";
 }
 
 /** Every key the runner holds, for redaction. */
 export function allKeys(config) {
-  return [config.fleet, config.shared, ...config.programs.values()].filter(Boolean);
+  return [config.fleet, ...config.programs.values()].filter(Boolean);
 }
 
 /** Strips what could be a credential: queries, fragments, long token-like strings and the renderer keys themselves. */
@@ -113,7 +110,7 @@ export async function wantedPrograms(config, running, fetchImpl = fetch, last = 
   const query = running.length ? `?running=${running.map(encodeURIComponent).join(",")}` : "";
   const url = `${config.api}/webrtc/return-routers${query}`;
   const response = await fetchImpl(url, {
-    headers: { "X-Renderer-Key": config.fleet || config.shared, ...(last?.etag && last.url === url ? { "If-None-Match": last.etag } : {}) },
+    headers: { "X-Renderer-Key": config.fleet, ...(last?.etag && last.url === url ? { "If-None-Match": last.etag } : {}) },
     signal: AbortSignal.timeout(10_000),
   });
   if (response.status === 304 && last) return { ...last, status: 304 };

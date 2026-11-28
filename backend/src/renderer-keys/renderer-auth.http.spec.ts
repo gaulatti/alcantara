@@ -15,8 +15,8 @@ import { RendererAuthService } from './renderer-auth.service';
 import { RendererKeyService } from './renderer-key.service';
 
 // Every calls endpoint over HTTP, through the real controllers, the calls service and the credential check: a program
-// endpoint takes that program's key, refuses another program's (403), and still takes the shared key; the fleet key
-// works only on the cross-program router list. Fictional values, built here.
+// endpoint takes that program's key and refuses another program's (403); the fleet key works only on the cross-program
+// router list; the old shared key is no credential at all. Fictional values, built here.
 const SHARED = 'shared-key-fictional-built-in-this-test-000';
 const FLEET = 'fleet-key-fictional-built-in-this-test-0000';
 const KEY_A = 'alrk_fictional-key-for-station-a';
@@ -144,9 +144,9 @@ describe('renderer credential on every calls endpoint (HTTP)', () => {
   );
 
   it.each(PROGRAM_ENDPOINTS)(
-    '%s still takes the shared key, until it is removed',
+    '%s refuses the old shared key with 401',
     async (_name, call) => {
-      expect(await call('station-b', SHARED)).toBeLessThan(300);
+      expect(await call('station-b', SHARED)).toBe(401);
     },
   );
 
@@ -159,9 +159,9 @@ describe('renderer credential on every calls endpoint (HTTP)', () => {
     },
   );
 
-  it('takes the fleet key and the shared key on the router list, and refuses a program key there', async () => {
+  it('takes the fleet key on the router list, and refuses the old shared key and a program key there', async () => {
     expect((await get('return-routers', FLEET)).status).toBe(200);
-    expect((await get('return-routers', SHARED)).status).toBe(200);
+    expect((await get('return-routers', SHARED)).status).toBe(401);
     expect((await get('return-routers', KEY_A)).status).toBe(401);
     expect((await get('return-routers')).status).toBe(401);
   });
@@ -182,7 +182,7 @@ describe('renderer credential on every calls endpoint (HTTP)', () => {
           /^alcantara_webrtc_renderer_auth_total\{endpoint="on_air",credential="program",result="accepted"\} [1-9]/,
         ),
         expect.stringMatching(
-          /^alcantara_webrtc_renderer_auth_total\{endpoint="return_audio_ticket",credential="shared",result="accepted"\} [1-9]/,
+          /^alcantara_webrtc_renderer_auth_total\{endpoint="return_audio_ticket",credential="none",result="refused"\} [1-9]/,
         ),
         expect.stringMatching(
           /^alcantara_webrtc_renderer_auth_total\{endpoint="return_routers",credential="fleet",result="accepted"\} 1$/,
@@ -191,6 +191,9 @@ describe('renderer credential on every calls endpoint (HTTP)', () => {
           /^alcantara_webrtc_renderer_auth_total\{endpoint="renderer_state",credential="none",result="refused"\} [1-9]/,
         ),
       ]),
+    );
+    expect(lines.some((line) => line.includes('credential="shared"'))).toBe(
+      false,
     );
     for (const secret of [SHARED, FLEET, KEY_A])
       expect(text).not.toContain(secret);

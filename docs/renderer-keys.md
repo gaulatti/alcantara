@@ -51,18 +51,19 @@ Each endpoint reads `X-Renderer-Key` and the program it acts on (`backend/src/re
 
 | Endpoint | Program | Accepts |
 | --- | --- | --- |
-| `POST /webrtc/renderer-token` | body `programId` | that program's key, or the shared key |
-| `POST /webrtc/renderer-state` | body `programId` | that program's key, or the shared key |
-| `POST /webrtc/renderer-source-token` | body `programId` | that program's key, or the shared key |
-| `POST /webrtc/return-audio-ticket` | body `programId` | that program's key, or the shared key |
-| `GET /webrtc/on-air` and `GET /webrtc/on-air/stream` | query `programId` | that program's key, or the shared key |
-| `GET /webrtc/return-routers` | every program | the fleet key, or the shared key |
+| `POST /webrtc/renderer-token` | body `programId` | that program's key |
+| `POST /webrtc/renderer-state` | body `programId` | that program's key |
+| `POST /webrtc/renderer-source-token` | body `programId` | that program's key |
+| `POST /webrtc/return-audio-ticket` | body `programId` | that program's key |
+| `GET /webrtc/on-air` and `GET /webrtc/on-air/stream` | query `programId` | that program's key |
+| `GET /webrtc/return-routers` | every program | the fleet key |
 
 - A valid key for another program is refused with `403`. Any other credential (the fleet key on a program endpoint, a
-  program key on the router list, a wrong key or none) is refused with `401`.
+  program key on the router list, the old shared key, a wrong key or none) is refused with `401`. A program id that is
+  not valid matches no key, so it is refused with `401` too.
 - The stream answers `401` or `403` before it opens, never as a stream that breaks.
-- The fleet key is the runtime secret's optional `webrtcFleetKey` (`WEBRTC_FLEET_KEY`). The shared key is
-  `webrtcRendererKey` (`WEBRTC_RENDERER_KEY`). Each program's key, for the machines that serve it, is in
+- The fleet key is the runtime secret's `webrtcFleetKey` (`WEBRTC_FLEET_KEY`). The old shared key
+  (`webrtcRendererKey`) is no longer read; its field can be removed from the secret. Each program's key, for the machines that serve it, is in
   `webrtcProgramKeys` (`{ "<programId>": "alrk_…" }`), which the backend never reads: it checks a key by its stored hash.
 
 ## Program writes from the renderer page
@@ -80,21 +81,16 @@ Each takes, in this order:
 - an `Authorization` header: a signed-in session with `program.operate`, checked as on every signed-in route. A token
   that fails is counted as `credential="session"`, `result="refused"`, and refused (`401`/`403`) unless the request
   also presents `X-Renderer-Key`, which then decides (a page whose session expired keeps working on its key);
-- otherwise `X-Renderer-Key`: this program's key, or the shared key until it is removed, as on the calls endpoints;
-- otherwise nothing: still accepted, counted as `credential="none"`, `result="accepted"`, and logged as
-  `Uncredentialed <endpoint> accepted for program <id>`.
+- otherwise `X-Renderer-Key`: this program's key, as on the calls endpoints;
+- otherwise nothing: refused with `401`, counted as `credential="none"`, `result="refused"`.
 
 The program page sends the renderer key it was opened with (`#key=` in its URL, kept for the session) on the countdown
-write. A request with no credential is refused once production shows none on either write for 24 hours:
-`sum(increase(alcantara_webrtc_renderer_auth_total{endpoint=~"audio_meter|countdown_complete",credential="none",result="accepted"}[24h]))`.
+write.
 
 ## Shared-key fallback and its closer
 
-The shared key is accepted on every endpoint until it is removed, and a program write with no credential is still
-accepted. Each such acceptance is counted and logged with its program and endpoint, never with a key's value, so its
-last use shows.
-
-The closer refuses both. It lands only when `scripts/renderer-auth-closer-gate.mjs` exits 0:
+The shared key and a program write with no credential were accepted, counted, until production showed neither for 24
+hours. The closer refuses both. It landed only when `scripts/renderer-auth-closer-gate.mjs` exited 0:
 
 ```sh
 node scripts/renderer-auth-closer-gate.mjs
@@ -121,18 +117,18 @@ whether the fleet and shared keys are present and which programs have a key, nev
 
 - `endpoint`: `renderer_token`, `renderer_state`, `renderer_source_token`, `return_routers`, `return_audio_ticket`,
   `on_air`, `audio_meter` or `countdown_complete`;
-- `credential`: the one that matched, `program`, `shared`, `fleet`, `session` (program writes only) or `none`;
+- `credential`: the one that matched, `program`, `fleet`, `session` (program writes only) or `none` (the old shared key
+  included);
 - `result`: `accepted` or `refused`.
 
-Each endpoint's `program` and `shared` acceptances, and each program write's `none` acceptance, are exposed from zero. For the closer, read
-`sum(increase(alcantara_webrtc_renderer_auth_total{credential="shared",result="accepted"}[24h]))`.
+Each endpoint's `program` acceptances and each program write's `none` refusals are exposed from zero.
 
 ## Holders
 
 | Holder | Presents | From |
 | --- | --- | --- |
-| Return runner (Helix) | the fleet key on the router list; each program's key on its page | `webrtcFleetKey`, `webrtcProgramKeys`, each else the shared key |
-| Contribution worker (cumulus) | its station's key on every call | its program's `webrtcProgramKeys` entry, else the shared key |
+| Return runner (Helix) | the fleet key on the router list; each program's key on its page | `webrtcFleetKey`, `webrtcProgramKeys` |
+| Contribution worker (cumulus) | its station's key on every call | its program's `webrtcProgramKeys` entry |
 | Pilot's Program window (Carmencita) | its show's key in the page's `#key=` | the key the operator pastes into the pilot |
 | A program page opened by hand | the `#key=` it was opened with | the Shows panel |
 

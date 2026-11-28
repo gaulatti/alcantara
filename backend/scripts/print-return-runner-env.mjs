@@ -6,8 +6,8 @@ import {
 import { rendererEnvLines } from './renderer-env.mjs';
 
 // Writes a holder's renderer keys from the runtime secret to stdout, as env lines, for the deploy to place in a 0600
-// file: the shared key while it is still accepted, the fleet key, and every program's key (the return runner) or, with
-// `--program <id>`, that program's key (a contribution worker). Exit 0: written. Exit 3: the secret has no renderer key
+// file: the fleet key and every program's key (the return runner) or, with `--program <id>`, that program's key (a
+// contribution worker). Exit 0: written. Exit 3: the secret has no renderer key
 // for this holder. Exit 1: unavailable or invalid. Never logs a key, a secret or the payload.
 const require = createRequire(import.meta.url);
 const {

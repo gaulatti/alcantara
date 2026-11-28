@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import {
@@ -18,9 +17,8 @@ import { ProgramService } from '../program/program.service';
 import { RendererAuthService } from './renderer-auth.service';
 import { RendererKeyService } from './renderer-key.service';
 
-// The two program writes the renderer page makes, over HTTP through the real guards: a signed-in operator, this
-// program's key or the shared key; a presented credential that fails is refused; no credential is still accepted and
-// counted. Fictional values, built here.
+// The two program writes the renderer page makes, over HTTP through the real guards: a signed-in operator or this
+// program's key; a credential that fails, the old shared key and no credential are refused. Fictional values, built here.
 const SHARED = 'shared-key-fictional-built-in-this-test-000';
 const KEY_A = 'alrk_fictional-key-for-station-a';
 
@@ -28,7 +26,6 @@ describe('renderer credential on the program writes (HTTP)', () => {
   let app: NestFastifyApplication;
   let origin: string;
   let metrics: ManagedMetricsService;
-  let warn: jest.SpyInstance;
   const updateProgramAudioMeter = jest.fn(async () => ({ ok: true }));
   const completeSceneCountdown = jest.fn(async () => ({
     programId: 'station-a',
@@ -99,11 +96,7 @@ describe('renderer credential on the program writes (HTTP)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    warn = jest
-      .spyOn(Logger.prototype, 'warn')
-      .mockImplementation(() => undefined);
   });
-  afterEach(() => warn.mockRestore());
 
   const tokenFor = async (identity: string) =>
     (
@@ -128,13 +121,10 @@ describe('renderer credential on the program writes (HTTP)', () => {
     });
 
   it.each(WRITES)(
-    '%s still takes a request with no credential, counted and logged with its program',
-    async (path, endpoint, handler) => {
-      expect((await post(path, 'station-a')).status).toBeLessThan(300);
-      expect(handler).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledWith(
-        `Uncredentialed ${endpoint} accepted for program station-a`,
-      );
+    '%s refuses a request with no credential with 401, and writes nothing',
+    async (path, _endpoint, handler) => {
+      expect((await post(path, 'station-a')).status).toBe(401);
+      expect(handler).not.toHaveBeenCalled();
     },
   );
 
@@ -161,20 +151,19 @@ describe('renderer credential on the program writes (HTTP)', () => {
           .status,
       ).toBe(401);
       expect(handler).toHaveBeenCalledTimes(1);
-      expect(warn).not.toHaveBeenCalled();
     },
   );
 
   it.each(WRITES)(
-    "%s takes this program's key and the shared key, and refuses any other key",
+    "%s takes this program's key, and refuses the old shared key and any other key",
     async (path, _endpoint, handler) => {
       expect(
         (await post(path, 'station-a', { 'X-Renderer-Key': KEY_A })).status,
       ).toBeLessThan(300);
+      expect(handler).toHaveBeenCalledTimes(1);
       expect(
         (await post(path, 'station-b', { 'X-Renderer-Key': SHARED })).status,
-      ).toBeLessThan(300);
-      expect(handler).toHaveBeenCalledTimes(2);
+      ).toBe(401);
       expect(
         (await post(path, 'station-b', { 'X-Renderer-Key': KEY_A })).status,
       ).toBe(403);
@@ -185,7 +174,7 @@ describe('renderer credential on the program writes (HTTP)', () => {
       expect(
         (await post(path, 'station-a', { 'X-Renderer-Key': '' })).status,
       ).toBe(401);
-      expect(handler).toHaveBeenCalledTimes(2);
+      expect(handler).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -201,6 +190,7 @@ describe('renderer credential on the program writes (HTTP)', () => {
           })
         ).status,
       ).toBeLessThan(300);
+      expect(handler).toHaveBeenCalledTimes(1);
       expect(
         (
           await post(path, 'station-a', {
@@ -208,8 +198,7 @@ describe('renderer credential on the program writes (HTTP)', () => {
             'X-Renderer-Key': SHARED,
           })
         ).status,
-      ).toBeLessThan(300);
-      expect(handler).toHaveBeenCalledTimes(2);
+      ).toBe(401);
       expect(
         (
           await post(path, 'station-b', {
@@ -226,7 +215,7 @@ describe('renderer credential on the program writes (HTTP)', () => {
           })
         ).status,
       ).toBe(401);
-      expect(handler).toHaveBeenCalledTimes(2);
+      expect(handler).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -237,41 +226,25 @@ describe('renderer credential on the program writes (HTTP)', () => {
       .filter((line) =>
         line.startsWith('alcantara_webrtc_renderer_auth_total{'),
       );
-    for (const endpoint of ['audio_meter', 'countdown_complete'])
-      expect(lines).toEqual(
-        expect.arrayContaining([
-          expect.stringMatching(
-            new RegExp(
-              `^alcantara_webrtc_renderer_auth_total\\{endpoint="${endpoint}",credential="none",result="accepted"\\} 1$`,
+    for (const endpoint of ['audio_meter', 'countdown_complete']) {
+      const count = (credential: string, result: string) =>
+        lines
+          .find((line) =>
+            line.startsWith(
+              `alcantara_webrtc_renderer_auth_total{endpoint="${endpoint}",credential="${credential}",result="${result}"} `,
             ),
-          ),
-          expect.stringMatching(
-            new RegExp(
-              `^alcantara_webrtc_renderer_auth_total\\{endpoint="${endpoint}",credential="session",result="accepted"\\} 1$`,
-            ),
-          ),
-          expect.stringMatching(
-            new RegExp(
-              `^alcantara_webrtc_renderer_auth_total\\{endpoint="${endpoint}",credential="session",result="refused"\\} 6$`,
-            ),
-          ),
-          expect.stringMatching(
-            new RegExp(
-              `^alcantara_webrtc_renderer_auth_total\\{endpoint="${endpoint}",credential="program",result="accepted"\\} 2$`,
-            ),
-          ),
-          expect.stringMatching(
-            new RegExp(
-              `^alcantara_webrtc_renderer_auth_total\\{endpoint="${endpoint}",credential="shared",result="accepted"\\} 2$`,
-            ),
-          ),
-          expect.stringMatching(
-            new RegExp(
-              `^alcantara_webrtc_renderer_auth_total\\{endpoint="${endpoint}",credential="none",result="refused"\\} 3$`,
-            ),
-          ),
-        ]),
-      );
+          )
+          ?.split(' ')[1];
+      expect(count('none', 'refused')).toBe('6');
+      expect(count('session', 'accepted')).toBe('1');
+      expect(count('session', 'refused')).toBe('6');
+      expect(count('program', 'accepted')).toBe('2');
+      expect(count('program', 'refused')).toBe('2');
+      expect(count('none', 'accepted')).toBeUndefined();
+    }
+    expect(lines.some((line) => line.includes('credential="shared"'))).toBe(
+      false,
+    );
     for (const secret of [SHARED, KEY_A]) expect(text).not.toContain(secret);
   });
 });

@@ -9,6 +9,8 @@ import { PrismaService } from '../prisma.service';
 import { ReturnRouterController } from './return-router.controller';
 import { ReturnRouterService } from './return-router.service';
 import { WebrtcService } from './webrtc.service';
+import { RendererAuthService } from '../renderer-keys/renderer-auth.service';
+import { acceptingKey } from '../renderer-keys/renderer-auth.testing';
 
 // The on-air stream over a real socket: an event stream the worker can hold open, refused without the renderer key.
 
@@ -26,6 +28,7 @@ describe('the on-air stream, over a real socket', () => {
         WebrtcService,
         ManagedMetricsService,
         { provide: ReturnRouterService, useValue: {} },
+        { provide: RendererAuthService, useValue: acceptingKey(KEY) },
         {
           provide: ConfigService,
           useValue: new ConfigService({

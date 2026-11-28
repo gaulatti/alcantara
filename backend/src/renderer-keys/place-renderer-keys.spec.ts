@@ -287,7 +287,7 @@ describe('place-renderer-keys write', () => {
     });
     expect(run.validate).toHaveBeenCalledWith(JSON.stringify(written));
     expect(run.reported).toEqual([
-      'station-b: version 4, kept, holder uses shared',
+      'station-b: version 4, kept, not placed: its runner and worker have no key until it is rotated',
       'station-c: version 2, kept, already placed',
       'station-a: version 1, written',
     ]);

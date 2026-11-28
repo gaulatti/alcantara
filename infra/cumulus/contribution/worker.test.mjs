@@ -20,7 +20,7 @@ import {
 const KEY = "fictional-renderer-key";
 const env = {
   ALCANTARA_API_URL: "https://api.example.test/",
-  WEBRTC_RENDERER_KEY: KEY,
+  WEBRTC_PROGRAM_KEY: KEY,
   PROGRAM_ID: "modoitaliano.fm",
   CONTRIBUTION_RTMP_URL: "rtmp://palazzo:1935/live/contribution",
 };
@@ -130,11 +130,9 @@ test("reads its configuration and refuses what it cannot use", () => {
     port: 8091,
   });
   assert.equal(readConfig({ ...env, CONTRIBUTION_POLL_MS: "250", CONTRIBUTION_HEALTH_PORT: "9000" }).pollMs, 250);
-  assert.throws(() => readConfig({ ...env, WEBRTC_RENDERER_KEY: " " }), /WEBRTC_RENDERER_KEY is required/);
-  // The station's own key wins over the shared key, which is needed only without it. A fictional value, built here.
-  assert.equal(readConfig({ ...env, WEBRTC_PROGRAM_KEY: " alrk_fictional-station " }).key, "alrk_fictional-station");
-  assert.equal(readConfig({ ...env, WEBRTC_RENDERER_KEY: "", WEBRTC_PROGRAM_KEY: "alrk_fictional-station" }).key, "alrk_fictional-station");
-  assert.throws(() => readConfig({ ...env, WEBRTC_RENDERER_KEY: "", WEBRTC_PROGRAM_KEY: " " }), /WEBRTC_RENDERER_KEY is required/);
+  assert.throws(() => readConfig({ ...env, WEBRTC_PROGRAM_KEY: " " }), /WEBRTC_PROGRAM_KEY is required/);
+  // The old shared key is no longer read.
+  assert.throws(() => readConfig({ ...env, WEBRTC_PROGRAM_KEY: "", WEBRTC_RENDERER_KEY: "old-shared" }), /WEBRTC_PROGRAM_KEY is required/);
   assert.throws(() => readConfig({ ...env, PROGRAM_ID: "news/main" }), /not a program id/);
   assert.throws(() => readConfig({ ...env, CONTRIBUTION_RTMP_URL: "https://palazzo/" }), /must be rtmp/);
 });

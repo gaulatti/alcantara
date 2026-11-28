@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allKeys, createRunner, keyFor, readConfig, wantedPrograms, redact, watchPage, BACKOFF_MS, GONE_MS, STUCK_MS } from "./runner.mjs";
 
-const env = { ALCANTARA_API_URL: "https://api.example/", ALCANTARA_APP_URL: "https://app.example", WEBRTC_RENDERER_KEY: "secret-key" };
+const env = { ALCANTARA_API_URL: "https://api.example/", ALCANTARA_APP_URL: "https://app.example", WEBRTC_FLEET_KEY: "secret-key" };
 const config = readConfig(env);
 const answer = (programs, status = 200) => async () => new Response(JSON.stringify({ programs }), { status });
 
@@ -27,7 +27,7 @@ function harness() {
 
 test("requires its settings and a browser it knows", () => {
   assert.equal(config.api, "https://api.example");
-  assert.throws(() => readConfig({ ...env, WEBRTC_RENDERER_KEY: " " }), /WEBRTC_RENDERER_KEY/);
+  assert.throws(() => readConfig({ ...env, WEBRTC_FLEET_KEY: " " }), /WEBRTC_FLEET_KEY is required/);
   assert.throws(() => readConfig({ ...env, WEBRTC_BROWSER: "ie" }), /chromium, webkit or firefox/);
 });
 
@@ -35,15 +35,14 @@ test("requires its settings and a browser it knows", () => {
 const FLEET = "fleet-key-fictional-built-in-this-test-0000";
 const STATION = "alrk_fictional-key-for-station-a";
 
-test("reads the fleet key, each program's key and the shared key, and refuses a key map it cannot use", () => {
+test("reads the fleet key and each program's key, and refuses a key map it cannot use", () => {
   const keyed = readConfig({ ...env, WEBRTC_FLEET_KEY: FLEET, WEBRTC_PROGRAM_KEYS: JSON.stringify({ "station-a": STATION }) });
   assert.equal(keyed.fleet, FLEET);
   assert.equal(keyFor(keyed, "station-a"), STATION);
-  assert.equal(keyFor(keyed, "station-b"), "secret-key");
-  assert.deepEqual(allKeys(keyed).sort(), [FLEET, STATION, "secret-key"].sort());
-  const fleetOnly = readConfig({ ...env, WEBRTC_RENDERER_KEY: "", WEBRTC_FLEET_KEY: FLEET });
-  assert.equal(keyFor(fleetOnly, "station-a"), "");
-  assert.throws(() => readConfig({ ...env, WEBRTC_RENDERER_KEY: "" }), /WEBRTC_FLEET_KEY or WEBRTC_RENDERER_KEY is required/);
+  assert.equal(keyFor(keyed, "station-b"), "");
+  assert.deepEqual(allKeys(keyed).sort(), [FLEET, STATION].sort());
+  // The old shared key is no longer read.
+  assert.equal(keyFor(readConfig({ ...env, WEBRTC_RENDERER_KEY: "old-shared" }), "station-a"), "");
   assert.throws(() => readConfig({ ...env, WEBRTC_PROGRAM_KEYS: "{" }), /WEBRTC_PROGRAM_KEYS is not JSON/);
   assert.throws(() => readConfig({ ...env, WEBRTC_PROGRAM_KEYS: "[]" }), /WEBRTC_PROGRAM_KEYS is not an object/);
   assert.throws(() => readConfig({ ...env, WEBRTC_PROGRAM_KEYS: "null" }), /WEBRTC_PROGRAM_KEYS is not an object/);
@@ -51,7 +50,7 @@ test("reads the fleet key, each program's key and the shared key, and refuses a 
     assert.throws(() => readConfig({ ...env, WEBRTC_PROGRAM_KEYS: JSON.stringify(entry) }), /not a program id and a key/);
 });
 
-test("asks for the router list with the fleet key when it has one", async () => {
+test("asks for the router list with the fleet key", async () => {
   const seen = [];
   await wantedPrograms(readConfig({ ...env, WEBRTC_FLEET_KEY: FLEET }), [], async (_url, init) => {
     seen.push(init.headers["X-Renderer-Key"]);

@@ -12,14 +12,14 @@ const compose = fs.readFileSync(path.join(repo, 'infra/helix/compose.return-runn
 const script = path.join(repo, 'infra/helix/return-runner-up.sh');
 const SECRET = 'fictional-renderer-key-for-the-test';
 
-function runUp({ render = 0, healthy = true, fromContainer = false, printed = `motd line\\nWEBRTC_RENDERER_KEY=${SECRET}\\n` } = {}) {
+function runUp({ render = 0, healthy = true, fromContainer = false, printed = `motd line\\nWEBRTC_FLEET_KEY=${SECRET}\\n` } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'return-runner-up-'));
   const bin = path.join(dir, 'bin');
   fs.mkdirSync(bin);
   const log = path.join(dir, 'calls.log');
   const stdin = path.join(dir, 'ssh-stdin');
   const stub = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-  stub('docker', `printf 'docker %s\\n' "$*" >> "${log}"\n[ "${render}" -eq 0 ] && printf 'WEBRTC_RENDERER_KEY=${SECRET}\\n'\nexit ${render}`);
+  stub('docker', `printf 'docker %s\\n' "$*" >> "${log}"\n[ "${render}" -eq 0 ] && printf 'WEBRTC_FLEET_KEY=${SECRET}\\n'\nexit ${render}`);
   stub('ssh', `printf 'ssh %s\\n' "$*" >> "${log}"\ncase "$*" in\n  *print-return-runner-env*) [ "${render}" -eq 0 ] && printf '${printed}'; exit ${render} ;;\n  *"cat >"*) cat >> "${stdin}" ;;\n  *"docker inspect"*) exit ${healthy ? 0 : 1} ;;\nesac\nexit 0`);
   stub('scp', `printf 'scp %s\\n' "$*" >> "${log}"`);
   const args = [...(fromContainer ? ['--from-container', 'operator@backend.example.test'] : []), 'operator@helix.example.test'];
@@ -47,7 +47,7 @@ test('return-runner-up.sh writes the key only through ssh input, then builds, st
   assert.equal(run.status, 0, run.stderr);
   assert.equal(
     run.sent,
-    `ALCANTARA_API_URL=https://api.alcantara.gaulatti.com\nALCANTARA_APP_URL=https://alcantara.gaulatti.com\nWEBRTC_BROWSER=chromium\nWEBRTC_RENDERER_KEY=${SECRET}\n`,
+    `ALCANTARA_API_URL=https://api.alcantara.gaulatti.com\nALCANTARA_APP_URL=https://alcantara.gaulatti.com\nWEBRTC_BROWSER=chromium\nWEBRTC_FLEET_KEY=${SECRET}\n`,
   );
   for (const text of [run.calls, run.stdout, run.stderr]) assert.ok(!text.includes(SECRET));
   assert.match(run.calls, /node scripts\/print-return-runner-env\.mjs/);
@@ -79,7 +79,7 @@ test('return-runner-up.sh --from-container renders in the running backend, with 
   // Only the key line reaches the file, whatever else the host's shell printed.
   assert.equal(
     run.sent,
-    `ALCANTARA_API_URL=https://api.alcantara.gaulatti.com\nALCANTARA_APP_URL=https://alcantara.gaulatti.com\nWEBRTC_BROWSER=chromium\nWEBRTC_RENDERER_KEY=${SECRET}\n`,
+    `ALCANTARA_API_URL=https://api.alcantara.gaulatti.com\nALCANTARA_APP_URL=https://alcantara.gaulatti.com\nWEBRTC_BROWSER=chromium\nWEBRTC_FLEET_KEY=${SECRET}\n`,
   );
   for (const text of [run.calls, run.stdout, run.stderr]) assert.ok(!text.includes(SECRET));
   const missing = runUp({ fromContainer: true, render: 3 });

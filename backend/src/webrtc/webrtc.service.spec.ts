@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { RoomServiceClient } from 'livekit-server-sdk';
 import { WebrtcService } from './webrtc.service';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
+import { acceptingKey } from '../renderer-keys/renderer-auth.testing';
 
 describe('WebrtcService', () => {
   afterEach(() => jest.restoreAllMocks());
@@ -83,6 +84,8 @@ describe('WebrtcService', () => {
       }),
       prisma as never,
       new ManagedMetricsService(),
+      undefined,
+      acceptingKey('renderer-secret'),
     );
     jest
       .spyOn(RoomServiceClient.prototype, 'listRooms')

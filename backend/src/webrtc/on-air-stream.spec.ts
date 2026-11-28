@@ -1,10 +1,11 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/require-await -- Jest mocks are intentionally loosely typed. */
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { RoomServiceClient } from 'livekit-server-sdk';
 import type { Subscription } from 'rxjs';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
 import { ON_AIR_REFRESH_MS, WebrtcService } from './webrtc.service';
+import { acceptingKey } from '../renderer-keys/renderer-auth.testing';
 
 jest.mock('livekit-server-sdk', () => {
   const actual = jest.requireActual('livekit-server-sdk');
@@ -71,6 +72,8 @@ function setup() {
     new ConfigService(config),
     prisma as never,
     metrics,
+    undefined,
+    acceptingKey(config.WEBRTC_RENDERER_KEY),
   );
   const lists: unknown[] = [];
   let completed = false;
@@ -258,8 +261,9 @@ describe('the on-air stream', () => {
     await expect(h.service.onAirStream('wrong', PROGRAM)).rejects.toThrow(
       UnauthorizedException,
     );
+    // No key can match a program id that is not valid, so it is refused as a missing credential.
     await expect(h.service.onAirStream(KEY, 'news/main')).rejects.toThrow(
-      BadRequestException,
+      UnauthorizedException,
     );
     await expect(h.service.onAirStream('wrong', 'news/main')).rejects.toThrow(
       UnauthorizedException,
