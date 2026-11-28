@@ -54,6 +54,7 @@ const UNTIMED_OPERATIONS: ReadonlySet<string> = new Set([
 function replaySafeAfterTimeout(options: RequestOptions): boolean {
   // Palazzo goes on preparing after the caller gives up, and a second send only queues behind it.
   if (options.operation === 'filler-prepare') return false;
+  if (options.scopedStop === true) return true;
   const method = options.method ?? 'GET';
   return method === 'GET' || method === 'PUT' || !!options.idempotencyKey;
 }
@@ -138,6 +139,11 @@ interface RequestOptions {
   lastEventId?: string;
   signal?: AbortSignal;
   retryable?: boolean;
+  /**
+   * A song stop that names its playback, to a Palazzo that has shown it scopes stops (gaulatti/palazzo#69): a timed-out
+   * attempt may then be sent again, since a late first stop cannot stop another playback.
+   */
+  scopedStop?: boolean;
   /** How long one attempt may go unanswered, when not PALAZZO_COMMAND_TIMEOUT_MS. */
   timeoutMs?: number;
 }
@@ -152,6 +158,11 @@ export const PALAZZO_FETCH = 'PALAZZO_FETCH';
 @Injectable()
 export class PalazzoMachineClient {
   private readonly allowedUrls: ReadonlySet<string>;
+  /**
+   * The Palazzo addresses whose song stop answer has carried `stopped` (gaulatti/palazzo#69): they scope a stop to its
+   * playback, so a stop naming one may be retried after a timeout. Learned from an answer; never assumed.
+   */
+  private readonly scopedStopUrls = new Set<string>();
   private readonly fetchImpl: typeof fetch;
 
   constructor(
@@ -375,12 +386,21 @@ export class PalazzoMachineClient {
     return { withdrawn: body.withdrawn };
   }
 
-  async stopSong(palazzoUrl: string, programId: string): Promise<void> {
+  /**
+   * Stops the song named by `playbackId` (gaulatti/palazzo#69): Palazzo stops it only while it is on air. Without an id
+   * the stop is unscoped, as before, and a timed-out one is not sent again.
+   */
+  async stopSong(
+    palazzoUrl: string,
+    programId: string,
+    playbackId?: string,
+  ): Promise<void> {
     await this.okCommand(
       palazzoUrl,
       programId,
       '/playback/song/stop',
       'song-stop',
+      playbackId === undefined ? undefined : { playbackId },
     );
   }
 
@@ -693,14 +713,24 @@ export class PalazzoMachineClient {
     programId: string,
     route: string,
     operation: 'song-stop' | 'instant-stop',
+    body?: { playbackId: string },
   ): Promise<void> {
+    const scopedStop =
+      operation === 'song-stop' &&
+      body !== undefined &&
+      this.scopedStopUrls.has(palazzoUrl);
     const response = await this.request(palazzoUrl, programId, route, {
       operation,
       method: 'POST',
       retryable: true,
+      body,
+      scopedStop,
     });
-    const body = await responseJson(response, operation, this.metrics);
-    if (body.ok !== true) this.failMalformed(operation);
+    const answer = await responseJson(response, operation, this.metrics);
+    if (answer.ok !== true) this.failMalformed(operation);
+    // Only a Palazzo that answers `stopped` has shown it scopes stops; until then its timed-out stops are not retried.
+    if (operation === 'song-stop' && typeof answer.stopped === 'boolean')
+      this.scopedStopUrls.add(palazzoUrl);
     this.metrics.recordMachineRequest(operation, 'success');
   }
 
