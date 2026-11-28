@@ -4,7 +4,7 @@ import {
   programSongPlayOrder,
   shuffleProgramSongSequence,
   type ProgramSongSequence,
-} from "@modoitaliano/giorgia/scenes";
+} from "../../program/sceneLibrary";
 
 /**
  * Manual, Autoplay, Shuffle and Loop, above the rotation they change. Each choice builds the same

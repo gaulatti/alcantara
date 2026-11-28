@@ -8,7 +8,7 @@ import {
   normalizeProgramTextSequence,
   type ProgramTextSequence,
   type ProgramTextSequenceItem
-} from '@modoitaliano/giorgia/scenes';
+} from '../../program/sceneLibrary';
 
 export function ProgramTextSequenceEditor({
   sequence: _sequence,

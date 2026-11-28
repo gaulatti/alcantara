@@ -6,8 +6,8 @@ import type {
 import type {
   ProgramSongSequence,
   ProgramSongSequenceItem,
-} from "@modoitaliano/giorgia/scenes";
-import { programSongPlayOrder } from "@modoitaliano/giorgia/scenes";
+} from "../../program/sceneLibrary";
+import { programSongPlayOrder } from "../../program/sceneLibrary";
 import type { NextUp } from "./onAir";
 
 export type SongLeaf = Extract<ProgramSongSequenceItem, { kind: "preset" }>;

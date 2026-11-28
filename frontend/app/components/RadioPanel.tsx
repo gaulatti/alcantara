@@ -28,7 +28,7 @@ import {
   normalizeProgramSongSequence,
   createProgramSongSequence,
   type ProgramSongSequence,
-} from "@modoitaliano/giorgia/scenes";
+} from "../program/sceneLibrary";
 import { RadioOutputPlayer } from "./RadioOutputPlayer";
 import { usePreListen } from "./radio-desk/usePreListen";
 import { ChannelPreListen, type PreFadeSource } from "./radio-desk/ChannelPreListen";

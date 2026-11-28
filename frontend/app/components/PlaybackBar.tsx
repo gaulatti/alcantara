@@ -17,7 +17,7 @@ import {
   shuffleProgramSongSequence,
   programSongPlayOrder,
   type ProgramSongSequence,
-} from "@modoitaliano/giorgia/scenes";
+} from "../program/sceneLibrary";
 import type { ProgramSongPlaybackState } from "../models/broadcast";
 
 function flattenProgramSongItems(

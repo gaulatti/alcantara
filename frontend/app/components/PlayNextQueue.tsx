@@ -5,7 +5,7 @@ import type { ProgramSongQueueEntry } from "../models/broadcast";
 import type {
   ProgramSongSequence,
   ProgramSongSequenceItem,
-} from "@modoitaliano/giorgia/scenes";
+} from "../program/sceneLibrary";
 
 type SongLeaf = Extract<ProgramSongSequenceItem, { kind: "preset" }>;
 

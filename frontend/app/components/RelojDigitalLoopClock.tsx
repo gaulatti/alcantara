@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RelojDigitalLoopClock as BrokawRelojDigitalLoopClock } from '@gaulatti/bleecker/components/reloj-digital-loop-clock';
-import { normalizeProgramTextSequence, resolveProgramTextLeaf } from '@modoitaliano/giorgia/scenes';
+import { normalizeProgramTextSequence, resolveProgramTextLeaf } from '../program/sceneLibrary';
 import { completeSceneCountdown } from '../services/program';
-import { GiorgiaMark } from '@modoitaliano/giorgia/scenes';
+import { GiorgiaMark } from '../program/sceneLibrary';
 
 interface RelojDigitalLoopClockProps {
   timezone?: string;

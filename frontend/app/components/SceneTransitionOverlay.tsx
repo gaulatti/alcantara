@@ -1,4 +1,4 @@
-import { GiorgiaMark } from '@modoitaliano/giorgia/scenes';
+import { GiorgiaMark } from '../program/sceneLibrary';
 import { SceneTransitionOverlay as BleeckerSceneTransitionOverlay } from '../bleecker';
 import type { SceneTransitionPreset } from '../utils/sceneTransitions';
 
