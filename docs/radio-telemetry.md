@@ -744,7 +744,10 @@ Contract: gaulatti/palazzo#40 §5.
     refused again is counted `failed` and its slot passes, but the spot is not
     lost: it was certainly not sent, so it keeps its turn and goes with the
     next announced song (Palazzo plays it between the two songs), even if that
-    break is not a scheduled one. Nothing waits for it, it is held in memory
+    break is not a scheduled one. After a Palazzo restart, until a song has
+    started, there is no wait and no second attempt: only a song makes Palazzo
+    ready, so the song goes at once and the spot keeps its turn. Nothing waits
+    for it, it is held in memory
     only, and it needs a Palazzo that announces spots (`next.bumper`). On
     2026-11-26 to 28 all 12 retried spots were refused again, each at a
     Palazzo restart. The song is delayed by at most those 2 s. If Palazzo freezes or the program resets

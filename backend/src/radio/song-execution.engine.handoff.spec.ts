@@ -2464,6 +2464,39 @@ describe('next-song announcement and handoff', () => {
         expect(h.palazzo.radioService.playInstant).not.toHaveBeenCalled();
       });
 
+      // gaulatti/palazzo#74: after a restart only a song makes Palazzo ready,
+      // so waiting to send the spot again is silence for nothing.
+      it('a spot refused as not ready after a Palazzo restart is not retried, and the song goes at once', async () => {
+        const h = harness();
+        // Every song end is a break, so the one the restart cuts is too.
+        h.palazzo.settings = { ...BUMPERS, bumperInterval: 1 };
+        await onAir(h);
+        h.palazzo.radioService.playInstant.mockClear();
+        h.palazzo.radioService.playInstant.mockRejectedValue(refused());
+        const commandedBefore = urls(h.palazzo.commands).length;
+
+        h.palazzo.stop();
+        h.idle('boot-2');
+        await settle();
+
+        // No timer has moved: one attempt, and the song is already commanded.
+        expect(h.palazzo.radioService.playInstant).toHaveBeenCalledTimes(1);
+        expect(urls(h.palazzo.commands).length).toBe(commandedBefore + 1);
+        expect(retriedCount(h)).toEqual([
+          'alcantara_radio_bumpers_total{path="command",result="retried"} 0',
+        ]);
+
+        // Once a song is on air, a not-ready refusal is retried as before.
+        h.palazzo.start();
+        await settle();
+        h.palazzo.radioService.playInstant.mockClear();
+        h.palazzo.endCurrent();
+        await settle();
+        await jest.advanceTimersByTimeAsync(2_000);
+        await settle();
+        expect(h.palazzo.radioService.playInstant).toHaveBeenCalledTimes(2);
+      });
+
       it('does not retry a refusal that is not retryable', async () => {
         const h = harness();
         h.palazzo.settings = BUMPERS;

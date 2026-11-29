@@ -488,6 +488,11 @@ interface SongEngineState {
    * with the next announced song. In memory: another restart forgets it.
    */
   bumperOwed?: boolean;
+  /**
+   * Palazzo restarted and no song has started since. It takes no spot until a
+   * song makes its automation run, so a refused spot is not tried again.
+   */
+  noSongSinceRestart?: boolean;
   frozen: boolean;
   reconciled: boolean;
   busyWithForeignTrack: boolean;
@@ -2382,7 +2387,10 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
       Boolean(state.palazzoBootId) && state.palazzoBootId !== snapshot.bootId;
     state.palazzoBootId = snapshot.bootId;
     state.palazzoCapabilities = snapshot.capabilities ?? [];
-    if (restarted) this.recordCutByRestart(programId, state, snapshot);
+    if (restarted) {
+      state.noSongSinceRestart = true;
+      this.recordCutByRestart(programId, state, snapshot);
+    }
     // Once, on the first snapshot after this process started, before anything else can be put on air.
     const heard = state.heardAtBoot;
     state.heardAtBoot = undefined;
@@ -2396,6 +2404,7 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
     if (snapshot.status === 'playing' && snapshot.track) {
       // Palazzo plays: a run of failed commands is over (#230).
       state.commandRetries = 0;
+      state.noSongSinceRestart = false;
       this.reconcilePlayingSnapshot(programId, state, snapshot);
     } else {
       this.reconcileIdleSnapshot(programId, state, snapshot);
@@ -2706,6 +2715,7 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
         }
         // A song on the air ends a run of failed commands (#230).
         state.commandRetries = 0;
+        state.noSongSinceRestart = false;
         this.metrics.recordTrackTransition('adopted');
         this.recordHighRotationStarted(programId, state, activeSong, startedAt);
         this.emitPlaybackUpdate(programId, activeSong);
@@ -5639,9 +5649,10 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
       const playbackRequestId = randomUUID();
       // Known before the send: Palazzo's instant.started can arrive first.
       this.rememberBumperSpot(state, playbackRequestId, inst.name, 'command');
-      // gaulatti/alcantara#274: right after a Palazzo restart it refuses an
-      // instant (409, automation not ready) for a moment. That one answer is
-      // sent again once after COMMAND_RETRY_BASE_MS, with the same playback ID;
+      // gaulatti/alcantara#274: an instant Palazzo refuses as not ready (409)
+      // is sent again once after COMMAND_RETRY_BASE_MS, with the same playback
+      // ID. Not after a Palazzo restart, where only a song makes it ready: the
+      // song goes at once and the spot keeps its turn (gaulatti/palazzo#74).
       // any other failure, and an outcome with no answer, is final, so a spot
       // can never play twice.
       for (let attempt = 1; ; attempt += 1) {
@@ -5658,6 +5669,7 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
           const retryable =
             error instanceof PalazzoInstantRefusedException &&
             error.retryable &&
+            !state.noSongSinceRestart &&
             attempt < BUMPER_COMMAND_ATTEMPTS;
           if (retryable) {
             this.recordBumperMetric('command', 'retried');
