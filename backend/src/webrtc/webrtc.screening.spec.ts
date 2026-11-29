@@ -163,7 +163,7 @@ describe('screening before air', () => {
       const { service, prisma, invitation } = fixture;
       const row = invitation as unknown as Record<string, unknown>;
       prisma.guestInvitation.updateMany.mockImplementation(
-        async ({ where, data }: Update) => {
+        ({ where, data }: Update) => {
           const until = row.activeSessionUntil as Date | null;
           const matches = (condition: Condition) =>
             (!('activeSessionId' in condition) ||
@@ -173,9 +173,9 @@ describe('screening before air', () => {
             (!condition.activeSessionUntil?.lt ||
               (until !== null && until < condition.activeSessionUntil.lt));
           if (!matches(where) || (where.OR && !where.OR.some(matches)))
-            return { count: 0 };
+            return Promise.resolve({ count: 0 });
           Object.assign(row, data);
-          return { count: 1 };
+          return Promise.resolve({ count: 1 });
         },
       );
       const first = await service.redeemInvitation(token, undefined);

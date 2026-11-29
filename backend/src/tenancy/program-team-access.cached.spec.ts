@@ -18,7 +18,7 @@ describe('cachedTeamOf and warmTeamOf', () => {
   });
 
   it('returns the remembered team once a lookup has answered, and never reads the database for it', async () => {
-    const findUnique = jest.fn(async () => ({ teamId: 7 }));
+    const findUnique = jest.fn(() => Promise.resolve({ teamId: 7 }));
     const access = build(findUnique);
     await access.teamOf('p');
     findUnique.mockClear();
@@ -27,7 +27,7 @@ describe('cachedTeamOf and warmTeamOf', () => {
   });
 
   it('returns null for a program with no team, and for team 0', async () => {
-    const findUnique = jest.fn(async () => ({ teamId: 0 }));
+    const findUnique = jest.fn(() => Promise.resolve({ teamId: 0 }));
     const access = build(findUnique);
     await access.teamOf('p');
     expect(access.cachedTeamOf('p')).toBeNull();

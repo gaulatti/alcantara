@@ -16,12 +16,14 @@ function setup() {
   };
   const dayparts = {
     get: jest.fn().mockResolvedValue({ timeZone: null, revision: 0 }),
-    check: jest.fn(async (_id: string, input: any) => ({
-      timeZone: 'Europe/Rome',
-      revision: 0,
-      dayparts: input.dayparts,
-      programStateId: 3,
-    })),
+    check: jest.fn((_id: string, input: any) =>
+      Promise.resolve({
+        timeZone: 'Europe/Rome',
+        revision: 0,
+        dayparts: input.dayparts,
+        programStateId: 3,
+      }),
+    ),
     save: jest.fn().mockResolvedValue({ revision: 1 }),
   };
   const planner = { preview: jest.fn().mockResolvedValue({ hours: [] }) };

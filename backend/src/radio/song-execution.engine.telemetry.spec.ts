@@ -1097,15 +1097,19 @@ describe('a start missed across a reconnect', () => {
         song: { findFirst: jest.fn().mockResolvedValue(null) },
         mediaAsset: { findFirst: jest.fn().mockResolvedValue(null) },
         asRunRecord: {
-          findFirst: jest.fn(async ({ where }: Where) =>
-            rows.find(
-              (row) =>
-                row.playbackRequestId === where.playbackRequestId &&
-                row.state === where.state,
+          findFirst: jest.fn(({ where }: Where) =>
+            Promise.resolve(
+              rows.find(
+                (row) =>
+                  row.playbackRequestId === where.playbackRequestId &&
+                  row.state === where.state,
+              ),
             ),
           ),
           findMany: jest.fn().mockResolvedValue([]),
-          create: jest.fn(async ({ data }: Data) => (rows.push(data), data)),
+          create: jest.fn(({ data }: Data) =>
+            Promise.resolve((rows.push(data), data)),
+          ),
         },
       } as never,
       // The station with no team; harmless while the service does not read it (gaulatti/alcantara#705).
@@ -1250,17 +1254,23 @@ describe('the song of each playback', () => {
     const asRun = new AsRunService(
       {
         song: {
-          findFirst: jest.fn(async () => ({ id: 9101, assetId: null })),
-          findUnique: jest.fn(async ({ where }: Where) => ({
-            id: where.id,
-            assetId: null,
-          })),
+          findFirst: jest.fn(() =>
+            Promise.resolve({ id: 9101, assetId: null }),
+          ),
+          findUnique: jest.fn(({ where }: Where) =>
+            Promise.resolve({
+              id: where.id,
+              assetId: null,
+            }),
+          ),
         },
         mediaAsset: { findFirst: jest.fn().mockResolvedValue(null) },
         asRunRecord: {
           findFirst: jest.fn().mockResolvedValue(null),
           findMany: jest.fn().mockResolvedValue([]),
-          create: jest.fn(async ({ data }: Data) => (rows.push(data), data)),
+          create: jest.fn(({ data }: Data) =>
+            Promise.resolve((rows.push(data), data)),
+          ),
         },
       } as never,
       { teamId: 0 } as never,

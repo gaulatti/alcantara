@@ -76,7 +76,9 @@ describe('GET /metrics/palazzo over HTTP', () => {
   it('passes the text through, never forwards the bearer, and exposes the new metrics', async () => {
     const fetchImpl = jest
       .fn()
-      .mockImplementation(async () => new Response('palazzo_up 1\n'));
+      .mockImplementation(() =>
+        Promise.resolve(new Response('palazzo_up 1\n')),
+      );
     let managed: ManagedMetricsService;
     ({ app, managed } = await boot(tokenFile, fetchImpl));
     const response = await request(app.getHttpServer())

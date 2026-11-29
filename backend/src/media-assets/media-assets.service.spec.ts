@@ -497,10 +497,12 @@ function lifecycleHarness() {
   f.prisma.mediaLabel.findUnique.mockResolvedValue(label);
   f.prisma.mediaLabel.findMany.mockResolvedValue([label]);
   f.prisma.mediaLabel.count.mockResolvedValue(1);
-  f.prisma.mediaLabel.create.mockImplementation(async ({ data }) => ({
-    ...label,
-    ...data,
-  }));
+  f.prisma.mediaLabel.create.mockImplementation(({ data }) =>
+    Promise.resolve({
+      ...label,
+      ...data,
+    }),
+  );
   f.tx.mediaLabel.findUniqueOrThrow.mockResolvedValue(label);
   f.tx.mediaAssetLabel.findMany.mockResolvedValue([]);
   f.tx.mediaAssetLabel.aggregate.mockResolvedValue({
@@ -657,15 +659,17 @@ describe('MediaAssetsService catalog mutation and compatibility boundaries', () 
     'stores the supported native background volume: %p',
     async (volume) => {
       const f = lifecycleHarness();
-      f.prisma.mediaAsset.create.mockImplementation(async ({ data }) => ({
-        ...imageAsset(data.id),
-        kind: null,
-        mediaType: 'AUDIO',
-        image: null,
-        backgroundAudio: {
-          defaultVolume: data.backgroundAudio.create.defaultVolume,
-        },
-      }));
+      f.prisma.mediaAsset.create.mockImplementation(({ data }) =>
+        Promise.resolve({
+          ...imageAsset(data.id),
+          kind: null,
+          mediaType: 'AUDIO',
+          image: null,
+          backgroundAudio: {
+            defaultVolume: data.backgroundAudio.create.defaultVolume,
+          },
+        }),
+      );
       const result = await f.service.createBackgroundAudio(
         {
           name: 'Bed',

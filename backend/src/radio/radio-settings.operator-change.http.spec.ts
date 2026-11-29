@@ -38,16 +38,18 @@ describe('PUT /radio/:programId/settings records its actor', () => {
   beforeEach(async () => {
     metrics = new RadioMetricsService();
     prisma = {
-      programState: { findUnique: jest.fn(async () => ({ id: 10 })) },
+      programState: { findUnique: jest.fn(() => Promise.resolve({ id: 10 })) },
       radioSettings: {
-        findUnique: jest.fn(async () => ({ enabled: false })),
-        upsert: jest.fn(async () => ({
-          id: 1,
-          enabled: true,
-          palazzoUrl: 'http://palazzo:3100',
-        })),
+        findUnique: jest.fn(() => Promise.resolve({ enabled: false })),
+        upsert: jest.fn(() =>
+          Promise.resolve({
+            id: 1,
+            enabled: true,
+            palazzoUrl: 'http://palazzo:3100',
+          }),
+        ),
       },
-      operatorChangeRecord: { create: jest.fn(async () => ({})) },
+      operatorChangeRecord: { create: jest.fn(() => Promise.resolve({})) },
     };
     const module = await Test.createTestingModule({
       controllers: [RadioController],
@@ -58,8 +60,8 @@ describe('PUT /radio/:programId/settings records its actor', () => {
         {
           provide: ProgramTeamAccess,
           useValue: {
-            teamOf: jest.fn(async (programId: string) =>
-              programId === 'p' ? 7 : null,
+            teamOf: jest.fn((programId: string) =>
+              Promise.resolve(programId === 'p' ? 7 : null),
             ),
             cachedTeamOf: jest.fn(() => 7),
             warmTeamOf: jest.fn(),
@@ -78,7 +80,9 @@ describe('PUT /radio/:programId/settings records its actor', () => {
         {
           provide: PalazzoRadioTelemetryService,
           useValue: {
-            handleRadioSettingsChanged: jest.fn(async () => undefined),
+            handleRadioSettingsChanged: jest.fn(() =>
+              Promise.resolve(undefined),
+            ),
           },
         },
         { provide: RadioOutputConfidenceService, useValue: {} },

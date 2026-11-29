@@ -27,7 +27,9 @@ function build(settings: Record<string, unknown> | null = defaultSettings()) {
         ),
     },
     radioSettings: {
-      upsert: jest.fn().mockImplementation(async (arg: UpsertArg) => arg),
+      upsert: jest
+        .fn()
+        .mockImplementation((arg: UpsertArg) => Promise.resolve(arg)),
       update: jest.fn().mockResolvedValue({}),
     } as unknown as {
       upsert: jest.Mock<Promise<UpsertArg>, [UpsertArg]>;
@@ -346,8 +348,9 @@ describe('RadioService coverage', () => {
       const { service } = withSong(AUDIO_URL);
       const cancel = jest.fn().mockRejectedValue(new Error('cancel failed'));
       const body = {
-        async *[Symbol.asyncIterator]() {
+        *[Symbol.asyncIterator]() {
           yield { byteLength: 512 * 1024 * 1024 + 1 };
+          return Promise.resolve();
         },
         cancel,
       };
@@ -388,7 +391,9 @@ describe('RadioService coverage', () => {
       };
       const fetchSpy = jest
         .spyOn(global, 'fetch')
-        .mockImplementation(async (url) => streamResponse(bodies[String(url)]));
+        .mockImplementation((url) =>
+          Promise.resolve(streamResponse(bodies[String(url)])),
+        );
       const result = await service.prepareRecoveryPlaylist('p', [2, 1]);
 
       const [url, init] = fetchSpy.mock.calls[0];
@@ -430,7 +435,9 @@ describe('RadioService coverage', () => {
       const { service, prisma, palazzo, metrics } = setup();
       jest
         .spyOn(global, 'fetch')
-        .mockImplementation(async () => streamResponse([new Uint8Array([1])]));
+        .mockImplementation(() =>
+          Promise.resolve(streamResponse([new Uint8Array([1])])),
+        );
       palazzo.prepareFiller.mockRejectedValue(new Error('refused'));
       await expect(
         service.prepareRecoveryPlaylist('p', [1, 2]),
@@ -1763,7 +1770,7 @@ describe('RadioService coverage', () => {
     // Through the real client, so the wording is tied to what the client actually throws.
     const throughClient = (url: string, answer: () => Response) => {
       const ctx = build({ ...defaultSettings(), palazzoUrl: url });
-      const fetchImpl = jest.fn(async () => answer());
+      const fetchImpl = jest.fn(() => Promise.resolve(answer()));
       const client = new PalazzoMachineClient(
         {
           get: (key: string) =>

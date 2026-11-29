@@ -38,21 +38,23 @@ describe('program audio through the API, over a real socket', () => {
           provide: PalazzoMachineClient,
           useValue: {
             validateBaseUrl: jest.fn(),
-            openOutput: jest.fn().mockImplementation(async () => ({
-              body: new ReadableStream<Uint8Array>({
-                start: (value) => {
-                  controller = value;
-                  // The opening burst, then one chunk every 100 ms, forever.
-                  value.enqueue(new Uint8Array(64 * 1024).fill(1));
-                  timer = setInterval(
-                    () => value.enqueue(new Uint8Array(1600).fill(2)),
-                    100,
-                  );
-                },
-                cancel: () => clearInterval(timer),
+            openOutput: jest.fn().mockImplementation(() =>
+              Promise.resolve({
+                body: new ReadableStream<Uint8Array>({
+                  start: (value) => {
+                    controller = value;
+                    // The opening burst, then one chunk every 100 ms, forever.
+                    value.enqueue(new Uint8Array(64 * 1024).fill(1));
+                    timer = setInterval(
+                      () => value.enqueue(new Uint8Array(1600).fill(2)),
+                      100,
+                    );
+                  },
+                  cancel: () => clearInterval(timer),
+                }),
+                headers: new Headers({ 'content-type': 'audio/mpeg' }),
               }),
-              headers: new Headers({ 'content-type': 'audio/mpeg' }),
-            })),
+            ),
           },
         },
         {

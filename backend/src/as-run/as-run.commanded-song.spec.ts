@@ -11,15 +11,17 @@ const songs = [
 function build(commanded: number | null, deleted: number[] = []) {
   const prisma = {
     song: {
-      findUnique: jest.fn(async ({ where }: { where: { id: number } }) =>
-        deleted.includes(where.id)
-          ? null
-          : (songs.find((song) => song.id === where.id) ?? null),
+      findUnique: jest.fn(({ where }: { where: { id: number } }) =>
+        Promise.resolve(
+          deleted.includes(where.id)
+            ? null
+            : (songs.find((song) => song.id === where.id) ?? null),
+        ),
       ),
       // The address lookup finds the first song that has it.
-      findFirst: jest.fn(async () => songs[0]),
+      findFirst: jest.fn(() => Promise.resolve(songs[0])),
     },
-    mediaAsset: { findFirst: jest.fn(async () => null) },
+    mediaAsset: { findFirst: jest.fn(() => Promise.resolve(null)) },
   };
   const engine = { songIdForPlayback: jest.fn(() => commanded) };
   const service = new AsRunService(

@@ -11,7 +11,7 @@ describe('ProgramTeamAccess.teamOf', () => {
     );
 
   it("answers the program's team, and reads it once for a second answer", async () => {
-    const findUnique = jest.fn(async () => ({ teamId: 7 }));
+    const findUnique = jest.fn(() => Promise.resolve({ teamId: 7 }));
     const teams = access(findUnique);
     expect(await teams.teamOf(' news ')).toBe(7);
     expect(await teams.teamOf('news')).toBe(7);
@@ -23,12 +23,18 @@ describe('ProgramTeamAccess.teamOf', () => {
   });
 
   it('answers null for a program with no row, no team or team 0, and for a lookup that failed', async () => {
-    expect(await access(jest.fn(async () => null)).teamOf('gone')).toBeNull();
     expect(
-      await access(jest.fn(async () => ({ teamId: null }))).teamOf('unowned'),
+      await access(jest.fn(() => Promise.resolve(null))).teamOf('gone'),
     ).toBeNull();
     expect(
-      await access(jest.fn(async () => ({ teamId: 0 }))).teamOf('local'),
+      await access(jest.fn(() => Promise.resolve({ teamId: null }))).teamOf(
+        'unowned',
+      ),
+    ).toBeNull();
+    expect(
+      await access(jest.fn(() => Promise.resolve({ teamId: 0 }))).teamOf(
+        'local',
+      ),
     ).toBeNull();
     const warn = jest
       .spyOn(Logger.prototype, 'warn')

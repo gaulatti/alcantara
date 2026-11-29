@@ -21,13 +21,19 @@ import { RendererAuthService } from '../renderer-keys/renderer-auth.service';
 describe('program control routes (HTTP)', () => {
   let app: NestFastifyApplication;
   let origin: string;
-  const getState = jest.fn(async () => ({ programId: 'station', version: 3 }));
-  const getProgramAudioBus = jest.fn(async () => ({
-    songSequence: { items: [] },
-    songQueue: [],
-    mixerSettings: {},
-  }));
-  const getPublicState = jest.fn(async () => ({ programId: 'station' }));
+  const getState = jest.fn(() =>
+    Promise.resolve({ programId: 'station', version: 3 }),
+  );
+  const getProgramAudioBus = jest.fn(() =>
+    Promise.resolve({
+      songSequence: { items: [] },
+      songQueue: [],
+      mixerSettings: {},
+    }),
+  );
+  const getPublicState = jest.fn(() =>
+    Promise.resolve({ programId: 'station' }),
+  );
   const getEventStream = jest.fn(() =>
     of({ data: JSON.stringify({ type: 'program_state_snapshot' }) }),
   );

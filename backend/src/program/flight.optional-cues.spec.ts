@@ -18,11 +18,15 @@ function fixture(items: unknown[]) {
   const prisma: any = {
     programState: {
       findUnique: jest.fn().mockResolvedValue(state),
-      update: jest.fn(async ({ data }) => Object.assign(state, data)),
+      update: jest.fn(({ data }) =>
+        Promise.resolve(Object.assign(state, data)),
+      ),
     },
     flightSequence: {
       findUnique: jest.fn().mockResolvedValue(sequence),
-      update: jest.fn(async ({ data }) => Object.assign(sequence, data)),
+      update: jest.fn(({ data }) =>
+        Promise.resolve(Object.assign(sequence, data)),
+      ),
     },
   };
   const channels = [

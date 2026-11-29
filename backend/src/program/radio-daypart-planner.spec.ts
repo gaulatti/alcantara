@@ -89,55 +89,58 @@ function setup(
   const prisma = {
     radioDaypartGrid: { findMany: jest.fn().mockResolvedValue([grid]) },
     flightSequence: {
-      findMany: jest.fn(async ({ where }) =>
-        rows.filter((candidate) => matches(candidate, where)),
+      findMany: jest.fn(({ where }) =>
+        Promise.resolve(rows.filter((candidate) => matches(candidate, where))),
       ),
-      findFirst: jest.fn(
-        async ({ where }) =>
+      findFirst: jest.fn(({ where }) =>
+        Promise.resolve(
           rows.find((candidate) => matches(candidate, where)) ?? null,
-      ),
-      update: jest.fn(async ({ where, data }) =>
-        Object.assign(
-          rows.find((candidate) => candidate.id === where.id)!,
-          data,
         ),
       ),
-      updateMany: jest.fn(async ({ where, data }) => {
+      update: jest.fn(({ where, data }) =>
+        Promise.resolve(
+          Object.assign(
+            rows.find((candidate) => candidate.id === where.id)!,
+            data,
+          ),
+        ),
+      ),
+      updateMany: jest.fn(({ where, data }) => {
         const found = rows.filter((candidate) => matches(candidate, where));
         found.forEach((candidate) => Object.assign(candidate, data));
-        return { count: found.length };
+        return Promise.resolve({ count: found.length });
       }),
-      deleteMany: jest.fn(async ({ where }) => {
+      deleteMany: jest.fn(({ where }) => {
         const index = rows.findIndex((candidate) => matches(candidate, where));
         if (index >= 0) rows.splice(index, 1);
-        return { count: index >= 0 ? 1 : 0 };
+        return Promise.resolve({ count: index >= 0 ? 1 : 0 });
       }),
     },
   };
   let nextId = 1;
   const flights = {
-    createFlightSequence: jest.fn(async (_programId, data) => {
+    createFlightSequence: jest.fn((_programId, data) => {
       const created = row({
         id: nextId++,
         name: data.name,
         scheduledAt: new Date(data.scheduledAt),
       });
       rows.push(created);
-      return created;
+      return Promise.resolve(created);
     }),
     generateTaggedLog: jest.fn().mockResolvedValue({ items: ['a song'] }),
-    updateFlightSequence: jest.fn(async (_programId, id, data) => {
+    updateFlightSequence: jest.fn((_programId, id, data) => {
       const found = rows.find((candidate) => candidate.id === id)!;
       Object.assign(found, { items: data.items, revision: found.revision + 1 });
-      return { ...found };
+      return Promise.resolve({ ...found });
     }),
-    publishFlightSequence: jest.fn(async (_programId, id) => {
+    publishFlightSequence: jest.fn((_programId, id) => {
       const found = rows.find((candidate) => candidate.id === id)!;
       Object.assign(found, {
         publishedAt: new Date(NOW),
         revision: found.revision + 1,
       });
-      return { ...found };
+      return Promise.resolve({ ...found });
     }),
   };
   const metrics = { recordDaypartBlock: jest.fn() };
@@ -418,7 +421,7 @@ describe('planner decorator metadata', () => {
     ]);
   });
 
-  it('plans only once the lease is held', async () => {
+  it('plans only once the lease is held', () => {
     let active!: () => void;
     const lease = {
       whenActive: jest.fn((start: () => unknown) => {

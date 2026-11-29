@@ -21,11 +21,12 @@ describe('UploadsController multipart boundary', () => {
       const controller = new UploadsController(uploads as any);
       expect(
         await controller[method]({
-          file: async () => ({
-            filename: 'file.mp3',
-            mimetype: 'audio/mpeg',
-            toBuffer: async () => buffer,
-          }),
+          file: () =>
+            Promise.resolve({
+              filename: 'file.mp3',
+              mimetype: 'audio/mpeg',
+              toBuffer: () => Promise.resolve(buffer),
+            }),
         }),
       ).toBe(result);
       expect(uploads.upload).toHaveBeenCalledWith({
@@ -41,7 +42,7 @@ describe('UploadsController multipart boundary', () => {
     const uploads = { upload: jest.fn() };
     const buffer = Buffer.from('bytes');
     await new UploadsController(uploads as any).uploadInstant({
-      file: async () => ({ toBuffer: async () => buffer }),
+      file: () => Promise.resolve({ toBuffer: () => Promise.resolve(buffer) }),
     });
     expect(uploads.upload).toHaveBeenCalledWith({
       kind: 'instant',
@@ -53,9 +54,12 @@ describe('UploadsController multipart boundary', () => {
 
   it.each([
     [{}, 'Multipart uploads are not enabled'],
-    [{ file: async () => undefined }, 'file is required'],
+    [{ file: () => Promise.resolve(undefined) }, 'file is required'],
     [
-      { file: async () => ({ toBuffer: async () => Buffer.alloc(0) }) },
+      {
+        file: () =>
+          Promise.resolve({ toBuffer: () => Promise.resolve(Buffer.alloc(0)) }),
+      },
       'Uploaded file is empty',
     ],
   ])(

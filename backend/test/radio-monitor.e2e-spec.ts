@@ -67,10 +67,11 @@ describe('authenticated Program audio relay (e2e)', () => {
         {
           provide: RadioService,
           useValue: {
-            getRadioSettings: async () => ({
-              palazzoUrl: baseUrl,
-              listenerUrl: null,
-            }),
+            getRadioSettings: () =>
+              Promise.resolve({
+                palazzoUrl: baseUrl,
+                listenerUrl: null,
+              }),
           },
         },
         {

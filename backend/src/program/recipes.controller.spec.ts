@@ -4,10 +4,10 @@ import { RecipesController } from './recipes.controller';
 
 describe('RecipesController (gaulatti/alcantara#424)', () => {
   const recipes = {
-    list: jest.fn(async () => ['list']),
-    create: jest.fn(async () => 'created'),
-    update: jest.fn(async () => 'updated'),
-    expand: jest.fn(async () => 'expanded'),
+    list: jest.fn(() => Promise.resolve(['list'])),
+    create: jest.fn(() => Promise.resolve('created')),
+    update: jest.fn(() => Promise.resolve('updated')),
+    expand: jest.fn(() => Promise.resolve('expanded')),
   };
   const controller = new RecipesController(recipes as any);
   const request = { user: { authorization: { teamId: 7 } } };

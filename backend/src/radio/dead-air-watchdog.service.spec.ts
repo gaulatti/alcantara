@@ -596,7 +596,7 @@ describe('DeadAirWatchdogService', () => {
     );
   });
 
-  it('runs every 5 s once this instance holds the lease, stops on shutdown, and never starts after it', async () => {
+  it('runs every 5 s once this instance holds the lease, stops on shutdown, and never starts after it', () => {
     jest.useFakeTimers();
     try {
       const h = setup();

@@ -50,19 +50,18 @@ function setup(sequences: Sequence[] = []) {
       findFirst: jest.fn(
         (): Promise<typeof ROW | null> => Promise.resolve({ ...ROW }),
       ),
-      deleteMany: jest.fn(async () => ({ count: 1 })),
+      deleteMany: jest.fn(() => Promise.resolve({ count: 1 })),
     },
     flightSequence: {
-      findMany: jest.fn(async () => sequences),
-      findFirstOrThrow: jest.fn(
-        async ({ where }: { where: { id: number } }) =>
-          sequences.find((s) => s.id === where.id)!,
+      findMany: jest.fn(() => Promise.resolve(sequences)),
+      findFirstOrThrow: jest.fn(({ where }: { where: { id: number } }) =>
+        Promise.resolve(sequences.find((s) => s.id === where.id)!),
       ),
     },
   };
   const flights = {
-    programSongDb: jest.fn(async () => prisma),
-    updateFlightSequence: jest.fn(async () => ({ revision: 9 })),
+    programSongDb: jest.fn(() => Promise.resolve(prisma)),
+    updateFlightSequence: jest.fn(() => Promise.resolve({ revision: 9 })),
   };
   const metrics = { recordRecipeDelete: jest.fn() };
   const service = new RecipesService(
@@ -70,7 +69,7 @@ function setup(sequences: Sequence[] = []) {
     flights as never,
     metrics as never,
     {
-      artistLabelFor: async () => null,
+      artistLabelFor: () => Promise.resolve(null),
     },
   );
   return { service, prisma, flights, metrics };
@@ -256,7 +255,7 @@ describe('RecipesService.delete (gaulatti/alcantara#465)', () => {
 describe('DELETE /program/:programId/recipes/:recipeId', () => {
   it('hands the revision and removeUses to the service, with flight.manage', async () => {
     const recipes = {
-      delete: jest.fn(async () => ({ deleted: 7, removedUses: 0 })),
+      delete: jest.fn(() => Promise.resolve({ deleted: 7, removedUses: 0 })),
     };
     const controller = new RecipesController(recipes as never);
     await controller.deleteRecipe('tv', 7, 3, true);
@@ -294,7 +293,7 @@ describe('program_delete_recipe_by_id', () => {
   });
   const recipes = {
     usesOf: jest.fn(),
-    delete: jest.fn(async () => ({ deleted: 7, removedUses: 1 })),
+    delete: jest.fn(() => Promise.resolve({ deleted: 7, removedUses: 1 })),
   };
   const spec = new RecipeMcpTools(recipes as never, {} as never, {} as never)
     .specs()

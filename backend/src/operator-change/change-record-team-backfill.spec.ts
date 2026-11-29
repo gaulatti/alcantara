@@ -54,11 +54,11 @@ function fakeDb(
   const queries: string[] = [];
   return {
     queries,
-    query: jest.fn(async (text: string) => {
+    query: jest.fn((text: string) => {
       queries.push(text.trim().split(/\s+/)[0]);
-      if (text === script.COUNT_SQL) return { rows: [counts] };
-      if (text === script.UPDATE_SQL) return { rowCount };
-      return { rows: [] };
+      if (text === script.COUNT_SQL) return Promise.resolve({ rows: [counts] });
+      if (text === script.UPDATE_SQL) return Promise.resolve({ rowCount });
+      return Promise.resolve({ rows: [] });
     }),
   };
 }
@@ -138,14 +138,15 @@ describe('backfill-change-record-teams', () => {
       const queries: Array<[string, unknown[] | undefined]> = [];
       const said: string[] = [];
       const db = {
-        query: jest.fn(async (text: string, values?: unknown[]) => {
+        query: jest.fn((text: string, values?: unknown[]) => {
           queries.push([text.trim().split(/\s+/)[0], values]);
           if (text === script.TEAM_HAS_PROGRAM_SQL)
-            return { rows: [{ programs: programsOfTeam }] };
+            return Promise.resolve({ rows: [{ programs: programsOfTeam }] });
           if (text === script.STATION_COUNT_SQL)
-            return { rows: [{ settable: 4 }] };
-          if (text === script.STATION_UPDATE_SQL) return { rowCount };
-          return { rows: [] };
+            return Promise.resolve({ rows: [{ settable: 4 }] });
+          if (text === script.STATION_UPDATE_SQL)
+            return Promise.resolve({ rowCount });
+          return Promise.resolve({ rows: [] });
         }),
       };
       const result = await script.backfillStation({

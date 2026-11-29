@@ -25,9 +25,9 @@ function fakeClient() {
   return {
     sent,
     client: {
-      send: async (command: { input: Record<string, unknown> }) => {
+      send: (command: { input: Record<string, unknown> }) => {
         sent.push(command);
-        return {};
+        return Promise.resolve({});
       },
     },
   };

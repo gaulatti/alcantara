@@ -18,7 +18,7 @@ describe('RadioService settings', () => {
       radioSettings: {
         upsert: jest
           .fn()
-          .mockImplementation(async ({ update }: Update) => update),
+          .mockImplementation(({ update }: Update) => Promise.resolve(update)),
       },
     };
     const service = new RadioService(
@@ -56,16 +56,18 @@ describe('RadioService settings', () => {
     };
     const prisma = {
       programState: {
-        findUnique: jest.fn().mockImplementation(async () => ({
-          id: 10,
-          radioSettings: settings,
-        })),
+        findUnique: jest.fn().mockImplementation(() =>
+          Promise.resolve({
+            id: 10,
+            radioSettings: settings,
+          }),
+        ),
       },
       radioSettings: {
         upsert: jest
           .fn()
-          .mockImplementation(async ({ update }: Update) =>
-            Object.assign(settings, update),
+          .mockImplementation(({ update }: Update) =>
+            Promise.resolve(Object.assign(settings, update)),
           ),
       },
     };
@@ -378,7 +380,7 @@ describe('RadioService settings from a blank form', () => {
   const build = () => {
     const upsert = jest
       .fn<Promise<object>, [Upsert]>()
-      .mockImplementation(async ({ create }) => create);
+      .mockImplementation(({ create }) => Promise.resolve(create));
     const prisma = {
       programState: { findUnique: jest.fn().mockResolvedValue({ id: 10 }) },
       radioSettings: { upsert },
@@ -473,7 +475,9 @@ describe('RadioService recovery playlist', () => {
       programState: {
         findUnique: jest
           .fn()
-          .mockImplementation(async () => ({ radioSettings: settings })),
+          .mockImplementation(() =>
+            Promise.resolve({ radioSettings: settings }),
+          ),
       },
       // No program radio filler configured (gaulatti/alcantara#126).
       fillerLeg: { findUnique: jest.fn().mockResolvedValue(null) },
@@ -489,8 +493,8 @@ describe('RadioService recovery playlist', () => {
       radioSettings: {
         update: jest
           .fn()
-          .mockImplementation(async ({ data }: Data) =>
-            Object.assign(settings, data),
+          .mockImplementation(({ data }: Data) =>
+            Promise.resolve(Object.assign(settings, data)),
           ),
       },
     };

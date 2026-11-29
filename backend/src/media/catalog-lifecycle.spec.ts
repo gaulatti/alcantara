@@ -43,60 +43,60 @@ function fixture() {
       findMany: jest.fn<
         Promise<CatalogRow[]>,
         [{ where?: unknown; [field: string]: unknown }]
-      >(async () => [media]),
+      >(() => Promise.resolve([media])),
       count: jest.fn().mockResolvedValue(3),
-      findUnique: jest.fn<Promise<CatalogRow | null>, [unknown?]>(
-        async () => media,
+      findUnique: jest.fn<Promise<CatalogRow | null>, [unknown?]>(() =>
+        Promise.resolve(media),
       ),
-      create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         media = { id: 5, ...data };
-        return media;
+        return Promise.resolve(media);
       }),
-      update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         media = { ...media, ...data };
-        return media;
+        return Promise.resolve(media);
       }),
-      findUniqueOrThrow: jest.fn(async () => media),
+      findUniqueOrThrow: jest.fn(() => Promise.resolve(media)),
       delete: jest.fn(),
     },
     song: {
       findMany: jest.fn<
         Promise<CatalogRow[]>,
         [{ where?: unknown; [field: string]: unknown }]
-      >(async () => [song]),
+      >(() => Promise.resolve([song])),
       count: jest.fn().mockResolvedValue(3),
       aggregate: jest.fn().mockResolvedValue({
         _sum: { durationMs: 60000 },
         _count: { durationMs: 2 },
       }),
-      findUnique: jest.fn<Promise<CatalogRow | null>, [unknown?]>(
-        async () => song,
+      findUnique: jest.fn<Promise<CatalogRow | null>, [unknown?]>(() =>
+        Promise.resolve(song),
       ),
-      create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         song = { id: 6, intro: null, ...data };
-        return song;
+        return Promise.resolve(song);
       }),
-      update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         song = { ...song, ...data };
-        return song;
+        return Promise.resolve(song);
       }),
-      findUniqueOrThrow: jest.fn(async () => song),
+      findUniqueOrThrow: jest.fn(() => Promise.resolve(song)),
       delete: jest.fn(),
     },
     stinger: {
-      findMany: jest.fn(async () => [stinger]),
-      findUnique: jest.fn<Promise<CatalogRow | null>, [unknown?]>(
-        async () => stinger,
+      findMany: jest.fn(() => Promise.resolve([stinger])),
+      findUnique: jest.fn<Promise<CatalogRow | null>, [unknown?]>(() =>
+        Promise.resolve(stinger),
       ),
-      create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         stinger = { id: 7, ...data };
-        return stinger;
+        return Promise.resolve(stinger);
       }),
-      update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         stinger = { ...stinger, ...data };
-        return stinger;
+        return Promise.resolve(stinger);
       }),
-      findUniqueOrThrow: jest.fn(async () => stinger),
+      findUniqueOrThrow: jest.fn(() => Promise.resolve(stinger)),
       delete: jest.fn(),
     },
     $transaction: jest.fn(),
@@ -118,14 +118,18 @@ function fixture() {
     layout: {
       findMany: jest.fn().mockResolvedValue([]),
       findUnique: jest.fn().mockResolvedValue({ id: 2 }),
-      create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
-        id: 2,
-        ...data,
-      })),
-      update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
-        id: 2,
-        ...data,
-      })),
+      create: jest.fn(({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          id: 2,
+          ...data,
+        }),
+      ),
+      update: jest.fn(({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          id: 2,
+          ...data,
+        }),
+      ),
       delete: jest.fn().mockResolvedValue({ id: 2 }),
     },
   };

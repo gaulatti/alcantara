@@ -212,16 +212,18 @@ describe('PalazzoMachineClient coverage', () => {
     it('sends body, idempotency, sequence, filler version and event headers', async () => {
       const fetchImpl = jest
         .fn<Fetched, FetchArgs>()
-        .mockImplementation(async (url: string) =>
-          url.endsWith('/events')
-            ? new Response('x', {
-                headers: { 'content-type': 'text/event-stream' },
-              })
-            : json({
-                lastSequence: 3,
-                readiness: true,
-                filler: { activeVersion: 'v1' },
-              }),
+        .mockImplementation((url: string) =>
+          Promise.resolve(
+            url.endsWith('/events')
+              ? new Response('x', {
+                  headers: { 'content-type': 'text/event-stream' },
+                })
+              : json({
+                  lastSequence: 3,
+                  readiness: true,
+                  filler: { activeVersion: 'v1' },
+                }),
+          ),
         );
       const { client } = build({}, fetchImpl);
       await client.commandAutomation(BASE, PROGRAM, 'start', 3, 'key-1', 'v1');
@@ -249,7 +251,9 @@ describe('PalazzoMachineClient coverage', () => {
     });
 
     it('serializes request bodies as JSON', async () => {
-      const fetchImpl = jest.fn().mockImplementation(async () => json(mixer));
+      const fetchImpl = jest
+        .fn()
+        .mockImplementation(() => Promise.resolve(json(mixer)));
       const { client } = build({}, fetchImpl);
       await client.updateMixer(BASE, PROGRAM, mixer);
       expect(fetchImpl).toHaveBeenCalledWith(`${ROUTE}/mixer`, {
@@ -593,7 +597,9 @@ describe('PalazzoMachineClient coverage', () => {
 
   describe('mixer', () => {
     it('updates and reads the mixer', async () => {
-      const fetchImpl = jest.fn().mockImplementation(async () => json(mixer));
+      const fetchImpl = jest
+        .fn()
+        .mockImplementation(() => Promise.resolve(json(mixer)));
       const { client, metrics } = build({}, fetchImpl);
       await expect(client.updateMixer(BASE, PROGRAM, mixer)).resolves.toEqual(
         mixer,
@@ -612,7 +618,9 @@ describe('PalazzoMachineClient coverage', () => {
     it('rejects malformed mixer payloads', async () => {
       const { client } = build(
         {},
-        jest.fn().mockImplementation(async () => json({ mainVolume: 'x' })),
+        jest
+          .fn()
+          .mockImplementation(() => Promise.resolve(json({ mainVolume: 'x' }))),
       );
       await expectError(client.updateMixer(BASE, PROGRAM, mixer), 'malformed');
       await expectError(

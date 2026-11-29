@@ -47,10 +47,11 @@ describe('guest calls for a program id with a dot, through Fastify HTTP', () => 
     app
       .getHttpAdapter()
       .getInstance()
-      .addHook('onRequest', async (request: object) => {
+      .addHook('onRequest', (request: object) => {
         Object.assign(request, {
           user: { sub: 'fixture-subject', principalId: 'fixture-principal' },
         });
+        return Promise.resolve();
       });
     await app.init();
     await app.getHttpAdapter().getInstance().ready();

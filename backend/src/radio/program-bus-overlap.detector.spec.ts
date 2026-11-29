@@ -28,7 +28,7 @@ const instantEnded = (id: string) => ({
   data: { playbackId: id },
 });
 
-function setup(updateMany = jest.fn(async () => ({ count: 1 }))) {
+function setup(updateMany = jest.fn(() => Promise.resolve({ count: 1 }))) {
   const metrics = new RadioMetricsService();
   const prisma = { asRunRecord: { updateMany } };
   const detector = new ProgramBusOverlapDetector(prisma as never, metrics);
@@ -244,7 +244,7 @@ describe('ProgramBusOverlapDetector', () => {
   });
 
   it('counts a missing or failed as-run flag, and never throws', async () => {
-    const missing = setup(jest.fn(async () => ({ count: 0 })));
+    const missing = setup(jest.fn(() => Promise.resolve({ count: 0 })));
     missing.detector.observe(P, started('a'));
     missing.detector.observe(P, started('b'));
     await advance(PROGRAM_BUS_OVERLAP_ALLOWANCE_MS);

@@ -22,13 +22,13 @@ function setup() {
   };
   const tx = {
     song: {
-      update: jest.fn(async () => ({ ...row, enabled: false })),
-      findUnique: jest.fn(async () => ({ ...row, enabled: false })),
+      update: jest.fn(() => Promise.resolve({ ...row, enabled: false })),
+      findUnique: jest.fn(() => Promise.resolve({ ...row, enabled: false })),
     },
-    mediaAsset: { upsert: jest.fn(async () => ({ id: 'asset-9' })) },
+    mediaAsset: { upsert: jest.fn(() => Promise.resolve({ id: 'asset-9' })) },
   };
   const prisma = {
-    song: { findUnique: jest.fn(async () => row) },
+    song: { findUnique: jest.fn(() => Promise.resolve(row)) },
     $transaction: jest.fn((work: (client: unknown) => unknown) => work(tx)),
   };
   const recorder = noRecorder();
@@ -41,7 +41,7 @@ function setup() {
 
 jest.mock('../media-assets/media-asset-sync', () => ({
   ...jest.requireActual('../media-assets/media-asset-sync'),
-  syncSongAsset: jest.fn(async () => 'asset-9'),
+  syncSongAsset: jest.fn(() => Promise.resolve('asset-9')),
 }));
 
 describe('SongsService operator change records', () => {

@@ -18,16 +18,17 @@ function standby() {
     lock: true,
     candidate: false,
     exit: jest.fn(),
-    connect: async () => ({
-      query: (sql: string) =>
-        sql.includes('pg_advisory_unlock')
-          ? Promise.resolve({ rows: [{}] })
-          : new Promise((resolve) => {
-              activate = () => resolve({ rows: [{ held: true }] });
-            }),
-      end: async () => undefined,
-      on: () => undefined,
-    }),
+    connect: () =>
+      Promise.resolve({
+        query: (sql: string) =>
+          sql.includes('pg_advisory_unlock')
+            ? Promise.resolve({ rows: [{}] })
+            : new Promise((resolve) => {
+                activate = () => resolve({ rows: [{ held: true }] });
+              }),
+        end: () => Promise.resolve(undefined),
+        on: () => undefined,
+      }),
   });
   return { lease, activate: () => activate() };
 }
@@ -170,7 +171,7 @@ describe('installPlayoutGate', () => {
     let hook: (
       request: { url: string },
       reply: unknown,
-    ) => Promise<unknown> = async () => undefined;
+    ) => Promise<unknown> = () => Promise.resolve(undefined);
     const fastify = {
       addHook: jest.fn((_name: string, fn: typeof hook) => (hook = fn)),
     };

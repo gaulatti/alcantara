@@ -12,7 +12,7 @@ import { StingersService } from './stingers.service';
 
 jest.mock('../media-assets/media-asset-sync', () => ({
   ...jest.requireActual('../media-assets/media-asset-sync'),
-  syncTransitionAsset: jest.fn(async () => 'asset-1'),
+  syncTransitionAsset: jest.fn(() => Promise.resolve('asset-1')),
 }));
 
 // gaulatti/alcantara#236 slice 3: a console library route, through the real global actor
@@ -36,11 +36,13 @@ describe('PUT /stingers/:id records its actor', () => {
     let stored = row;
     prisma = {
       stinger: {
-        findUnique: jest.fn(async () => stored),
-        update: jest.fn(async () => (stored = { ...row, enabled: false })),
+        findUnique: jest.fn(() => Promise.resolve(stored)),
+        update: jest.fn(() =>
+          Promise.resolve((stored = { ...row, enabled: false })),
+        ),
       },
       $transaction: jest.fn((work: (tx: unknown) => unknown) => work(prisma)),
-      operatorChangeRecord: { create: jest.fn(async () => ({})) },
+      operatorChangeRecord: { create: jest.fn(() => Promise.resolve({})) },
     };
     const module = await Test.createTestingModule({
       controllers: [StingersController],

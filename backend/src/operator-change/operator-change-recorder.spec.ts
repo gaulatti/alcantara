@@ -64,9 +64,9 @@ describe('OperatorChangeRecorder', () => {
   it('reads the acting identity of the command being handled', async () => {
     const { recorder } = build();
     expect(recorder.actor()).toBeNull();
-    expect(await ActorContext.run(mcp, async () => recorder.actor())).toEqual(
-      mcp,
-    );
+    expect(
+      await ActorContext.run(mcp, () => Promise.resolve(recorder.actor())),
+    ).toEqual(mcp);
   });
 
   it('records nothing for an automatic change that has no actor', async () => {
@@ -173,8 +173,8 @@ describe("a change record's team (gaulatti/alcantara#122)", () => {
   const recorderWith = (teams: unknown, pompeii: unknown) => {
     const prisma = {
       operatorChangeRecord: {
-        create: jest.fn<Promise<object>, [{ data: { teamId: unknown } }]>(
-          async () => ({}),
+        create: jest.fn<Promise<object>, [{ data: { teamId: unknown } }]>(() =>
+          Promise.resolve({}),
         ),
       },
     };
@@ -198,7 +198,7 @@ describe("a change record's team (gaulatti/alcantara#122)", () => {
   };
 
   it("stores the program's team for a change in a program, read through the program team check", async () => {
-    const teams = { teamOf: jest.fn(async () => 7) };
+    const teams = { teamOf: jest.fn(() => Promise.resolve(7)) };
     const { recorder, teamOf } = recorderWith(teams, { teamId: 3 });
     await recorder.record(programInput);
     expect(teams.teamOf).toHaveBeenCalledWith('news');
@@ -207,7 +207,7 @@ describe("a change record's team (gaulatti/alcantara#122)", () => {
 
   it('stores no team for a program with none, or whose team could not be read', async () => {
     const { recorder, teamOf } = recorderWith(
-      { teamOf: jest.fn(async () => null) },
+      { teamOf: jest.fn(() => Promise.resolve(null)) },
       { teamId: 3 },
     );
     await recorder.record(programInput);
