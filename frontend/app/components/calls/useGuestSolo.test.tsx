@@ -94,7 +94,7 @@ describe("useGuestSolo", () => {
   const ben = { identity: "ben", slot: 2 };
   const mount = async (guests = [ana, ben]) => {
     const { useGuestSolo } = await import("./useGuestSolo");
-    const none = new Map();
+    const none = new Map<never, number>();
     return renderHook(({ guests, pans }) => useGuestSolo("show-1", guests, pans), {
       initialProps: { guests, pans: none as ReadonlyMap<never, number> },
     });
