@@ -24,11 +24,17 @@ const METRIC = "alcantara_webrtc_renderer_auth_total";
 export const FALLBACK_ACCEPTED = `sum(increase(${METRIC}{credential=~"shared|none",result="accepted"}[24h]))`;
 /** The metric already existed at the start of the window, so the window is not shorter than it says. */
 export const PRESENT_AT_START = `count(${METRIC} offset 24h)`;
-/** The scrape targets that carry the metric now. */
-export const TARGETS = `count by (job, instance) (${METRIC})`;
-/** Each target's scrape over the window: its worst `up`, its scrapes over 24 h, and its scrapes in the last hour. */
-export const targetQueries = ({ job, instance }) => {
-  const selector = `up{job=${JSON.stringify(job)},instance=${JSON.stringify(instance)}}`;
+/** The scrape targets that carry the metric now, with the service they are scraped as. */
+export const TARGETS = `count by (job, instance, service) (${METRIC})`;
+/**
+ * Each target's scrape over the window: its worst `up`, its scrapes over 24 h, and its scrapes in the last hour. One
+ * instance can carry two scrape targets (the backend's own and Palazzo's, told apart by `service`), so `up` is selected by
+ * the metric's own service when it has one; otherwise the answer holds two series and reads as not whole.
+ */
+export const targetQueries = ({ job, instance, service }) => {
+  const labels = [`job=${JSON.stringify(job)}`, `instance=${JSON.stringify(instance)}`];
+  if (typeof service === "string" && service) labels.push(`service=${JSON.stringify(service)}`);
+  const selector = `up{${labels.join(",")}}`;
   return {
     worst: `min_over_time(${selector}[24h])`,
     day: `count_over_time(${selector}[24h])`,
@@ -89,18 +95,18 @@ export async function gate({ query, secretStatus }) {
   const scraped = [];
   let scrapeOk = Array.isArray(targets) && targets.length > 0;
   for (const target of targets ?? []) {
-    const { job, instance } = target.metric;
+    const { job, instance, service } = target.metric;
     if (typeof job !== "string" || typeof instance !== "string") {
       scrapeOk = false;
       continue;
     }
-    const q = targetQueries({ job, instance });
+    const q = targetQueries({ job, instance, service });
     const worst = single(await ask(q.worst));
     const day = single(await ask(q.day));
     const hour = single(await ask(q.hour));
     const whole = worst === 1 && day !== null && hour !== null && hour > 0 && day >= MIN_SCRAPED_HOURS * hour;
     if (!whole) scrapeOk = false;
-    scraped.push(`${job}/${instance} up_min=${worst ?? "?"} scrapes_24h=${day ?? "?"} scrapes_1h=${hour ?? "?"}`);
+    scraped.push(`${job}/${instance}${typeof service === "string" && service ? ` service=${service}` : ""} up_min=${worst ?? "?"} scrapes_24h=${day ?? "?"} scrapes_1h=${hour ?? "?"}`);
   }
   claims.push({
     ok: scrapeOk,

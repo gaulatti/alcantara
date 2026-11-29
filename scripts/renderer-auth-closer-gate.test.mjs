@@ -47,6 +47,35 @@ test("passes only when nothing used the fallback for 24 h, the evidence is whole
   assert.equal(claims.scrape_whole_24h.evidence, "service-native-alcantara/alcantara-backend:3000 up_min=1 scrapes_24h=2880 scrapes_1h=120");
 });
 
+test("selects the up series of the metric's own service when its instance carries two scrape targets", async () => {
+  // As in production: the backend's instance is scraped twice, as service=alcantara and service=palazzo.
+  const target = { ...TARGET, service: "alcantara" };
+  const own = targetQueries(target);
+  assert.equal(own.worst, 'min_over_time(up{job="service-native-alcantara",instance="alcantara-backend:3000",service="alcantara"}[24h])');
+  const both = vector(row(1, { service: "alcantara" }), row(1, { service: "palazzo" }));
+  const answers = prometheus({
+    [TARGETS]: vector(row(18, target)),
+    // The instance-only selector would answer for both services; the gate must not read it.
+    [q.worst]: both,
+    [q.day]: both,
+    [q.hour]: both,
+    [own.worst]: vector(row(1)),
+    [own.day]: vector(row(2880)),
+    [own.hour]: vector(row(120)),
+  });
+  const claims = byName(await gate({ query: answers, secretStatus: async () => clean }));
+  assert.equal(claims.scrape_whole_24h.ok, true);
+  assert.equal(
+    claims.scrape_whole_24h.evidence,
+    "service-native-alcantara/alcantara-backend:3000 service=alcantara up_min=1 scrapes_24h=2880 scrapes_1h=120",
+  );
+  // Without the service label, two series answer and the claim cannot be whole.
+  const unselected = byName(
+    await gate({ query: prometheus({ [q.worst]: both, [q.day]: both, [q.hour]: both }), secretStatus: async () => clean }),
+  );
+  assert.equal(unselected.scrape_whole_24h.ok, false);
+});
+
 test("fails on any use, and on an empty, partial, errored or unreadable answer", async () => {
   const cases = [
     { [FALLBACK_ACCEPTED]: vector(row(0.0001)) },
