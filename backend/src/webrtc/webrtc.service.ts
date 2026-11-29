@@ -23,6 +23,7 @@ import {
   PUBLIC_OUTPUT_TOKEN_SECONDS,
   PUBLIC_OUTPUT_TOKEN_WINDOW_MS,
   publicOutputRoomName,
+  publicOutputSlots,
   type PublicOutputTokenResult,
 } from './public-output';
 import { ConfigService } from '@nestjs/config';
@@ -972,11 +973,14 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
     if (
       roleValue !== undefined &&
       roleValue !== 'return-router' &&
-      roleValue !== 'contribution'
+      roleValue !== 'contribution' &&
+      roleValue !== 'public-output'
     )
       throw new BadRequestException('Invalid renderer role.');
     if (roleValue === 'contribution')
       return this.createContributionToken(programId);
+    if (roleValue === 'public-output')
+      return this.createPublicForwarderToken(programId);
     // The server-run return router has one fixed identity per program: a second instance replaces the first in
     // LiveKit, so a room never gets two sets of return mixes. Guests already accept a `return-router-` publisher.
     const identity =
@@ -1345,16 +1349,9 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
         ),
       );
     this.publicOutputIssued.set(programId, [...issued, now]);
-    const roomName = publicOutputRoomName(programId);
+    let roomName: string;
     try {
-      const rooms = await this.roomService.listRooms([roomName]);
-      if (!rooms.length)
-        await this.roomService.createRoom({
-          name: roomName,
-          maxParticipants: PUBLIC_OUTPUT_MAX_PARTICIPANTS,
-          emptyTimeout: 300,
-          departureTimeout: 60,
-        });
+      roomName = await this.ensurePublicOutputRoom(programId);
     } catch (error) {
       throw refuse('failure', this.livekitUnavailable(error));
     }
@@ -1379,6 +1376,110 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
       roomName,
       expiresInSeconds: PUBLIC_OUTPUT_TOKEN_SECONDS,
     };
+  }
+
+  /**
+   * What the program's public output may carry right now, for the forwarder
+   * that publishes it (gaulatti/alcantara#905). 404 without a public output.
+   */
+  async getPublicOutputState(
+    rendererKey: string | undefined,
+    programIdValue: unknown,
+  ) {
+    this.requireConfiguration();
+    const programId = await this.authorizeFor(
+      'renderer_state',
+      rendererKey,
+      programIdValue,
+    );
+    const program = await this.prisma.programState.findUnique({
+      where: { programId },
+      select: {
+        templateUrl: true,
+        fadeToBlack: true,
+        activeScene: {
+          select: {
+            metadata: true,
+            layout: { select: { componentType: true } },
+          },
+        },
+      },
+    });
+    if (!program?.templateUrl)
+      throw new NotFoundException('This program has no public output.');
+    const [invitations, routes] = await Promise.all([
+      this.prisma.guestInvitation.findMany({
+        where: { programId, revokedAt: null, expiresAt: { gt: new Date() } },
+        orderBy: { slotNumber: 'asc' },
+      }),
+      this.prisma.sourceRoute.findMany({
+        where: { programId },
+        select: { sourceKey: true, programVideo: true, programAudio: true },
+      }),
+    ]);
+    return {
+      programId,
+      slots: publicOutputSlots(
+        program,
+        invitations.flatMap(({ slotNumber, ...invitation }) =>
+          // A guest with no slot is in no scene.
+          slotNumber === null
+            ? []
+            : [
+                {
+                  participantIdentity: this.guestIdentity(invitation.id),
+                  slotNumber,
+                  onAir: guestCueState(invitation) === 'live',
+                  sourceMuted: invitation.sourceMuted,
+                },
+              ],
+        ),
+        routes,
+      ),
+    };
+  }
+
+  /** The one publisher of a program's public output: it publishes there and sees nothing. */
+  private async createPublicForwarderToken(programId: string) {
+    const program = await this.prisma.programState.findUnique({
+      where: { programId },
+      select: { templateUrl: true },
+    });
+    if (!program?.templateUrl)
+      throw new NotFoundException('This program has no public output.');
+    let roomName: string;
+    try {
+      roomName = await this.ensurePublicOutputRoom(programId);
+    } catch (error) {
+      throw this.livekitUnavailable(error);
+    }
+    const token = new AccessToken(this.apiKey, this.apiSecret, {
+      // One per program: a second forwarder replaces the first.
+      identity: `public-forwarder-${programId}`,
+      ttl: '5m',
+    });
+    token.addGrant({
+      room: roomName,
+      roomJoin: true,
+      canPublish: true,
+      canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE],
+      canSubscribe: false,
+      canPublishData: false,
+    });
+    return { serverUrl: this.wsUrl, token: await token.toJwt(), roomName };
+  }
+
+  private async ensurePublicOutputRoom(programId: string): Promise<string> {
+    const roomName = publicOutputRoomName(programId);
+    const rooms = await this.roomService.listRooms([roomName]);
+    if (!rooms.length)
+      await this.roomService.createRoom({
+        name: roomName,
+        maxParticipants: PUBLIC_OUTPUT_MAX_PARTICIPANTS,
+        emptyTimeout: 300,
+        departureTimeout: 60,
+      });
+    return roomName;
   }
 
   async createRendererSourceToken(

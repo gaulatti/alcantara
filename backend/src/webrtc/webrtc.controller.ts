@@ -231,6 +231,16 @@ export class WebrtcController {
     return this.webrtc.createRendererSourceToken(rendererKey, body.programId);
   }
 
+  /** For the public output forwarder (renderer key): what is on Program. */
+  @Post('public-output-state')
+  @Public()
+  publicOutputState(
+    @Headers('x-renderer-key') rendererKey: string | undefined,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.webrtc.getPublicOutputState(rendererKey, body.programId);
+  }
+
   /** For the public on-air page: view only, and only what the program has on air. */
   @Post('public-output-token')
   @Public()
