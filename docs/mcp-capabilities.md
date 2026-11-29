@@ -942,3 +942,15 @@ because taking a source off Program or a TAKE changes what is on air at once. Th
 | `program_get_routes` | `alcantara:program:read` | R | Lists every known source of a program (`guest:<slot>`, `external:<id>`), its connection and its route (Preview and Program video and audio, audio-follow-video, or null when never routed), and the routes version. |
 | `program_update_route` | `alcantara:program:operate` | A | Sets a source's Preview video or audio, or audio-follow-video, or takes it off Program. Program can only be set to false here; only a TAKE puts a source on Program. |
 | `program_take_routes` | `alcantara:program:operate` | A | Copies Preview into Program for the listed sources, or for every source with a Preview field on. All or none: the TAKE gate is asked first, and one source not ready refuses the whole TAKE. |
+
+## Stereo pan (#902)
+
+Parity with the HTTP pan store. Permissions match the HTTP routes: `program.read` to read, `program.operate` to write. Out-of-range pan and malformed source keys are refused as `invalid`.
+
+| Capability | Permission | Tier | What it does |
+|---|---|---|---|
+| `program_get_pan` | `alcantara:program:read` | R | The stored stereo pan of each source; a source with none is centred (0). |
+| `program_set_pan` | `alcantara:program:operate` | W | Sets one source's stereo pan from -1 (left) to 1 (right). Radio air stays mono. |
+
+Audio follows video is set through `program_update_route`'s `audio_follows_video` field (#904).
+
