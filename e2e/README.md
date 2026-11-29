@@ -119,6 +119,26 @@ runs `docker compose` and needs `ffmpeg`.
 cd e2e && COMPOSE_PROJECT_NAME=<the stack's project> pnpm recording-proof
 ```
 
+## Per-source routes (`source-routes-proof.mjs`, alcantara#899)
+
+This proof checks a guest's own Preview and Program route, outside scenes, on program `tv-demo`. It makes a scene with one `webrtc-guest` slot, joins one synthetic guest into that slot, puts the scene on air and opens the output page with the program's renderer key:
+
+1. **It starts as routed.** A guest with no route shows on the output page, as before routing (a fresh stack). One with a route left by an earlier run shows only with Program video on (routes are never deleted).
+2. **Preview does not reach Program.** Routing its Preview on (`PATCH /program/:id/routes/guest:<slot>`) hides it on the open page with no reload, and the routes read back Preview on, Program off.
+3. **TAKE shows it** (`POST /program/:id/routes/take`), on the open page with no reload.
+4. **A stale TAKE is refused** with 409, and the routes version does not move.
+5. **Off Program hides it again**, with no reload, and keeps its Preview.
+
+"No reload" is a mark set in the page before each change and read back after. Afterwards the proof puts back the scenes that were on air and staged, turns the route off, deletes the scene and layout, and revokes the invitation.
+
+```sh
+cd e2e && pnpm source-routes-proof   # against a docker compose up --build stack
+```
+
+Settings: `ALCANTARA_API_URL`, `ALCANTARA_APP_URL`, `ROUTES_PROGRAM` (default `tv-demo`), `ROUTES_RENDERER_KEY` (default the program's fictional Compose key from `compose.yml`), `ALCANTARA_OPERATOR_TOKEN`, `WEBRTC_TIMEOUT_MS`, `WEBRTC_HEADED=1`.
+
+Measured on a Compose stack (2026-11-29): 7 runs on main `80c84436`, then 2 on `184938a1` with audio-follow-video. All passed except the first run on the fresh stack, where the routes TAKE was refused once with "guest is not connected" about 4 s after the guest joined (the scene TAKE had just passed). It did not recur in the next 8 runs. A refused TAKE now prints the room's slot, connection state and screening, to catch it if it comes back.
+
 ## Routing, levels and source loss (`routing-proof.mjs`, alcantara#51)
 
 This proof checks what is built against a running local stack, the same way as the three-caller proof.
