@@ -145,8 +145,11 @@ credential, answers a five-minute token that can only watch the room `public-out
 (`serverUrl`, `token`, `roomName`, `expiresInSeconds`). It cannot publish or send data, it is hidden, and it never
 names the program room, which also carries off-air guests and talkback. 404 without a template, 429 over 30 tokens a
 minute per program, 503 without LiveKit; the room holds at most 24. Counted in
-`alcantara_webrtc_public_token_total{result}`. **Nothing publishes into the room yet**: forwarding the guests on air
-is the next slice (gaulatti/alcantara#905).
+`alcantara_webrtc_public_token_total{result}`. The server-run return router fills it: it asks
+`POST /webrtc/public-output-state` (renderer key) what is on Program, joins with `renderer-token` role
+`public-output` (publish only), and publishes those tracks as `guest-slot-<n>`. A guest is on Program only when the
+scene on air (never Preview) draws their slot, the program is not faded to black, they are cued live, and their Program
+route and the studio's mute allow the track.
 
 ## Local development
 
