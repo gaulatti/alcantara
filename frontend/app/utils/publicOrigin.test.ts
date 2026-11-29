@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PRODUCTION_ORIGIN, publicOrigin } from './publicOrigin';
 
 describe('publicOrigin', () => {
@@ -17,4 +17,13 @@ describe('publicOrigin', () => {
     expect(publicOrigin('tauri://localhost', 'https://alcantara.example.test/calls')).toBe(PRODUCTION_ORIGIN);
     expect(publicOrigin('tauri://localhost', '')).toBe(PRODUCTION_ORIGIN);
   });
+});
+
+it('has no page origin to read while rendering on a server', () => {
+  vi.stubGlobal('window', undefined);
+  try {
+    expect(publicOrigin()).toBe(PRODUCTION_ORIGIN);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

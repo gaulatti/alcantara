@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GuestChat } from "./GuestChat";
 import { StudioChat } from "./StudioChat";
+import { CallChatPanel } from "./CallChat";
+import { sendFailure } from "./useChatPoll";
 import type { ChatMessage } from "./CallChat";
 
 // The call chat's two sides against a stand-in for the backend's chat routes.
@@ -158,5 +160,90 @@ describe("GuestChat", () => {
     const absent = render(<GuestChat sessionToken="t" />);
     await flush();
     expect(absent.container.textContent).toBe("");
+  });
+});
+
+describe("CallChatPanel", () => {
+  const tab = { key: "general", label: "Everyone", invitationId: null };
+  const panel = (onSend: () => Promise<void>, tabs = [tab], sendDisabled?: string) =>
+    render(<CallChatPanel tone="guest" tabs={tabs} messages={[]} mine={() => false} onSend={onSend} sendDisabled={sendDisabled} />);
+  const submit = () => act(async () => { fireEvent.submit(screen.getByRole("textbox").closest("form")!); });
+
+  it("shows nothing with no conversation to show", () => {
+    expect(panel(async () => {}, []).container.textContent).toBe("");
+  });
+
+  it("sends nothing blank, nothing while writing is off, and one message at a time", async () => {
+    let finish!: () => void;
+    const onSend = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const view = panel(onSend);
+    await submit();
+    expect(onSend).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "hello" } });
+    await submit();
+    await submit();
+    expect(onSend).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    view.rerender(<CallChatPanel tone="guest" tabs={[tab]} messages={[]} mine={() => false} onSend={onSend} sendDisabled="Read only." />);
+    await submit();
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the message was not sent when the failure has no words", async () => {
+    panel(() => Promise.reject("offline"));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "hello" } });
+    await submit();
+    expect(screen.getByRole("alert").textContent).toBe("The message was not sent.");
+  });
+
+  it("words a refusal that has no readable body", async () => {
+    await expect(sendFailure(new Response("<html>", { status: 502 }))).resolves.toHaveProperty("message", "The message was not sent.");
+  });
+});
+
+describe("the chat's polling and the guest's refusals", () => {
+  it("keeps the newer list when an older read answers late, and stops reading once gone", async () => {
+    const answers: Array<(response: Response) => void> = [];
+    authFetch.mockImplementation((_path: string, init?: RequestInit) =>
+      init?.method === "POST"
+        ? Promise.resolve(json(message(9)))
+        : new Promise<Response>((resolve) => answers.push(resolve)),
+    );
+    const view = render(<StudioChat programId="main" guests={[]} canOperate />);
+    await act(async () => answers[0](json({ messages: [message(1)] })));
+    await flush();
+    // The timed read is still out when a send reads again and is answered first.
+    await poll();
+    await write("Everyone", "now");
+    await act(async () => answers[2](json({ messages: [message(1), message(2)] })));
+    await flush();
+    await act(async () => answers[1](json({ messages: [message(1)] })));
+    await flush();
+    expect(log()).toContain("message 2");
+
+    await poll();
+    view.unmount();
+    const asked = authFetch.mock.calls.length;
+    await act(async () => answers.at(-1)!(json({ messages: [] })));
+    await poll();
+    expect(authFetch.mock.calls.length).toBe(asked);
+  });
+
+  it("shows the guest why a message was refused, and says when the chat stops updating", async () => {
+    let down = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.endsWith("/send")) return json({ message: "Wait a moment." }, 429);
+        return down ? json({}, 500) : json({ you: "g1", general: false, messages: [] });
+      }),
+    );
+    render(<GuestChat sessionToken="t" />);
+    await flush();
+    await write("Studio", "hello");
+    expect(screen.getByRole("alert").textContent).toBe("Wait a moment.");
+    down = true;
+    await poll();
+    expect(screen.getByText("The chat is not updating.")).toBeTruthy();
   });
 });

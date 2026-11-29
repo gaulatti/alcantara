@@ -451,6 +451,10 @@ it('tells an admitted guest while the room is being recorded, and only then', as
   expect(screen.queryByTestId('guest-recording')).toBeNull();
   act(() => lk.state.rooms[1].emit('recordingStatusChanged', true));
   expect(screen.getByTestId('guest-recording').textContent).toContain('This call is being recorded');
+  // A reconnect does not take the notice away: the guest may still be being recorded.
+  act(() => lk.state.rooms[1].emit('connectionStateChanged', 'reconnecting'));
+  expect(screen.getByTestId('guest-recording')).toBeVisible();
+  act(() => lk.state.rooms[1].emit('connectionStateChanged', 'connected'));
   act(() => lk.state.rooms[1].emit('recordingStatusChanged', false));
   expect(screen.queryByTestId('guest-recording')).toBeNull();
 });
