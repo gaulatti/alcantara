@@ -4,8 +4,8 @@ import type { SourcePreviewStatus } from '../components/sources/SourceList';
 import type { ExternalSource } from '../services/externalSources';
 
 const sources: ExternalSource[] = [
-  { id: 'cam-1', name: 'Studio camera', transport: 'whip', lifecycle: 'connected', health: 'healthy', participantIdentity: 'studio-cam', lastConnectedAt: null, revokedAt: null, programIds: ['main'] },
-  { id: 'van-1', name: 'Outside van', transport: 'srt', lifecycle: 'reconnecting', health: 'degraded', participantIdentity: 'van', lastConnectedAt: null, revokedAt: null, programIds: ['main'] }
+  { id: 'cam-1', name: 'Studio camera', transport: 'whip', roomProgramId: 'main', lifecycle: 'connected', health: 'healthy', participantIdentity: 'studio-cam', lastConnectedAt: null, revokedAt: null, programIds: ['main'] },
+  { id: 'van-1', name: 'Outside van', transport: 'hls', roomProgramId: null, lifecycle: 'reconnecting', health: 'degraded', participantIdentity: 'van', lastConnectedAt: null, revokedAt: null, programIds: ['main'] }
 ];
 
 const states = ['ready', 'loading', 'error', 'empty', 'preview-failed', 'preview-unconfigured'] as const;
@@ -37,6 +37,7 @@ export default function SourcesFixture() {
           isLoading={state === 'loading'}
           error={state === 'error' ? 'HTTP 503' : null}
           preview={previews[state] ?? null}
+          controls={{ busyId: null, onStart: () => undefined, onStop: () => undefined, onShowPublish: () => undefined }}
         />
       </div>
     </main>

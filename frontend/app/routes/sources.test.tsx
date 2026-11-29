@@ -65,7 +65,7 @@ class MockRoom {
 // Each render that has no room starts the LiveKit preview: a config request through the global fetch. Stubbing
 // it here answers at once (LiveKit off), so no request is left pending for the next test or the teardown.
 const LIVEKIT_OFF = () =>
-  new Response(JSON.stringify({ livekit: { enabled: false } }), {
+  new Response(JSON.stringify({ enabled: false, maxGuests: 5 }), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   });

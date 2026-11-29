@@ -69,7 +69,7 @@ describe('SourcesRoute preview availability', () => {
   }
 
   it('is ready and enabled after a successful connect', async () => {
-    stub(json({ livekit: { enabled: true } }));
+    stub(json({ enabled: true, maxGuests: 5 }));
     const button = await renderPage();
     await waitFor(() => expect(screen.queryByTestId('preview-availability')).toBeNull());
     expect(button).toBeEnabled();
@@ -89,28 +89,28 @@ describe('SourcesRoute preview availability', () => {
   });
 
   it('reports unconfigured when livekit is not enabled', async () => {
-    stub(json({ livekit: { enabled: false } }));
+    stub(json({ enabled: false, maxGuests: 5 }));
     await expectBlocked('the media service is not configured on this server');
   });
 
   it('reports denied for a 403 operator token', async () => {
-    stub(json({ livekit: { enabled: true } }), json({}, 403));
+    stub(json({ enabled: true, maxGuests: 5 }), json({}, 403));
     await expectBlocked("You don't have permission to preview sources.");
   });
 
   it('reports denied for a 401 operator token', async () => {
-    stub(json({ livekit: { enabled: true } }), json({}, 401));
+    stub(json({ enabled: true, maxGuests: 5 }), json({}, 401));
     await expectBlocked("You don't have permission to preview sources.");
   });
 
   it('reports failed for another token error', async () => {
-    stub(json({ livekit: { enabled: true } }), json({}, 502));
+    stub(json({ enabled: true, maxGuests: 5 }), json({}, 502));
     await expectBlocked('Live preview could not connect.');
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
 
   it('reports failed when the token body is malformed', async () => {
-    stub(json({ livekit: { enabled: true } }), {
+    stub(json({ enabled: true, maxGuests: 5 }), {
       ok: true,
       status: 200,
       json: async () => {
@@ -121,7 +121,7 @@ describe('SourcesRoute preview availability', () => {
   });
 
   it('reports failed when Room.connect throws, and Retry reconnects', async () => {
-    stub(json({ livekit: { enabled: true } }));
+    stub(json({ enabled: true, maxGuests: 5 }));
     connectMock.mockRejectedValueOnce(new Error('boom'));
     const button = await renderPage();
     await waitFor(() => expect(screen.getByTestId('preview-availability')).toHaveTextContent('could not connect'));
@@ -132,13 +132,13 @@ describe('SourcesRoute preview availability', () => {
   });
 
   it('offers no Retry for unconfigured or denied', async () => {
-    stub(json({ livekit: { enabled: false } }));
+    stub(json({ enabled: false, maxGuests: 5 }));
     await renderPage();
     await waitFor(() => expect(screen.getByTestId('preview-availability')).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
   it('deselects a previewed source when its preview button is pressed again', async () => {
-    stub(json({ livekit: { enabled: true } }));
+    stub(json({ enabled: true, maxGuests: 5 }));
     const button = await renderPage();
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
@@ -152,7 +152,7 @@ describe('SourcesRoute preview availability', () => {
   });
 
   it('disconnects a room whose connect finishes after the page was left', async () => {
-    stub(json({ livekit: { enabled: true } }));
+    stub(json({ enabled: true, maxGuests: 5 }));
     let finish: () => void = () => {};
     connectMock.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
     const { unmount } = render(<SourcesRoute initialSources={[source]} />);
@@ -166,7 +166,7 @@ describe('SourcesRoute preview availability', () => {
   });
 
   it('refreshes the list every ten seconds and stops when the page is left', async () => {
-    stub(json({ livekit: { enabled: true } }));
+    stub(json({ enabled: true, maxGuests: 5 }));
     vi.mocked(authFetch).mockImplementation(async (path: string) =>
       path === '/external-sources' ? json([source]) : json({ serverUrl: 'wss://x', token: 't' })
     );
@@ -188,7 +188,7 @@ describe('SourcesRoute preview availability', () => {
   // gaulatti/alcantara#527 (sources route, untriaged gaps): leaving the page while the operator token is still on its way
   // must not open a room for a page that has gone.
   it('does not open a preview room when the page is left while its token is pending', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ livekit: { enabled: true } })));
+    vi.stubGlobal('fetch', vi.fn(async () => json({ enabled: true, maxGuests: 5 })));
     let release!: (value: Response) => void;
     vi.mocked(authFetch).mockImplementation(() => new Promise<Response>((resolve) => (release = resolve)));
     const view = render(<SourcesRoute initialSources={[source]} />);
@@ -227,13 +227,13 @@ describe('SourcesRoute preview check left before it answers', () => {
   });
 
   it('ignores a config answer that has LiveKit disabled after the page is left', async () => {
-    await leaveBeforeAnswer(json({ livekit: { enabled: false } }));
+    await leaveBeforeAnswer(json({ enabled: false, maxGuests: 5 }));
   });
 
   // An answer that arrives after the operator has left the page changes nothing.
   it('ignores a refused token that arrives after the page has left', async () => {
     let answer!: (response: Response) => void;
-    vi.stubGlobal('fetch', vi.fn(async () => json({ livekit: { enabled: true } })));
+    vi.stubGlobal('fetch', vi.fn(async () => json({ enabled: true, maxGuests: 5 })));
     vi.mocked(authFetch).mockReturnValue(new Promise<Response>((resolve) => (answer = resolve)));
     const view = render(<SourcesRoute initialSources={[source]} />);
     await waitFor(() => expect(authFetch).toHaveBeenCalled());
@@ -245,7 +245,7 @@ describe('SourcesRoute preview check left before it answers', () => {
 
   it('ignores a connect that fails after the page has left', async () => {
     let fail!: (reason: Error) => void;
-    stub(json({ livekit: { enabled: true } }));
+    stub(json({ enabled: true, maxGuests: 5 }));
     connectMock.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
     const view = render(<SourcesRoute initialSources={[source]} />);
     await waitFor(() => expect(connectMock).toHaveBeenCalled());

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { PageHeader } from '@gaulatti/bleecker';
+import { Button, PageHeader } from '@gaulatti/bleecker';
 import type { StatePillTone } from '@gaulatti/bleecker';
 import { AppPage } from '../components/AppPage';
 import { useGlobalProgramId } from '../utils/globalProgram';
@@ -8,13 +8,18 @@ import { authFetch } from '../services/api';
 import {
   fetchExternalSources,
   isSelectableLifecycle,
+  startExternalSource,
+  stopExternalSource,
   type ExternalSource,
+  type PublishDetails,
 } from '../services/externalSources';
+import { useFeatures } from '../hooks/useFeatures';
 import {
   SourcesSubscriptionProvider,
   useSourcesSubscriptionContext,
 } from '../components/sources/SourcesSubscriptionContext';
 import { SourceList } from '../components/sources/SourceList';
+import type { SourceControls } from '../components/sources/SourceRow';
 import { SourcePreviewTile } from '../components/sources/SourcePreviewTile';
 import { Room } from 'livekit-client';
 
@@ -48,7 +53,9 @@ function SourcesManagerContent({
   onRefresh,
   previewAvailability,
   onRetryPreview,
+  controls,
 }: {
+  controls: SourceControls | null;
   previewAvailability: PreviewAvailability;
   onRetryPreview: () => void;
   sources: ExternalSource[];
@@ -123,6 +130,7 @@ function SourcesManagerContent({
           isLoading={isLoading}
           hasLoaded={hasLoaded}
           error={error}
+          controls={controls}
           preview={{
             ...PREVIEW_STATUS[previewAvailability],
             reason: previewAvailability === 'ready' ? null : PREVIEW_UNAVAILABLE_MESSAGES[previewAvailability],
@@ -167,6 +175,46 @@ export default function SourcesRoute({ initialSources, room: testRoom }: Sources
     }
   }, []);
 
+  const { hasPermission } = useFeatures();
+  const canOperate = hasPermission('alcantara:webrtc:operate');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [publish, setPublish] = useState<(PublishDetails & { name: string }) | null>(null);
+
+  const run = useCallback(
+    async (source: ExternalSource, verb: string, action: () => Promise<PublishDetails | null | void>) => {
+      setBusyId(source.id);
+      setActionError(null);
+      setPublish(null);
+      try {
+        const details = await action();
+        if (details) setPublish({ ...details, name: source.name });
+      } catch (err: any) {
+        setActionError(`Could not ${verb} ${source.name}: ${err.message}`);
+      }
+      await loadSources();
+      setBusyId(null);
+    },
+    [loadSources]
+  );
+
+  const controls: SourceControls | null = canOperate
+    ? {
+        busyId,
+        onStart: (source) => void run(source, 'start', () => startExternalSource(source.id, programId)),
+        onStop: (source) => {
+          // The page cannot tell whether a scene using it is on air, so stopping always asks.
+          if (!window.confirm(`Stop ${source.name}? Anything showing it loses its picture and sound.`)) return;
+          void run(source, 'stop', () => stopExternalSource(source.id));
+        },
+        // Starting again for the same program answers the running ingress.
+        onShowPublish: (source) =>
+          void run(source, 'read the publish details for', () =>
+            startExternalSource(source.id, source.roomProgramId as string)
+          ),
+      }
+    : null;
+
   // Connect to LiveKit room for operator preview if not provided
   useEffect(() => {
     if (testRoom) {
@@ -188,8 +236,8 @@ export default function SourcesRoute({ initialSources, room: testRoom }: Sources
           if (!cancelled) setPreviewAvailability('unconfigured');
           return;
         }
-        const config = (await configRes.json()) as { livekit?: { enabled?: boolean } };
-        if (!config.livekit?.enabled) {
+        const config = (await configRes.json()) as { enabled?: boolean };
+        if (config.enabled !== true) {
           if (!cancelled) setPreviewAvailability('unconfigured');
           return;
         }
@@ -250,6 +298,32 @@ export default function SourcesRoute({ initialSources, room: testRoom }: Sources
       <div className="flex flex-col gap-6">
         <PageHeader title="External sources" />
 
+        {actionError && (
+          <p role="alert" className="rounded border border-rose-800/60 bg-rose-950/60 px-4 py-2 text-xs text-rose-200">
+            {actionError}
+          </p>
+        )}
+        {publish && (
+          <section
+            aria-label={`Publish details for ${publish.name}`}
+            className="flex flex-col gap-2 rounded border border-zinc-800 bg-zinc-950 p-4 text-xs text-zinc-300"
+          >
+            <h2 className="text-sm font-semibold text-zinc-100">Publish to {publish.name}</h2>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+              <dt className="text-zinc-400">URL</dt>
+              <dd className="font-mono break-all select-all">{publish.url}</dd>
+              <dt className="text-zinc-400">Stream key</dt>
+              <dd className="font-mono break-all select-all">{publish.streamKey}</dd>
+            </dl>
+            <p className="text-zinc-400">Anyone with the key can publish as this source. Stopping it ends the key.</p>
+            <div>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setPublish(null)}>
+                Hide
+              </Button>
+            </div>
+          </section>
+        )}
+
         <SourcesSubscriptionProvider room={activeRoom}>
           <SourcesManagerContent
             sources={sources}
@@ -260,6 +334,7 @@ export default function SourcesRoute({ initialSources, room: testRoom }: Sources
             onRefresh={loadSources}
             previewAvailability={previewAvailability}
             onRetryPreview={retryPreview}
+            controls={controls}
           />
         </SourcesSubscriptionProvider>
       </div>
