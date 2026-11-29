@@ -144,4 +144,17 @@ describe('RoutesPanel', () => {
     await act(async () => { vi.advanceTimersByTime(3_000); await Promise.resolve(); });
     expect(api.calls.length).toBe(before + 1);
   });
+
+  it('shows an error body with no message as its text, and offers no TAKE with nothing on Preview', async () => {
+    api.answer = (_path, init) =>
+      init?.method
+        ? new Response(JSON.stringify({ error: 'teapot' }), { status: 418 })
+        : Response.json(routesOf(4, { previewVideo: false, previewAudio: false, programVideo: true }));
+    render(<RoutesPanel programId='tv-demo' canOperate />);
+    await flush();
+    expect((screen.getByRole('button', { name: 'TAKE routes' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText('Video for Slot 2'));
+    await flush();
+    expect(screen.getByText('{"error":"teapot"}')).toBeTruthy();
+  });
 });

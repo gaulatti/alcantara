@@ -57,9 +57,26 @@ export function RoutesPanel({ programId, canOperate }: { programId: string; canO
     return () => window.clearInterval(timer);
   }, [load]);
 
+
+  if (error) {
+    return (
+      <section aria-label='Routes' className='rounded border border-border p-3 text-sm'>
+        <p role='alert'>Routes could not be loaded: {error}</p>
+      </section>
+    );
+  }
+  if (!routes) {
+    return (
+      <section aria-label='Routes' className='rounded border border-border p-3 text-sm'>
+        <p role='status'>Loading routes…</p>
+      </section>
+    );
+  }
+
   /** Sends a change; a stale version adopts the current routes and says so, a refused TAKE lists why. */
+  // Below the loading guard, so the routes it starts from are known.
+  const current = routes;
   const send = async (path: string, method: 'PATCH' | 'POST', body: Record<string, unknown>) => {
-    if (!routes) return;
     setBusy(true);
     setNotice(null);
     setRefusals([]);
@@ -67,7 +84,7 @@ export function RoutesPanel({ programId, canOperate }: { programId: string; canO
       const response = await authFetch(`/program/${encodeURIComponent(programId)}/routes${path}`, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ version: routes.version, ...body })
+        body: JSON.stringify({ version: current.version, ...body })
       });
       if (response.ok) {
         setRoutes((await response.json()) as ProgramRoutes);
@@ -92,21 +109,6 @@ export function RoutesPanel({ programId, canOperate }: { programId: string; canO
   const setField = (sourceKey: SourceKey, field: Field, value: boolean) =>
     void send(`/${encodeURIComponent(sourceKey)}`, 'PATCH', { [field]: value });
   const take = () => void send('/take', 'POST', {});
-
-  if (error) {
-    return (
-      <section aria-label='Routes' className='rounded border border-border p-3 text-sm'>
-        <p role='alert'>Routes could not be loaded: {error}</p>
-      </section>
-    );
-  }
-  if (!routes) {
-    return (
-      <section aria-label='Routes' className='rounded border border-border p-3 text-sm'>
-        <p role='status'>Loading routes…</p>
-      </section>
-    );
-  }
 
   const onPreview = routes.sources.some(({ route }) => route && (route.previewVideo || route.previewAudio));
   const toggle = (sourceKey: SourceKey, route: SourceRoute | null, field: 'previewVideo' | 'previewAudio' | 'audioFollowsVideo', label: string) => {

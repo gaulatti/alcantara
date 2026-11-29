@@ -1259,6 +1259,13 @@ describe("per-source routes on the Program output", () => {
     });
     expect(wrapper().getAttribute("data-route-hidden")).toBeNull();
     expect(wrapper().style.visibility).toBe("");
+
+    // A routes change with no program named is the page's own stream: it applies.
+    await emit({
+      type: "routes_changed",
+      routes: [{ sourceKey: "guest:3", programVideo: false, programAudio: false }],
+    });
+    expect(wrapper().getAttribute("data-route-hidden")).toBe("true");
   });
 
   it("shows every slotted guest when the routes can't be read", async () => {
