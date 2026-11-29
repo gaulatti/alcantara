@@ -2421,6 +2421,49 @@ describe('next-song announcement and handoff', () => {
         expect(urls(h.palazzo.commands).at(-1)).toBe(SONGS[2].url);
       });
 
+      it.each([
+        ['refused as not ready twice goes with an announced song', true, 1],
+        ['that failed for another reason is not carried over', false, 0],
+      ])('a spot %s', async (_name, retryable, carried) => {
+        const h = harness();
+        h.palazzo.settings = { ...BUMPERS, bumperInterval: 3 };
+        await onAir(h);
+        for (let ends = 0; ends < 2; ends += 1) {
+          h.palazzo.endCurrent();
+          await settle();
+        }
+        h.palazzo.radioService.playInstant.mockRejectedValue(
+          new PalazzoInstantRefusedException(retryable),
+        );
+        // Song 3's end is the slot, and the spot never goes. This Palazzo does
+        // not say it can announce spots yet, so songs are still announced.
+        const announcedBefore = h.palazzo.announced.length;
+        h.palazzo.endCurrent();
+        await settle();
+        // Song 4, commanded, starts.
+        h.palazzo.start();
+        await settle();
+        expect(h.palazzo.announced.length).toBeGreaterThan(announcedBefore);
+        h.palazzo.radioService.playInstant.mockReset();
+        h.palazzo.radioService.playInstant.mockResolvedValue(undefined);
+        h.engine.handlePalazzoSnapshot(
+          PROGRAM,
+          snapshot('boot-1', 99, h.palazzo.current, ['next.bumper']),
+        );
+        await settle();
+        // Neither song 4's nor song 5's end is a slot of its own.
+        h.palazzo.endCurrent();
+        await settle();
+        expect(h.palazzo.queued?.bumper?.url ?? null).toBe(
+          carried ? 'https://media.test/bumper.mp3' : null,
+        );
+        if (!carried) return;
+        h.palazzo.endCurrent();
+        await settle();
+        expect(h.palazzo.spots).toEqual(['https://media.test/bumper.mp3']);
+        expect(h.palazzo.radioService.playInstant).not.toHaveBeenCalled();
+      });
+
       it('does not retry a refusal that is not retryable', async () => {
         const h = harness();
         h.palazzo.settings = BUMPERS;
