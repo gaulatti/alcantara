@@ -28,9 +28,11 @@ function scripted(steps: Array<Response | 'frozen'>) {
       const next = steps.shift();
       if (next === undefined || next === 'frozen') {
         return new Promise<Response>((_resolve, reject) => {
-          if (init.signal?.aborted) reject(init.signal.reason);
+          const abortError = (reason: unknown) =>
+            reason instanceof Error ? reason : new Error('aborted');
+          if (init.signal?.aborted) reject(abortError(init.signal.reason));
           init.signal?.addEventListener('abort', () =>
-            reject(init.signal?.reason ?? new Error('aborted')),
+            reject(abortError(init.signal?.reason)),
           );
         });
       }
