@@ -34,6 +34,74 @@ describe('guest readiness', () => {
   });
 });
 
+describe('a fresh read before refusing a transient guest state (#900)', () => {
+  function gateWith(reads: Array<unknown[] | Error>) {
+    const listParticipants = jest.fn();
+    for (const read of reads) {
+      if (read instanceof Error) listParticipants.mockRejectedValueOnce(read);
+      else listParticipants.mockResolvedValueOnce({ participants: read });
+    }
+    const webrtc = { listParticipants };
+    const prisma = {
+      program: { findUnique: jest.fn(() => Promise.resolve({ teamId: null })) },
+      externalSource: { findUnique: jest.fn() },
+    };
+    return {
+      gate: new ReadinessTakeGate(webrtc as never, prisma as never),
+      listParticipants,
+    };
+  }
+
+  it('passes a guest who has just joined and is visible on the second read', async () => {
+    const { gate, listParticipants } = gateWith([
+      [],
+      [connected({ slotNumber: 2 })],
+    ]);
+    expect(await gate.check('show-1', ['guest:2'])).toEqual([
+      { sourceKey: 'guest:2', ready: true },
+    ]);
+    expect(listParticipants).toHaveBeenCalledTimes(2);
+  });
+
+  it('still refuses a guest who is missing on the second read too', async () => {
+    const { gate, listParticipants } = gateWith([[], []]);
+    expect(await gate.check('show-1', ['guest:2'])).toEqual([
+      {
+        sourceKey: 'guest:2',
+        ready: false,
+        reason: 'guest is not in the room',
+      },
+    ]);
+    expect(listParticipants).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not re-read a guest who is waiting to be admitted: that is real state', async () => {
+    const { gate, listParticipants } = gateWith([
+      [connected({ slotNumber: 2, screening: true })],
+    ]);
+    expect(await gate.check('show-1', ['guest:2'])).toEqual([
+      {
+        sourceKey: 'guest:2',
+        ready: false,
+        reason: 'guest is not admitted yet',
+      },
+    ]);
+    expect(listParticipants).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not re-read an unreadable room: it is refused as unreadable', async () => {
+    const { gate, listParticipants } = gateWith([new Error('room down')]);
+    expect(await gate.check('show-1', ['guest:2'])).toEqual([
+      {
+        sourceKey: 'guest:2',
+        ready: false,
+        reason: 'guest state could not be read',
+      },
+    ]);
+    expect(listParticipants).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('scene TAKE asks for video too', () => {
   it('refuses a guest with an unmuted microphone and no video', () => {
     expect(guestReadiness(connected(), true)).toEqual({
@@ -113,7 +181,8 @@ describe('ReadinessTakeGate', () => {
       { sourceKey: 'guest:1', ready: true },
       { sourceKey: 'guest:2', ready: false, reason: 'guest is not connected' },
     ]);
-    expect(webrtc.listParticipants).toHaveBeenCalledTimes(1);
+    // Guest 2 is not connected, a transient state, so it is read once more before it is refused.
+    expect(webrtc.listParticipants).toHaveBeenCalledTimes(2);
   });
 
   it('fails closed when guest state cannot be read', async () => {
