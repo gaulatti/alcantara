@@ -83,7 +83,8 @@ The operator starts and stops it per program (gaulatti/alcantara#897):
 `POST /webrtc/rooms/:programId/recording/start` and `/stop` (`webrtc:operate`), and `GET` on
 `/webrtc/rooms/:programId/recording` (`webrtc:read`) for the latest recording and its files.
 
-- **Recorded:** every track of admitted guests, the host mic and the desktop program feed. **Not recorded:** guests
+- **Recorded:** every track of admitted guests, the host mic, the desktop program feed and external sources run
+  through LiveKit Ingress. **Not recorded:** guests
   in screening, the operator's talkback, return routers and renderers.
 - One LiveKit Track Egress per track, with no transcoding: audio `.ogg`, video `.webm` (VP8) or `.mp4` (H.264), each
   with Egress's `.json` manifest. Keys:

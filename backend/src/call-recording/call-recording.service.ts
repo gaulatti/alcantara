@@ -46,15 +46,17 @@ type Track = {
 };
 
 /**
- * Whose published tracks are recorded: guests in the program room (so already admitted), the host's microphone and
- * the desktop program feed. Not the operator's talkback, which is private, and not the return router or renderers,
+ * Whose published tracks are recorded: guests in the program room (so already admitted), the host's microphone, the
+ * desktop program feed and external sources brought in by LiveKit Ingress. Not the operator's talkback, which is private, and not the return router or renderers,
  * which only carry copies.
  */
 export function isRecordedSource(programId: string, identity: string): boolean {
   return (
     identity.startsWith('guest-') ||
     identity === hostMicIdentity(programId) ||
-    identity.startsWith('desktop-program-feed-')
+    identity.startsWith('desktop-program-feed-') ||
+    // sourceParticipantIdentity (external-sources/external-source.ingress.ts).
+    identity.startsWith('source-')
   );
 }
 
