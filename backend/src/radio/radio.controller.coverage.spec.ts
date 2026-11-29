@@ -281,7 +281,13 @@ describe('RadioController coverage', () => {
           volume: 0.5,
         }),
       ).resolves.toEqual({ ok: true });
-      expect(radio.playInstant).toHaveBeenCalledWith('p', 'u', 0.5);
+      expect(radio.playInstant).toHaveBeenCalledWith(
+        'p',
+        'u',
+        0.5,
+        undefined,
+        1,
+      );
     });
   });
 

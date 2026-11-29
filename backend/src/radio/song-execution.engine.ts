@@ -1,3 +1,4 @@
+import { instantContentKey } from './content-key';
 import {
   PlayoutLease,
   startWhenActive,
@@ -418,6 +419,8 @@ interface BumperChoice {
   name: string;
   audioUrl: string;
   playbackId: string;
+  /** The spot's content key (gaulatti/palazzo#64), absent when its instant has no asset. */
+  contentKey?: string;
 }
 
 const MAX_PREEMPTED_REQUEST_IDS = 32;
@@ -3259,6 +3262,7 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
       name: instant.name,
       audioUrl: instant.audioUrl,
       playbackId: randomUUID(),
+      contentKey: instantContentKey(instant),
     };
     return state.bumperChoice;
   }

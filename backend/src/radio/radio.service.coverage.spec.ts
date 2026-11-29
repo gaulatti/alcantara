@@ -1778,6 +1778,25 @@ describe('RadioService coverage', () => {
       );
     });
 
+    it('sends the instant content key when the instant is known, and none when it is not (gaulatti/palazzo#64)', async () => {
+      const { service, palazzo, prisma } = build();
+      const updatedAt = new Date('2026-11-29T10:00:00.000Z');
+      (prisma as unknown as { instant: { findUnique: jest.Mock } }).instant = {
+        findUnique: jest
+          .fn()
+          .mockResolvedValueOnce({ assetId: 'asset-9', updatedAt })
+          .mockResolvedValueOnce(null),
+      };
+      await service.playInstant('p', 'u', undefined, 'pb', 7);
+      expect(palazzo.playInstant.mock.calls[0][2].contentKey).toBe(
+        'asset:asset-9:2026-11-29T10:00:00.000Z',
+      );
+      await service.playInstant('p', 'u', undefined, 'pb2', 8);
+      expect(palazzo.playInstant.mock.calls[1][2].contentKey).toBeUndefined();
+      await service.playInstant('p', 'u', undefined, 'pb3');
+      expect(palazzo.playInstant.mock.calls[2][2].contentKey).toBeUndefined();
+    });
+
     it('plays an instant with a supplied or generated request id', async () => {
       const { service, palazzo } = build();
       await service.playInstant('p', 'u', 0.5, ' pb ');

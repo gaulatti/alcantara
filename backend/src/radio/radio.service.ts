@@ -1,3 +1,4 @@
+import { instantContentKey } from './content-key';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
 import { releaseActiveFiller } from '../filler/release-active-filler';
 import {
@@ -1114,14 +1115,21 @@ export class RadioService {
     audioUrl: string,
     volume?: number,
     playbackRequestId?: string,
+    instantId?: number,
   ): Promise<void> {
     const settings = await this.requireRadioSettings(programId);
     const requestId = playbackRequestId?.trim() || randomUUID();
+    // The instant's content key (gaulatti/palazzo#64): Palazzo keys its cue measurement by it.
+    const instant =
+      instantId === undefined
+        ? null
+        : await this.prisma.instant.findUnique({ where: { id: instantId } });
     try {
       await this.palazzo.playInstant(this.palazzoUrl(settings), programId, {
         playbackId: requestId,
         url: audioUrl,
         volume,
+        contentKey: instant ? instantContentKey(instant) : undefined,
       });
     } catch (error) {
       this.logMachineFailure('playInstant', programId, error);
