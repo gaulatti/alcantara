@@ -48,6 +48,9 @@ services:
       - "7880:7880"
       - "7881:7881"
       - "7882:7882/udp"
+    depends_on:
+      livekit-redis:
+        condition: service_healthy
     healthcheck:
       test:
         ["CMD-SHELL", "wget -q -O /dev/null http://localhost:7880 || exit 1"]
@@ -55,6 +58,33 @@ services:
       timeout: 5s
       retries: 20
       start_period: 10s
+  # gaulatti/alcantara#897: call recording. LiveKit hands Egress its jobs through Redis, and
+  # Egress writes each track to the local bucket.
+  livekit-redis:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  egress:
+    image: livekit/egress:v1.14.1
+    environment:
+      EGRESS_CONFIG_FILE: /etc/egress.yaml
+    volumes:
+      - ./infra/egress.dev.yaml:/etc/egress.yaml:ro
+    depends_on:
+      livekit:
+        condition: service_healthy
+      livekit-redis:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
   # A local, in-memory stand-in for Palazzo, the radio playout engine, so the radio desk, output confidence and
   # radio recovery can be walked locally (docs/fake-palazzo.md). Opt-in: it runs only with
   # `--profile fake-palazzo`, and answers at the address PALAZZO_ALLOWED_URLS already names. Nothing that ships

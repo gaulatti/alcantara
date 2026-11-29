@@ -1,0 +1,19 @@
+# Local-only LiveKit Egress (gaulatti/alcantara#897): recordings go to the localstack bucket.
+api_key: devkey
+api_secret: devsecret-devsecret-devsecret-devsecret
+ws_url: ws://livekit:7880
+redis:
+  address: livekit-redis:6379
+health_port: 8080
+cpu_cost:
+  track_cpu_cost: 0.2
+storage:
+  s3:
+    access_key: local-only-access-key
+    secret: local-only-secret-key
+    region: us-east-1
+    endpoint: http://localstack:4566
+    bucket: alcantara-call-recordings-local
+    force_path_style: true
+backup:
+  prefix: /tmp/egress-backup

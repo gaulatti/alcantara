@@ -52,6 +52,34 @@ services:
     mem_limit: 1g
     restart: always
 
+  # gaulatti/alcantara#897: records call tracks to S3. Behind a profile because it needs
+  # egress.yaml, which only infra/helix/egress-up.sh writes. Nothing is published.
+  egress:
+    image: livekit/egress:v1.14.1
+    container_name: alcantara-livekit-egress
+    profiles: ['egress']
+    environment:
+      EGRESS_CONFIG_FILE: /etc/egress.yaml
+    volumes:
+      - ${ALCANTARA_SERVICE_DIR:-/services/alcantara}/egress.yaml:/etc/egress.yaml:ro
+      - ${ALCANTARA_SERVICE_DIR:-/services/alcantara}/egress-backup:/backup
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-T', '2', '-O', '/dev/null', 'http://127.0.0.1:8080/']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    cpus: 4.0
+    mem_limit: 4g
+    restart: always
+    logging:
+      driver: local
+      options:
+        max-size: '10m'
+        max-file: '3'
+
   ingress:
     image: livekit/ingress:v1.5.0
     container_name: alcantara-livekit-ingress

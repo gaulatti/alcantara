@@ -50,6 +50,28 @@ One-time host setup, which needs root on Helix and the router's port forward:
 sudo firewall-cmd --permanent --zone=FedoraServer --add-port=7881/tcp --add-port=7882/udp --add-port=3478/udp && sudo firewall-cmd --reload && sudo cp ~/.alcantara-livekit/nginx-livekit.conf /etc/nginx/sites-available/livekit-alcantara && sudo nginx -t && sudo systemctl reload nginx && sudo certbot --nginx -d livekit.alcantara.gaulatti.com
 ```
 
+## Call recording (Egress) on Helix
+
+LiveKit Egress records each call track to S3 (gaulatti/alcantara#897). The bucket, the write-only IAM user and its key
+come from the CDK stack ([`aws/README.md`](aws/README.md)). The `egress` service in
+[`helix/compose.livekit.yml`](helix/compose.livekit.yml) is behind a profile, and only
+[`helix/egress-up.sh`](helix/egress-up.sh) starts it, after `livekit-up.sh`, from a machine that can read the secret
+`alcantara/call-recording/egress`:
+
+```bash
+infra/helix/egress-up.sh <helix ssh target>
+```
+
+It renders `egress.yaml` on Helix from the `livekit.yaml` already there and the secret, and starts only Egress, so
+calls in progress carry on. Run it again after the access key changes. Nothing is published. Egress has at most 4 CPUs
+and 4 GiB. A file whose upload fails stays in `~/.alcantara-livekit/egress-backup/` on Helix.
+
+- Health: `docker inspect -f '{{.State.Health.Status}}' alcantara-livekit-egress`
+- Logs: `docker logs alcantara-livekit-egress`
+- Stop: `docker stop alcantara-livekit-egress` (recordings in progress lose their current files)
+
+Locally, `docker compose up` runs Egress and its Redis against the private bucket `alcantara-call-recordings-local`.
+
 ## Return runner
 
 Guests hear their return from the return router, a console page (`/return-router/<program>`). `helix/compose.return-runner.yml` runs it with nobody opening anything: one container with Playwright's browsers keeps one headless page open per program that needs it.
