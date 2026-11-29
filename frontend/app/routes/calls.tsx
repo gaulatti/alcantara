@@ -10,6 +10,7 @@ import { fetchProgramControl } from '../services/programControl';
 import type { Route } from './+types/calls';
 import { AppPage } from '../components/AppPage';
 import { CallHealthBanner } from '../components/CallHealthBanner';
+import { CallRecordingControl } from '../components/CallRecordingControl';
 import { GuestStrip } from '../components/GuestStrip';
 import { WaitingGuest } from '../components/WaitingGuest';
 import { HostMicOnAir } from '../components/HostMicOnAir';
@@ -495,6 +496,7 @@ function CallsDesk({ programId }: { programId: string }) {
           </span>
         </section>
         <CallHealthBanner programId={programId} className='mb-5' />
+        <CallRecordingControl programId={programId} canOperate={canOperate} className='mb-5' />
         {failedPolls >= 2 && loadError !== CALLS_FORBIDDEN ? (
           <div role='alert' className='mb-5 rounded-[var(--radius-ui)] border border-terracotta/30 bg-terracotta/[0.08] px-4 py-3 text-sm'>
             The desk is not updating: the last {failedPolls} refreshes failed. Guests who join now may not appear until it

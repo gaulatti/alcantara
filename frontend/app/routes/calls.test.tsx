@@ -1018,7 +1018,8 @@ it("says the desk is not updating after two failed refreshes in a row, and clear
     await vi.advanceTimersByTimeAsync(3_000);
     expect(screen.queryByText(/The desk is not updating/)).toBeNull();
     await vi.advanceTimersByTimeAsync(3_000);
-    expect(screen.getByRole("alert")).toHaveTextContent("The desk is not updating: the last 2 refreshes failed.");
+    // The failed read's body is read after the timers have run: wait for the desk to say it.
+    expect(await screen.findByRole("alert")).toHaveTextContent("The desk is not updating: the last 2 refreshes failed.");
     serve();
     await vi.advanceTimersByTimeAsync(3_000);
     await vi.waitFor(() => expect(screen.queryByText(/The desk is not updating/)).toBeNull());

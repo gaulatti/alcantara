@@ -95,6 +95,8 @@ export default function GuestRoute() {
   const [network, setNetwork] = useState('Checking network…');
   const [quality, setQuality] = useState('unknown');
   const [returnFeed, setReturnFeed] = useState(false);
+  // LiveKit says whether a recorder is in the room the guest is in (gaulatti/alcantara#897).
+  const [recording, setRecording] = useState(false);
   // Whether the guest has heard the studio's return on this call: it tells "connecting" from "dropped".
   const [returnEverPlayed, setReturnEverPlayed] = useState(false);
   // True once the return has been missing for RETURN_STALL_MS on air: the guest is then told it is not reaching them.
@@ -462,6 +464,7 @@ export default function GuestRoute() {
         setReturnFeed(true);
       };
       room.on(RoomEvent.TrackPublished, subscribe);
+      room.on(RoomEvent.RecordingStatusChanged, (recorded: boolean) => setRecording(recorded));
       room.on(RoomEvent.TrackSubscribed, attach);
       room.on(RoomEvent.TrackUnsubscribed, (track, _publication, participant) => {
         if (track.kind === Track.Kind.Video && participant && programTracks.get(participant.identity) === track) {
@@ -568,6 +571,7 @@ export default function GuestRoute() {
       await room.localParticipant.setMicrophoneEnabled(microphoneEnabled, microphoneId ? { deviceId: microphoneId } : undefined);
       const cameraPublication = room.localParticipant.getTrackPublication(Track.Source.Camera);
       if (cameraPublication?.videoTrack && previewRef.current) cameraPublication.videoTrack.attach(previewRef.current);
+      setRecording(Boolean(room.isRecording));
       setStatus('live');
       announceJoinRef.current = true;
       wentLive = true;
@@ -702,6 +706,11 @@ export default function GuestRoute() {
           <StatusBadge className='ml-auto' label={status} variant={status === 'live' ? 'live' : status === 'reconnecting' ? 'offline' : 'default'} />
         </header>
         {guestOnAirBannerVisible(status, cue) ? <GuestOnAirState cue={cue} /> : null}
+        {recording && (status === 'live' || status === 'reconnecting') ? (
+          <p role='status' data-testid='guest-recording' className='mb-3 border-l-4 border-red-500 bg-red-500/10 px-3 py-2 text-sm'>
+            <strong className='font-semibold'>This call is being recorded:</strong> your camera and microphone are saved while you are in the studio.
+          </p>
+        ) : null}
         <div className='relative aspect-video overflow-hidden rounded-2xl border border-white/10 bg-black [@media(max-height:500px)]:aspect-auto [@media(max-height:500px)]:h-[calc(100dvh-11.5rem)] [@media(max-height:500px)]:min-h-40'>
           {status === 'live' || status === 'reconnecting' ? <video ref={returnVideoRef} autoPlay playsInline className='h-full w-full object-contain' /> : null}
           <audio ref={returnAudioRef} autoPlay playsInline />

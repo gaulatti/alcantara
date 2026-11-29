@@ -55,7 +55,8 @@ vi.mock('livekit-client', () => ({
     ConnectionStateChanged: 'connectionStateChanged',
     ConnectionQualityChanged: 'connectionQualityChanged',
     DataReceived: 'dataReceived',
-    Disconnected: 'disconnected'
+    Disconnected: 'disconnected',
+    RecordingStatusChanged: 'recordingStatusChanged'
   },
   DisconnectReason: { CLIENT_INITIATED: 1, DUPLICATE_IDENTITY: 2, PARTICIPANT_REMOVED: 4, ROOM_DELETED: 5 },
   Track: { Kind: { Video: 'video', Audio: 'audio' }, Source: { Camera: 'camera' } }
@@ -440,4 +441,16 @@ it('waits with the chosen devices and no self-view track when the room publishes
     lk.Room.prototype.connect = original;
   }
   expect(lk.state.rooms[0].media).toEqual(['camera:true', 'microphone:true']);
+});
+
+it('tells an admitted guest while the room is being recorded, and only then', async () => {
+  await join();
+  admission = 'admitted';
+  await act(async () => lk.state.rooms[0].emit('disconnected', 4));
+  await live();
+  expect(screen.queryByTestId('guest-recording')).toBeNull();
+  act(() => lk.state.rooms[1].emit('recordingStatusChanged', true));
+  expect(screen.getByTestId('guest-recording').textContent).toContain('This call is being recorded');
+  act(() => lk.state.rooms[1].emit('recordingStatusChanged', false));
+  expect(screen.queryByTestId('guest-recording')).toBeNull();
 });
