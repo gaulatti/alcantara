@@ -51,16 +51,12 @@ describe('AppController (e2e)', () => {
       NowPlayingPublisherService,
       ProgramService,
     ]) {
-      expect(
-        (app.get(service) as unknown as { songScope?: unknown }).songScope,
-      ).toBe(scope);
+      expect(app.get<{ songScope?: unknown }>(service).songScope).toBe(scope);
     }
   });
 
   it('gives the program service the scene asset scope', () => {
-    const programs = app.get(ProgramService) as unknown as {
-      sceneAssets?: unknown;
-    };
+    const programs = app.get<{ sceneAssets?: unknown }>(ProgramService);
     expect(programs.sceneAssets).toBe(app.get(SceneAssetScope));
   });
 

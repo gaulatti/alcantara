@@ -2951,7 +2951,7 @@ describe('SongExecutionEngine and the playout lease', () => {
       await engine.onModuleInit();
       expect(programs(engine).has('radio-1')).toBe(true);
       expect(watchdog(engine)).toBeNull();
-      expect(lease.whenActive).not.toHaveBeenCalled();
+      expect(Reflect.get(lease, 'whenActive')).not.toHaveBeenCalled();
       engine.onModuleDestroy();
     } finally {
       if (saved === undefined) delete process.env[DEPLOY_CANDIDATE_ENV];

@@ -274,7 +274,7 @@ describe('ExternalSourcesService lifecycle and safe presentation', () => {
         authorization,
       ),
     ).toMatchObject({ normalizationProfile: '1080p30', name: 'Studio' });
-    expect(f.security.validatePullUrl).toHaveBeenCalledWith(
+    expect(Reflect.get(f.security, 'validatePullUrl')).toHaveBeenCalledWith(
       'https://media.example/new',
       'hls',
     );
@@ -369,7 +369,7 @@ describe('ExternalSourcesService lifecycle and safe presentation', () => {
       participantIdentity: 'camera-1',
       lastConnectedAt: expect.any(Date),
     });
-    expect(f.security.validatePullUrl).toHaveBeenCalledWith(
+    expect(Reflect.get(f.security, 'validatePullUrl')).toHaveBeenCalledWith(
       'https://media.example/audio',
       'hls',
     );
@@ -402,7 +402,7 @@ describe('ExternalSourcesService lifecycle and safe presentation', () => {
       expect(
         f.prisma.externalSource.update.mock.calls[0][0].data,
       ).not.toHaveProperty('lastConnectedAt');
-      expect(f.security.validatePullUrl).not.toHaveBeenCalled();
+      expect(Reflect.get(f.security, 'validatePullUrl')).not.toHaveBeenCalled();
     },
   );
 

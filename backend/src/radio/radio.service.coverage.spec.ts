@@ -392,7 +392,7 @@ describe('RadioService coverage', () => {
       const fetchSpy = jest
         .spyOn(global, 'fetch')
         .mockImplementation((url) =>
-          Promise.resolve(streamResponse(bodies[String(url)])),
+          Promise.resolve(streamResponse(bodies[String(url as string | URL)])),
         );
       const result = await service.prepareRecoveryPlaylist('p', [2, 1]);
 
@@ -810,7 +810,7 @@ describe('RadioService coverage', () => {
       expect(palazzo.playSong.mock.calls[0][2].playbackId).toBe(
         result.playbackRequestId,
       );
-      expect(service['logger'].error).toHaveBeenCalledWith({
+      expect(Reflect.get(service['logger'], 'error')).toHaveBeenCalledWith({
         event: 'palazzo.machine.failed',
         operation: 'playSong',
         programId: 'p',
@@ -1436,7 +1436,7 @@ describe('RadioService coverage', () => {
         expect(metrics.recordAnalysisDrop.mock.calls).toEqual([
           ['lookup-failed'],
         ]);
-        expect(service['logger'].warn).toHaveBeenCalledWith(
+        expect(Reflect.get(service['logger'], 'warn')).toHaveBeenCalledWith(
           expect.objectContaining({
             event: 'radio.song_analysis_dropped',
             reasons: ['lookup-failed'],
@@ -1484,8 +1484,8 @@ describe('RadioService coverage', () => {
         ['segue-edge-bound'],
         ['loudness-invalid'],
       ]);
-      expect(service['logger'].warn).toHaveBeenCalledTimes(1);
-      expect(service['logger'].warn).toHaveBeenCalledWith({
+      expect(Reflect.get(service['logger'], 'warn')).toHaveBeenCalledTimes(1);
+      expect(Reflect.get(service['logger'], 'warn')).toHaveBeenCalledWith({
         event: 'radio.song_analysis_dropped',
         programId: 'p',
         playbackRequestId: 'req',
@@ -1572,7 +1572,9 @@ describe('RadioService coverage', () => {
           reasons.map((reason) => [reason]),
         );
         if (reasons.length) {
-          expect(on.service['logger'].warn).toHaveBeenCalledWith(
+          expect(
+            Reflect.get(on.service['logger'], 'warn'),
+          ).toHaveBeenCalledWith(
             expect.objectContaining({
               event: 'radio.song_analysis_dropped',
               playbackRequestId: 'req',
@@ -1580,7 +1582,9 @@ describe('RadioService coverage', () => {
             }),
           );
         } else {
-          expect(on.service['logger'].warn).not.toHaveBeenCalled();
+          expect(
+            Reflect.get(on.service['logger'], 'warn'),
+          ).not.toHaveBeenCalled();
         }
         // Segue off looks nothing up, so it counts nothing.
         expect(off.metrics.recordAnalysisDrop).not.toHaveBeenCalled();
@@ -1600,7 +1604,7 @@ describe('RadioService coverage', () => {
         loudness: VALID_LOUDNESS,
       });
       expect(metrics.recordAnalysisDrop).not.toHaveBeenCalled();
-      expect(service['logger'].warn).not.toHaveBeenCalled();
+      expect(Reflect.get(service['logger'], 'warn')).not.toHaveBeenCalled();
     });
   });
 
@@ -1655,7 +1659,7 @@ describe('RadioService coverage', () => {
           'Palazzo did not answer; the song stop was not confirmed',
         ),
       );
-      expect(service['logger'].error).toHaveBeenCalledWith({
+      expect(Reflect.get(service['logger'], 'error')).toHaveBeenCalledWith({
         event: 'palazzo.machine.failed',
         operation: 'stopSong',
         programId: 'p',

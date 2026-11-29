@@ -102,7 +102,7 @@ function liveStream(signal: AbortSignal) {
 function hung(signal: AbortSignal | undefined): Promise<Response> {
   return new Promise((_resolve, reject) => {
     signal?.addEventListener('abort', () =>
-      reject(signal.reason ?? new Error('aborted')),
+      reject((signal.reason as Error | undefined) ?? new Error('aborted')),
     );
   });
 }
@@ -115,7 +115,8 @@ function harness() {
   const fetchImpl = jest.fn(
     (url: string, init: { signal?: AbortSignal }): Promise<Response> => {
       // A real fetch rejects at once on a signal that is already aborted.
-      if (init.signal?.aborted) return Promise.reject(init.signal.reason);
+      if (init.signal?.aborted)
+        return Promise.reject(init.signal.reason as Error);
       if (mode === 'hung') return hung(init.signal);
       if (url.endsWith('/playback/events')) {
         const stream = liveStream(init.signal!);

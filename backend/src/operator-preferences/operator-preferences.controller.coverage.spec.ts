@@ -87,14 +87,20 @@ describe('OperatorPreferencesController routing', () => {
       ),
     ).toBe(ALCANTARA_PERMISSIONS.access);
     const proto = OperatorPreferencesController.prototype;
-    expect(Reflect.getMetadata(REQUIRED_PERMISSION_KEY, proto.publish)).toBe(
-      ALCANTARA_PERMISSIONS.layout.manage,
-    );
-    expect(Reflect.getMetadata(REQUIRED_PERMISSION_KEY, proto.retire)).toBe(
-      ALCANTARA_PERMISSIONS.layout.manage,
-    );
     expect(
-      Reflect.getMetadata(REQUIRED_PERMISSION_KEY, proto.get),
+      Reflect.getMetadata(
+        REQUIRED_PERMISSION_KEY,
+        Reflect.get(proto, 'publish'),
+      ),
+    ).toBe(ALCANTARA_PERMISSIONS.layout.manage);
+    expect(
+      Reflect.getMetadata(
+        REQUIRED_PERMISSION_KEY,
+        Reflect.get(proto, 'retire'),
+      ),
+    ).toBe(ALCANTARA_PERMISSIONS.layout.manage);
+    expect(
+      Reflect.getMetadata(REQUIRED_PERMISSION_KEY, Reflect.get(proto, 'get')),
     ).toBeUndefined();
   });
 

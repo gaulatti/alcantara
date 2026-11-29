@@ -116,7 +116,7 @@ describe('MediaGroupsController (coverage)', () => {
     expect(
       Reflect.getMetadata(
         IS_PUBLIC_KEY,
-        MediaGroupsController.prototype.findOne,
+        Reflect.get(MediaGroupsController.prototype, 'findOne'),
       ),
     ).toBe(true);
     for (const name of ['create', 'update', 'remove'] as const) {

@@ -2970,7 +2970,7 @@ describe('similarity picker in the engine', () => {
       metricsStub as never,
       { teamId: 0 } as never,
     );
-    await similarity.onModuleInit();
+    similarity.onModuleInit();
     similarity.onModuleDestroy();
     const harness = createEngine({ reconciled: true, radio: true, similarity });
     harness.engine.handleSequenceUpdated('radio-1', SIM_SEQUENCE);

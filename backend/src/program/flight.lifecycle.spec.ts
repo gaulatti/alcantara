@@ -955,7 +955,7 @@ describe('FlightService public lifecycle and clock boundary', () => {
     await f.service.onModuleInit();
     await jest.advanceTimersByTimeAsync(1000);
     expect(f.metrics.render()).toContain('result="poll-failed"');
-    expect(Logger.prototype.error).toHaveBeenCalledWith(
+    expect(Reflect.get(Logger.prototype, 'error')).toHaveBeenCalledWith(
       'Scheduled radio log poll failed',
     );
     expect(f.programs.takeCatalogSongOnAir).not.toHaveBeenCalled();
@@ -1225,9 +1225,9 @@ describe('FlightService public lifecycle and clock boundary', () => {
       }),
     ).rejects.toThrow();
     expect(f.prisma.song.findMany).not.toHaveBeenCalled();
-    expect(f.metrics.recordLogSongScopeRefusal).toHaveBeenCalledWith(
-      'generate',
-    );
+    expect(
+      Reflect.get(f.metrics, 'recordLogSongScopeRefusal'),
+    ).toHaveBeenCalledWith('generate');
   });
 
   it('preflights filler previews against current audio and rejects missing item arrays', async () => {

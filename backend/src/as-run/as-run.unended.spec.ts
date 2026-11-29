@@ -296,7 +296,7 @@ describe('as-run plays whose end never arrived (#241)', () => {
       /alcantara_radio_log_transitions_total\{result="unended-close-failed"\} 1/,
     );
     // A non-Error value is named by its type.
-    findMany.mockImplementationOnce(() => Promise.reject('down'));
+    findMany.mockRejectedValueOnce('down');
     await s.event('track.started', 'C', '05:29:00');
     await s.event('track.ended', 'C', '05:32:00');
     expect(error.mock.calls[1][0]).toMatch(/failed \(string\)$/);

@@ -271,7 +271,7 @@ describe('DELETE /program/:programId/recipes/:recipeId', () => {
     expect(
       Reflect.getMetadata(
         REQUIRED_PERMISSION_KEY,
-        RecipesController.prototype.deleteRecipe,
+        Reflect.get(RecipesController.prototype, 'deleteRecipe'),
       ),
     ).toBe(ALCANTARA_PERMISSIONS.flight.manage);
   });

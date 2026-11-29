@@ -425,7 +425,7 @@ describe('PompeiiService channel replacement', () => {
     expect(metrics.recordPompeiiChannelReset).toHaveBeenCalledWith(
       'deadline_exceeded',
     );
-    expect(Logger.prototype.warn).toHaveBeenCalledWith(
+    expect(Reflect.get(Logger.prototype, 'warn')).toHaveBeenCalledWith(
       `Pompeii channel replaced after deadline_exceeded (${LOCAL_POMPEII_GRPC_URL})`,
     );
     const replacement = mockClients[1];

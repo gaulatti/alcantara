@@ -20,9 +20,11 @@ const frozenFetch = () =>
     (_url: string, init: { method?: string; signal?: AbortSignal }) =>
       new Promise<Response>((_resolve, reject) => {
         // As a real fetch, a signal that is already aborted rejects at once.
-        if (init.signal?.aborted) reject(init.signal.reason);
+        if (init.signal?.aborted) reject(init.signal.reason as Error);
         init.signal?.addEventListener('abort', () =>
-          reject(init.signal?.reason ?? new Error('aborted')),
+          reject(
+            (init.signal?.reason as Error | undefined) ?? new Error('aborted'),
+          ),
         );
       }),
   );

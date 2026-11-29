@@ -588,7 +588,7 @@ describe('DeadAirWatchdogService', () => {
       `Dead-air watchdog pass failed on ${PROGRAM}: TypeError`,
     );
     f.engine.deadAirTarget.mockImplementation(() => {
-      throw 'not an error';
+      throw 'not an error' as unknown;
     });
     await f.watchdog.tick(T0 + 21_000);
     expect(error).toHaveBeenCalledWith(

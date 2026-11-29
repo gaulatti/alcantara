@@ -161,13 +161,13 @@ describe('MediaAssetsController (coverage)', () => {
     expect(
       Reflect.getMetadata(
         IS_PUBLIC_KEY,
-        MediaAssetsController.prototype.resolveLabelImages,
+        Reflect.get(MediaAssetsController.prototype, 'resolveLabelImages'),
       ),
     ).toBe(true);
     expect(
       Reflect.getMetadata(
         IS_PUBLIC_KEY,
-        MediaAssetsController.prototype.findLabel,
+        Reflect.get(MediaAssetsController.prototype, 'findLabel'),
       ),
     ).toBeUndefined();
   });

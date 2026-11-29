@@ -27,7 +27,7 @@ describe('MetricsController', () => {
     expect(
       Reflect.getMetadata(
         '__headers__',
-        MetricsController.prototype.getMetrics,
+        Reflect.get(MetricsController.prototype, 'getMetrics'),
       ),
     ).toEqual([
       {
@@ -65,7 +65,7 @@ describe('MetricsController', () => {
       expect(
         Reflect.getMetadata(
           '__headers__',
-          MetricsController.prototype.getPalazzoMetrics,
+          Reflect.get(MetricsController.prototype, 'getPalazzoMetrics'),
         ),
       ).toEqual([
         {
@@ -87,18 +87,18 @@ describe('MetricsController', () => {
       expect(
         Reflect.getMetadata(
           '__guards__',
-          MetricsController.prototype.getPalazzoMetrics,
+          Reflect.get(MetricsController.prototype, 'getPalazzoMetrics'),
         ),
       ).toEqual(
         Reflect.getMetadata(
           '__guards__',
-          MetricsController.prototype.getMetrics,
+          Reflect.get(MetricsController.prototype, 'getMetrics'),
         ),
       );
       expect(
         Reflect.getMetadata(
           'path',
-          MetricsController.prototype.getPalazzoMetrics,
+          Reflect.get(MetricsController.prototype, 'getPalazzoMetrics'),
         ),
       ).toBe('metrics/palazzo');
     });

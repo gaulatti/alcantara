@@ -162,7 +162,7 @@ describe('PalazzoRadioTelemetryService coverage', () => {
       await service.handleRadioSettingsChanged('r1');
       expect(mockClients).toHaveLength(0);
       expect(engine.registerRadioProgram).not.toHaveBeenCalled();
-      expect(service['logger'].error).toHaveBeenCalledWith(
+      expect(Reflect.get(service['logger'], 'error')).toHaveBeenCalledWith(
         'Palazzo URL configuration rejected for r1',
       );
       expect(metrics.recordPalazzoConfigRejected).toHaveBeenCalledTimes(1);
@@ -330,10 +330,10 @@ describe('PalazzoRadioTelemetryService coverage', () => {
       expect(v1('r1', 'i1')).toBe('ok');
       expect(v2('r2', 'i1')).toBe('conflict');
       expect(v1('r1', 'i2')).toBe('mismatch');
-      expect(service['logger'].error).toHaveBeenCalledWith(
+      expect(Reflect.get(service['logger'], 'error')).toHaveBeenCalledWith(
         'Palazzo instance i1 is already owned by r1; rejecting r2',
       );
-      expect(service['logger'].error).toHaveBeenCalledWith(
+      expect(Reflect.get(service['logger'], 'error')).toHaveBeenCalledWith(
         'Program r1 expected Palazzo instance i1 but found i2',
       );
     });

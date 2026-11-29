@@ -97,11 +97,13 @@ describe('InstantsController (coverage)', () => {
     const perm = (target: object) =>
       Reflect.getMetadata(REQUIRED_PERMISSION_KEY, target);
     expect(perm(InstantsController)).toBe(ALCANTARA_PERMISSIONS.instant.read);
-    expect(perm(proto.createInstant)).toBe(
+    expect(perm(Reflect.get(proto, 'createInstant'))).toBe(
       ALCANTARA_PERMISSIONS.instant.manage,
     );
-    expect(perm(proto.playInstant)).toBe(ALCANTARA_PERMISSIONS.instant.operate);
-    expect(perm(proto.stopAllInstants)).toBe(
+    expect(perm(Reflect.get(proto, 'playInstant'))).toBe(
+      ALCANTARA_PERMISSIONS.instant.operate,
+    );
+    expect(perm(Reflect.get(proto, 'stopAllInstants'))).toBe(
       ALCANTARA_PERMISSIONS.instant.operate,
     );
   });

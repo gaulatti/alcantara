@@ -45,7 +45,7 @@ describe('external source registry with PostgreSQL (e2e)', () => {
   });
 
   it('persists encrypted config, one-time credentials, lifecycle, rotation, and cleanup', async () => {
-    const created: any = await service.create(
+    const created = (await service.create(
       'e2e-operator',
       {
         name: 'E2E WHIP',
@@ -54,7 +54,7 @@ describe('external source registry with PostgreSQL (e2e)', () => {
         transportConfig: {},
       },
       auth,
-    );
+    )) as { id: string; credential: { secret: string } };
     expect(created.credential.secret).toHaveLength(43);
     const raw = await prisma.externalSource.findUniqueOrThrow({
       where: { id: created.id },
@@ -66,7 +66,9 @@ describe('external source registry with PostgreSQL (e2e)', () => {
       created.credential.secret,
     );
 
-    const rotated: any = await service.rotateCredential(created.id, auth);
+    const rotated = (await service.rotateCredential(created.id, auth)) as {
+      credential: { version: number; secret: string };
+    };
     expect(rotated.credential.version).toBe(2);
     const credentials = await prisma.externalSourceCredential.findMany({
       where: { sourceId: created.id },
@@ -76,7 +78,7 @@ describe('external source registry with PostgreSQL (e2e)', () => {
     expect(credentials[0].revokedAt).not.toBeNull();
     expect(credentials[1].secretHash).not.toContain(rotated.credential.secret);
 
-    const connected: any = await service.reconcile(
+    const connected = (await service.reconcile(
       created.id,
       {
         lifecycle: 'connected',
@@ -85,7 +87,7 @@ describe('external source registry with PostgreSQL (e2e)', () => {
         participantIdentity: 'source-e2e',
       },
       auth,
-    );
+    )) as { lifecycle: string; lastConnectedAt: unknown };
     expect(connected.lifecycle).toBe('connected');
     expect(connected.lastConnectedAt).not.toBeNull();
     await service.revoke(created.id, auth);
@@ -106,7 +108,7 @@ describe('external source registry with PostgreSQL (e2e)', () => {
   });
 
   it('revalidates pull URLs and denies unsafe redirects', async () => {
-    const created: any = await service.create(
+    const created = (await service.create(
       'e2e-operator',
       {
         name: 'E2E HLS',
@@ -115,7 +117,7 @@ describe('external source registry with PostgreSQL (e2e)', () => {
         transportConfig: { url: 'https://93.184.216.34/feed.m3u8' },
       },
       auth,
-    );
+    )) as { id: string };
     expect(created).not.toHaveProperty('transportConfig');
     await expect(
       service.validateRedirect(
