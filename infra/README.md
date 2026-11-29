@@ -76,7 +76,7 @@ Locally, `docker compose up` runs Egress and its Redis against the private bucke
 
 External sources (gaulatti/alcantara#896) reach a program room through LiveKit Ingress. Locally, `docker compose up`
 runs it: HLS and MP4 are pulled from public `https` addresses (the backend refuses private ones, and checks every
-redirect), and WHIP is pushed to `http://localhost:8085/w`.
+redirect). WHIP is not offered yet.
 
 On Helix, Ingress fetches pull sources by itself, so it runs inside `ingress-net`, which restricts its egress to public
 addresses (and this project's own network, for LiveKit and Redis). The rules live in that container's network namespace
@@ -273,7 +273,7 @@ Certbot renews the TURN certificate and the hook reloads nginx. A site added lat
 
 ## Protocol Gates & Enablement Requirements
 
-None of this runs in production: Ingress is not started. Per [ADR 001](../docs/adr-001-livekit-external-source-ingress.md), when it is, WHIP and HLS are enabled by default. RTMP and SRT remain disabled until their specific safety gates are satisfied:
+None of this runs in production: Ingress is not started. Per [ADR 001](../docs/adr-001-livekit-external-source-ingress.md), when it is, HLS and MP4 may be started. WHIP waits for a reachable endpoint, and RTMP and SRT also for their specific safety gates:
 
 ### 1. RTMP (Disabled)
 - **Current State**: Disabled via `rtmp_port: 0` in [`ingress.production.example.yaml`](ingress.production.example.yaml) and omitted from published ports in [`helix/compose.livekit.yml`](helix/compose.livekit.yml).

@@ -141,6 +141,10 @@ function build(
 
 describe('external source ingest', () => {
   beforeEach(() => {
+    // Push inputs are not offered yet; their start and stop paths still hold.
+    jest
+      .spyOn(ExternalSourceIngress.prototype, 'enabled')
+      .mockReturnValue(true);
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     jest.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
   });
@@ -208,10 +212,7 @@ describe('external source ingest', () => {
     ['hls', IngressInput.URL_INPUT],
   ])('transcodes %s at the source profile', async (transport, input) => {
     const lk = livekit();
-    const h = build(
-      { transport, normalizationProfile: '1080p30' },
-      { EXTERNAL_SOURCE_INGRESS_TRANSPORTS: 'rtmp, HLS' },
-    );
+    const h = build({ transport, normalizationProfile: '1080p30' });
     jest
       .spyOn(h.security, 'resolvePullUrl')
       .mockResolvedValue('https://cdn.example/final.m3u8');
@@ -237,23 +238,19 @@ describe('external source ingest', () => {
     });
   });
 
-  it.each([
-    ['rtmp', {}, 'SOURCE_TRANSPORT_NOT_ENABLED'],
-    ['srt', {}, 'SOURCE_TRANSPORT_NOT_ENABLED'],
-    [
-      'whip',
-      { EXTERNAL_SOURCE_INGRESS_TRANSPORTS: 'hls' },
-      'SOURCE_TRANSPORT_NOT_ENABLED',
-    ],
-  ])('refuses %s while it is gated', async (transport, env, code) => {
-    const lk = livekit();
-    const h = build({ transport }, env);
-    await expect(h.service.start('source-a', 'main', auth)).rejects.toThrow(
-      new ConflictException(code),
-    );
-    expect(lk.create).not.toHaveBeenCalled();
-    expect(h.record).toHaveBeenCalledWith('start', 'rejected');
-  });
+  it.each(['whip', 'rtmp', 'srt'])(
+    'refuses %s while its endpoint is not offered',
+    async (transport) => {
+      jest.mocked(ExternalSourceIngress.prototype.enabled).mockRestore();
+      const lk = livekit();
+      const h = build({ transport });
+      await expect(h.service.start('source-a', 'main', auth)).rejects.toThrow(
+        new ConflictException('SOURCE_TRANSPORT_NOT_ENABLED'),
+      );
+      expect(lk.create).not.toHaveBeenCalled();
+      expect(h.record).toHaveBeenCalledWith('start', 'rejected');
+    },
+  );
 
   it('refuses a revoked source and a program it is not assigned to', async () => {
     livekit();
@@ -459,17 +456,17 @@ describe('ExternalSourceIngress address', () => {
     });
   });
 
-  it('needs the secret too, and takes a blank transport list as the default', () => {
+  it('needs the secret too, and offers pulled HLS and MP4 only', () => {
     const ingress = new ExternalSourceIngress(
       new ConfigService({
         LIVEKIT_API_URL: 'http://livekit:7880',
         LIVEKIT_API_KEY: 'k',
-        EXTERNAL_SOURCE_INGRESS_TRANSPORTS: '  ',
       }),
     );
     expect(ingress.configured()).toBe(false);
-    expect(ingress.enabled('whip')).toBe(true);
-    expect(ingress.enabled('rtmp')).toBe(false);
+    expect(
+      ['hls', 'mp4', 'whip', 'rtmp', 'srt'].filter((t) => ingress.enabled(t)),
+    ).toEqual(['hls', 'mp4']);
   });
 
   it('treats a gone ingress as deleted whatever LiveKit throws', async () => {
