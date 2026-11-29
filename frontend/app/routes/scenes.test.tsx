@@ -18,6 +18,8 @@ import {
   confirmation,
 } from "../../test/libraryKit";
 
+vi.mock("../utils/globalProgram", () => ({ useGlobalProgramId: () => ["tv-demo"] }));
+
 vi.mock("@gaulatti/bleecker", async (original) => {
   const kit = await import("../../test/routeKit");
   const { libraryBleecker } = await import("../../test/libraryKit");
@@ -47,6 +49,7 @@ function serve(overrides: Partial<Record<string, () => Response>> = {}) {
     if (overrides[key]) return overrides[key]!();
     if (key === "GET /scenes") return Response.json(scenes);
     if (key === "GET /layouts") return Response.json(LAYOUTS);
+    if (key === "POST /program/tv-demo/scenes") return Response.json({});
     if (key === "POST /scenes") {
       const body = JSON.parse(String(init!.body));
       scenes = [
@@ -220,13 +223,77 @@ it("creates a scene, requiring a name and a layout", async () => {
   fireEvent.click(
     within(dialog()).getByRole("button", { name: "Create Scene" }),
   );
-  expect((await screen.findAllByText("Scene created."))[0]).toBeVisible();
-  const post = calls.find((call) => call.init?.method === "POST")!;
+  expect(
+    (await screen.findAllByText("Scene created and added to tv-demo."))[0],
+  ).toBeVisible();
+  const post = calls.find(
+    (call) => call.init?.method === "POST" && call.url.endsWith("/scenes") && !call.url.includes("/program/"),
+  )!;
   expect(JSON.parse(String(post.init!.body))).toEqual({
     name: "Evening news",
     layoutId: 2,
   });
+  // The new scene joins the show in the top bar, so TV control lists it without the Program Scenes tick.
+  const added = calls.find((call) => call.url.endsWith("/program/tv-demo/scenes"))!;
+  expect(added.init?.method).toBe("POST");
+  expect(JSON.parse(String(added.init!.body))).toEqual({ sceneId: 9 });
   expect(await screen.findByText("Evening news")).toBeVisible();
+});
+
+it("says which show a new scene joins, and only when creating", async () => {
+  serve();
+  renderPage();
+  await screen.findByText("Morning headlines");
+  fireEvent.click(screen.getAllByRole("button", { name: /Create Scene/ })[0]);
+  expect(within(dialog()).getByText(/appears in its Sources on TV control/)).toHaveTextContent(
+    "It is added to tv-demo and appears in its Sources on TV control.",
+  );
+  fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit Morning headlines" }));
+  expect(within(dialog()).queryByText(/appears in its Sources on TV control/)).not.toBeInTheDocument();
+});
+
+it("keeps the scene and says so when the show refuses it", async () => {
+  const createAndRead = async () => {
+    fireEvent.click(screen.getAllByRole("button", { name: /Create Scene/ })[0]);
+    fireEvent.change(within(dialog()).getByPlaceholderText("Morning Headlines"), {
+      target: { value: "Late" },
+    });
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Create Scene" }));
+  };
+  serve({
+    "POST /program/tv-demo/scenes": () =>
+      Response.json({ message: "Missing permission" }, { status: 403 }),
+  });
+  renderPage();
+  await screen.findByText("Morning headlines");
+  await createAndRead();
+  expect(
+    (await screen.findAllByText(
+      "Scene created, but it was not added to tv-demo: Missing permission. Add it under Shows → Program Scenes.",
+    ))[0],
+  ).toBeVisible();
+  expect(await screen.findByText("Late")).toBeVisible();
+
+  serve({ "POST /program/tv-demo/scenes": () => new Response("Not found", { status: 404 }) });
+  await createAndRead();
+  expect((await screen.findAllByText(/not added to tv-demo: Not found\./))[0]).toBeVisible();
+
+  serve({ "POST /program/tv-demo/scenes": () => new Response("", { status: 500 }) });
+  await createAndRead();
+  expect((await screen.findAllByText(/not added to tv-demo: HTTP 500\./))[0]).toBeVisible();
+
+  serve({ "POST /program/tv-demo/scenes": () => Response.json({ message: "" }, { status: 409 }) });
+  await createAndRead();
+  expect((await screen.findAllByText(/not added to tv-demo: HTTP 409\./))[0]).toBeVisible();
+
+  serve({
+    "POST /program/tv-demo/scenes": () => {
+      throw new TypeError("offline");
+    },
+  });
+  await createAndRead();
+  expect((await screen.findAllByText(/not added to tv-demo: the connection failed\./))[0]).toBeVisible();
 });
 
 it("edits a scene and reports a refused save", async () => {

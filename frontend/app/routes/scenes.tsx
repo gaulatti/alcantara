@@ -9,6 +9,7 @@ import { AppPage } from '../components/AppPage';
 import { LibraryList, LibraryRowActions } from '../components/library/LibraryList';
 import type { LibraryStatus } from '../components/library/LibraryList';
 import { SceneSourceField, sourceNeed } from '../components/sources/SceneSourceField';
+import { useGlobalProgramId } from '../utils/globalProgram';
 
 interface LayoutSummary {
   id: number;
@@ -107,7 +108,30 @@ export default function ScenesAdmin() {
     setError('');
   };
 
+  const [programId] = useGlobalProgramId();
   const need = sourceNeed(layouts.find((layout) => layout.id === layoutIdInput)?.componentType);
+
+  const addToShow = async (sceneId: number): Promise<{ ok: true } | { ok: false; reason: string }> => {
+    try {
+      const res = await fetch(apiUrl(`/program/${encodeURIComponent(programId)}/scenes`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sceneId })
+      });
+      if (res.ok) return { ok: true };
+      const text = await res.text();
+      let reason = `HTTP ${res.status}`;
+      try {
+        const message = (JSON.parse(text) as { message?: unknown }).message;
+        if (typeof message === 'string' && message) reason = message;
+      } catch {
+        if (text) reason = text;
+      }
+      return { ok: false, reason };
+    } catch {
+      return { ok: false, reason: 'the connection failed' };
+    }
+  };
 
   const saveScene = async () => {
     const normalizedName = nameInput.trim();
@@ -148,9 +172,20 @@ export default function ScenesAdmin() {
         throw new Error(text || `HTTP ${res.status}`);
       }
 
+      // A new scene joins the show selected in the top bar, so it is in that show's Sources on TV control at once
+      // (the owner could not find a scene that was left out of Program Scenes). A refusal is said, never hidden.
+      const added = isEditing ? null : await addToShow(((await res.json()) as { id: number }).id);
+
       await fetchScenes();
       closeModal();
-      showAlert(isEditing ? 'Scene updated.' : 'Scene created.', 'success');
+      if (added === null || added.ok) {
+        showAlert(isEditing ? 'Scene updated.' : `Scene created and added to ${programId}.`, 'success');
+      } else {
+        showAlert(
+          `Scene created, but it was not added to ${programId}: ${added.reason}. Add it under Shows → Program Scenes.`,
+          'error'
+        );
+      }
     } catch (err) {
       console.error('Failed to save scene:', err);
       setError('Failed to save scene.');
@@ -280,6 +315,12 @@ export default function ScenesAdmin() {
                 }}
               />
             ) : null}
+
+            {editingScene ? null : (
+              <p className='text-sm text-text-secondary'>
+                It is added to <span className='font-medium text-text-primary'>{programId}</span> and appears in its Sources on TV control.
+              </p>
+            )}
 
             {error ? <p className='text-sm text-terracotta'>{error}</p> : null}
 
