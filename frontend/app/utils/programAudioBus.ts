@@ -693,6 +693,18 @@ export function ensureProgramAudioBusTrack(programId: string, track: ProgramAudi
   }
 
   const hasRunningTrack = state.activeTrack && state.activeAudio && !state.activeAudio.ended && !state.activeAudio.paused;
+  // A song that is already playing is never started again. The playlist and the song feedback may name the same
+  // file with different tokens; the bus takes the latest name and details and the audio carries on. A switch to
+  // another file that was still fading is called off.
+  if (hasRunningTrack && state.activeTrack!.audioUrl === normalizedTrack.audioUrl) {
+    state.transitionVersion += 1;
+    state.transitionTargetToken = '';
+    state.activeAudio!.volume = clampVolume(state.masterVolume);
+    state.activeTrack = normalizedTrack;
+    emit(state);
+    return;
+  }
+
   if (hasRunningTrack) {
     void transitionToTrackWithFade(state, normalizedTrack);
     return;
