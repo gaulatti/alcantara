@@ -126,7 +126,10 @@ describe('who is on air through calls, for the dead-air watchdog', () => {
   // Only the program's host-mic identity reaches air (#880): another operator's onair:host does not hold the watchdog.
   it('counts the host microphone tracks that reach air and the guests cued live', async () => {
     const { service } = serviceWith([
-      { identity: 'operator-host-mic-main', tracks: [track('onair:host', 'TR_mic')] },
+      {
+        identity: 'operator-host-mic-main',
+        tracks: [track('onair:host', 'TR_mic')],
+      },
       { identity: OPERATOR, tracks: [track('onair:host', 'TR_old')] },
       { identity: 'guest-1', tracks: [track('onair:host', 'TR_guest')] },
     ]);
