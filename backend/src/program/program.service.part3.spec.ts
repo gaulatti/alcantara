@@ -942,6 +942,15 @@ describe('ProgramService part 3 (scene/media/stinger/instant/stream)', () => {
       );
     });
 
+    it('stops without naming a playback when the engine knows none', async () => {
+      const { service, engine, radio } = build({
+        state: makeState({ songSequence: sequence }),
+      });
+      engine.activeSongPlaybackId.mockReturnValue(null);
+      await service.takeProgramSongOffAir();
+      expect(radio.stopSong).toHaveBeenCalledWith('main', undefined);
+    });
+
     it('persists manual mode, notifies the engine and the radio', async () => {
       const { service, prisma, engine, radio } = build({
         state: makeState({ songSequence: sequence }),

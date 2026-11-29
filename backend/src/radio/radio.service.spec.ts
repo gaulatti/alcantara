@@ -305,6 +305,48 @@ describe('RadioService settings', () => {
     ).resolves.toEqual(instantRow);
   });
 
+  it('reads through the program team scoped client when the station has a team', async () => {
+    const { prisma, instantRow } = instantFixture();
+    const scoped = { instant: { findUnique: jest.fn() } };
+    scoped.instant.findUnique.mockResolvedValue(instantRow);
+    const $extends = jest.fn().mockReturnValue(scoped);
+    const station = new RadioService(
+      { ...prisma, $extends } as never,
+      {} as never,
+      {} as never,
+      new RadioMetricsService(),
+      { teamId: 3 } as never,
+    );
+    await expect(
+      station.instantForRoutePlay('radio-1', 7, instantRow.audioUrl),
+    ).resolves.toEqual(instantRow);
+    expect($extends).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'team-3' }),
+    );
+    expect(prisma.instant.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('a program with no team reads unscoped and takes only an instant with no team', async () => {
+    const { prisma, instantRow } = instantFixture(null);
+    prisma.program.findUnique.mockResolvedValue({ teamId: null });
+    const $extends = jest.fn();
+    const station = new RadioService(
+      { ...prisma, $extends } as never,
+      {} as never,
+      {} as never,
+      new RadioMetricsService(),
+      { teamId: 3 } as never,
+    );
+    await expect(
+      station.instantForRoutePlay('radio-1', 7, instantRow.audioUrl),
+    ).resolves.toEqual(instantRow);
+    expect($extends).not.toHaveBeenCalled();
+    prisma.instant.findUnique.mockResolvedValue({ ...instantRow, teamId: 3 });
+    await expect(
+      station.instantForRoutePlay('radio-1', 7, instantRow.audioUrl),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
   it('a route play with a bad instant id is a 400 and never a 500, and sends nothing', async () => {
     const { prisma, palazzo, service } = instantFixture();
     for (const instantId of [0, -1, 1.5, '7', undefined, null, Number.NaN]) {

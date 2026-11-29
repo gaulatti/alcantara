@@ -655,6 +655,46 @@ describe('pull address resolution', () => {
   });
 
   // Ingress fails when a stream changes quality, so one variant is pulled.
+  it('keeps the address it followed when an HLS playlist offers no variants', async () => {
+    const deps = scriptedTransport(names, {
+      'cdn.example/live/one.m3u8': {
+        status: 200,
+        headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+        body: Buffer.from('#EXTM3U\n#EXTINF:6,\na.ts'),
+      },
+    });
+    jest
+      .spyOn(security, 'validatePullUrl')
+      .mockImplementation((value) => Promise.resolve(value as string));
+    const url = 'https://cdn.example/live/one.m3u8';
+    await expect(security.resolvePullUrl(url, 'hls', deps)).resolves.toBe(url);
+  });
+
+  it.each([
+    [
+      'no heights at 1080: up to 8 Mbit',
+      1080,
+      '#EXT-X-STREAM-INF:BANDWIDTH=9000000\nbig.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=7000000\nfit.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900000\nsmall.m3u8',
+      'https://cdn.example/fit.m3u8',
+    ],
+    [
+      'one height twice: the higher bandwidth',
+      720,
+      '#EXT-X-STREAM-INF:BANDWIDTH=2,RESOLUTION=1280x720\nrich.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1280x720\nlean.m3u8',
+      'https://cdn.example/rich.m3u8',
+    ],
+    [
+      'a variant with no BANDWIDTH: it counts as the smallest',
+      720,
+      '#EXT-X-STREAM-INF:RESOLUTION=1280x720\nunstated.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=5,RESOLUTION=1280x720\nstated.m3u8',
+      'https://cdn.example/stated.m3u8',
+    ],
+  ])('chooses with %s', (_name, maxHeight, playlist, expected) => {
+    expect(
+      chooseHlsVariant(playlist, 'https://cdn.example/master.m3u8', maxHeight),
+    ).toBe(expected);
+  });
+
   it('pulls one variant of a multi-quality playlist, checked like any address', async () => {
     const master = [
       '#EXTM3U',

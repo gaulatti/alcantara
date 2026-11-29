@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { parsePan, parseSourceKey } from './source-pan.contract';
+import { SourcePanController } from './source-pan.controller';
 import { SourcePanService } from './source-pan.service';
 
 const UUID = '3f2b8c1e-0a4d-4e5f-9b6a-7c8d9e0f1a2b';
@@ -151,5 +152,31 @@ describe('SourcePanService', () => {
     await expect(service.list('show-1')).resolves.toMatchObject({
       pans: [{ sourceKey: `external:${UUID}`, pan: 0.5 }],
     });
+  });
+});
+
+describe('source pan routes', () => {
+  it('hands the program, key and pan to the service, and a missing body as no pan', () => {
+    const service = { list: jest.fn(), set: jest.fn() };
+    const controller = new SourcePanController(service as never);
+    void controller.list('show-1');
+    void controller.set('show-1', 'guest:1', { pan: -1 });
+    void controller.set('show-1', 'guest:1', undefined as never);
+    expect(service.list).toHaveBeenCalledWith('show-1');
+    expect(service.set.mock.calls).toEqual([
+      ['show-1', 'guest:1', -1],
+      ['show-1', 'guest:1', undefined],
+    ]);
+  });
+
+  it('refuses a request with no body, writing nothing', async () => {
+    const upsert = jest.fn();
+    const controller = new SourcePanController(
+      new SourcePanService({ sourcePan: { upsert } } as never),
+    );
+    await expect(
+      controller.set('show-1', 'guest:1', undefined as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(upsert).not.toHaveBeenCalled();
   });
 });

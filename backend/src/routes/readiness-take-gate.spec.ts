@@ -233,3 +233,46 @@ describe('ReadinessTakeGate', () => {
     ]);
   });
 });
+
+describe('external source read for a team program (#900)', () => {
+  it("reads through the team's scoped client, never the unscoped one", async () => {
+    const id = '3f2b8c1e-0a4d-4e5f-9b6a-7c8d9e0f1a2b';
+    const scopedRead = jest.fn(() => Promise.resolve(null));
+    const unscopedRead = jest.fn();
+    const prisma = {
+      program: { findUnique: jest.fn(() => Promise.resolve({ teamId: 4 })) },
+      externalSource: { findUnique: unscopedRead },
+      $extends: jest.fn(() => ({
+        externalSource: { findUnique: scopedRead },
+      })),
+    };
+    const gate = new ReadinessTakeGate({} as never, prisma as never);
+    await expect(
+      gate.check('show-1', [`external:${id}`]),
+    ).resolves.toMatchObject([
+      { ready: false, reason: 'source is not linked to this program' },
+    ]);
+    expect(prisma.$extends).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'team-4' }),
+    );
+    expect(unscopedRead).not.toHaveBeenCalled();
+  });
+});
+
+describe('readiness gate decorator metadata', () => {
+  afterEach(() => jest.resetModules());
+
+  it('records Object for collaborators missing at decoration time', () => {
+    jest.isolateModules(() => {
+      jest.doMock('../webrtc/webrtc.service', () => ({}));
+      jest.doMock('../prisma.service', () => ({}));
+      const { ReadinessTakeGate: Isolated } = jest.requireActual<
+        typeof import('./readiness-take-gate')
+      >('./readiness-take-gate');
+      expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
+        Object,
+        Object,
+      ]);
+    });
+  });
+});

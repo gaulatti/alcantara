@@ -158,3 +158,84 @@ describe('activateScene readiness (#900)', () => {
     );
   });
 });
+
+describe('scene TAKE with bad or missing state (#900)', () => {
+  const assertOf = (instance: ProgramService) =>
+    (
+      instance as never as {
+        assertSceneReadyForTake: (id: number, p: string) => Promise<void>;
+      }
+    ).assertSceneReadyForTake.bind(instance);
+  const guestScene = () =>
+    scene('webrtc-guest', { 'webrtc-guest': { slotNumber: 2 } });
+
+  it.each([null, '', 'not json', '[1,2]', '"text"', 'null', '7'])(
+    'a guest scene whose metadata is %j has no slot and is refused',
+    (metadata) => {
+      const { instance } = service();
+      expect(() =>
+        instance.sceneTakeSources({
+          metadata,
+          externalSourceId: null,
+          layout: { componentType: 'webrtc-guest' },
+        }),
+      ).toThrow(ConflictException);
+    },
+  );
+
+  it('refuses a scene that does not exist, without asking the gate', async () => {
+    const gate = { check: jest.fn() };
+    const { instance } = service(gate);
+    await expect(assertOf(instance)(2, 'show-1')).rejects.toThrow(
+      'Scene not found',
+    );
+    expect(gate.check).not.toHaveBeenCalled();
+  });
+
+  it('records a source let through without a full check as unchecked', async () => {
+    const gate = {
+      check: jest.fn(() =>
+        Promise.resolve([
+          { sourceKey: 'guest:2', ready: true, reason: 'not checked' },
+        ]),
+      ),
+    };
+    const { instance, metrics } = service(gate, guestScene());
+    await assertOf(instance)(2, 'show-1');
+    expect(metrics.recordRoutesTakeGate).toHaveBeenCalledWith('unchecked');
+  });
+
+  it('fails closed when looking the gate up throws', async () => {
+    const { instance } = service(undefined, guestScene());
+    (instance as unknown as { moduleRef: unknown }).moduleRef = {
+      get: () => {
+        throw new Error('unknown provider');
+      },
+    };
+    await expect(assertOf(instance)(2, 'show-1')).rejects.toThrow(
+      'The TAKE gate is not bound',
+    );
+  });
+});
+
+describe('ProgramService decorator metadata', () => {
+  afterEach(() => jest.resetModules());
+
+  it('records Object for the module reference when its class is missing', () => {
+    jest.isolateModules(() => {
+      jest.doMock('@nestjs/core', () => ({
+        ...jest.requireActual<object>('@nestjs/core'),
+        ModuleRef: undefined,
+      }));
+      const { ProgramService: Isolated } =
+        jest.requireActual<typeof import('./program.service')>(
+          './program.service',
+        );
+      const types = Reflect.getMetadata(
+        'design:paramtypes',
+        Isolated,
+      ) as unknown[];
+      expect(types.at(-1)).toBe(Object);
+    });
+  });
+});

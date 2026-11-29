@@ -266,6 +266,25 @@ describe('call chat, against Postgres', () => {
   });
 });
 
+describe('call chat input guards', () => {
+  it.each([undefined, null, 42, ['main'], { programId: 'main' }])(
+    'refuses a program id that is not a string (%j), reading nothing',
+    async (programId) => {
+      const findMany = jest.fn();
+      const guarded = new CallChatService(
+        { callChatMessage: { findMany } } as never,
+        {} as never,
+        {} as never,
+      );
+      await expect(guarded.listForStudio(programId)).rejects.toMatchObject({
+        status: 400,
+        message: 'Invalid programId.',
+      });
+      expect(findMany).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe('call chat routes', () => {
   const handler = (name: keyof CallChatController) =>
     Object.getOwnPropertyDescriptor(CallChatController.prototype, name)!
