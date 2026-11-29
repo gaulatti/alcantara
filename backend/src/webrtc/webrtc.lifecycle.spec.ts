@@ -66,6 +66,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
     admittedAt: new Date(),
   };
   const prisma = {
+    sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
     guestInvitation: {
       findUnique: jest.fn<Promise<Record<string, unknown> | null>, []>(
         async () => invitation,
@@ -854,6 +855,7 @@ describe('WebrtcService invitation/session and LiveKit boundary', () => {
       await f.service.getRendererState(config.WEBRTC_RENDERER_KEY, 'news'),
     ).toEqual({
       programId: 'news',
+      programRoutes: [],
       routes: [
         {
           participantIdentity: identity,
@@ -874,6 +876,25 @@ describe('WebrtcService invitation/session and LiveKit boundary', () => {
         expiresAt: { gt: new Date() },
       },
       orderBy: { slotNumber: 'asc' },
+    });
+  });
+
+  it("carries each routed source's Program fields, for the output and the router (gaulatti/alcantara#899)", async () => {
+    const f = fixture();
+    f.prisma.sourceRoute.findMany.mockResolvedValue([
+      { sourceKey: 'guest:1', programVideo: true, programAudio: false },
+    ]);
+    const state = await f.service.getRendererState(
+      config.WEBRTC_RENDERER_KEY,
+      'news',
+    );
+    expect(state.programRoutes).toEqual([
+      { sourceKey: 'guest:1', programVideo: true, programAudio: false },
+    ]);
+    expect(f.prisma.sourceRoute.findMany).toHaveBeenCalledWith({
+      where: { programId: 'news' },
+      select: { sourceKey: true, programVideo: true, programAudio: true },
+      orderBy: { sourceKey: 'asc' },
     });
   });
 });

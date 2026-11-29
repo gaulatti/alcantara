@@ -1,0 +1,312 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { SourceRoute as SourceRouteRow } from '@prisma/client';
+import { PrismaService } from '../prisma.service';
+import { ProgramService } from '../program/program.service';
+import { WebrtcService } from '../webrtc/webrtc.service';
+import { ManagedMetricsService } from '../observability/managed-metrics.service';
+import {
+  type ProgramRoutes,
+  type SourceKey,
+  type SourceOnline,
+  type SourceRoute,
+  guestKey,
+  isSourceKey,
+  parseSourceKey,
+} from './routes.contract';
+import { TAKE_GATE, type TakeGate } from './take-gate';
+
+/** The Preview fields, set freely; the Program ones, turned off directly and on only by TAKE. */
+const PREVIEW_FIELDS = ['previewVideo', 'previewAudio'] as const;
+const PROGRAM_FIELDS = ['programVideo', 'programAudio'] as const;
+const ROUTE_FIELDS = [
+  ...PREVIEW_FIELDS,
+  ...PROGRAM_FIELDS,
+  'audioFollowsVideo',
+] as const;
+type RouteField = (typeof ROUTE_FIELDS)[number];
+
+/** An external source's lifecycle, as a source's connection (external-sources.service.ts LIFECYCLES). */
+export function externalOnline(
+  lifecycle: string | null | undefined,
+): SourceOnline {
+  if (lifecycle === 'connected' || lifecycle === 'degraded') return 'connected';
+  if (lifecycle === 'reconnecting') return 'reconnecting';
+  if (typeof lifecycle === 'string') return 'offline';
+  return 'unknown';
+}
+
+export function guestOnline(state: unknown): SourceOnline {
+  return state === 'connected' ||
+    state === 'reconnecting' ||
+    state === 'offline'
+    ? state
+    : 'unknown';
+}
+
+function toRoute(row: SourceRouteRow): SourceRoute {
+  return {
+    sourceKey: parseSourceKey(row.sourceKey),
+    previewVideo: row.previewVideo,
+    previewAudio: row.previewAudio,
+    programVideo: row.programVideo,
+    programAudio: row.programAudio,
+    audioFollowsVideo: row.audioFollowsVideo,
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function requireVersion(body: unknown): number {
+  const version = (body as { version?: unknown } | null)?.version;
+  if (!Number.isInteger(version) || (version as number) < 0) {
+    throw new BadRequestException(
+      'version is required: the routes version this change starts from',
+    );
+  }
+  return version as number;
+}
+
+/**
+ * Per-source Preview and Program routes, outside scenes (gaulatti/alcantara#899). A change names the version it
+ * starts from: a stale one is a 409 with the current routes, so two operators never overwrite each other. Program is
+ * turned on only by `take`, which asks `TAKE_GATE` first and changes every source or none.
+ */
+@Injectable()
+export class RoutesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly programs: ProgramService,
+    private readonly webrtc: WebrtcService,
+    private readonly metrics: ManagedMetricsService,
+    @Inject(TAKE_GATE) private readonly gate: TakeGate,
+  ) {}
+
+  /** Every known source of the program, its connection, and its route if it has one. */
+  async get(programIdValue: unknown): Promise<ProgramRoutes> {
+    const programId = this.programIdOf(programIdValue);
+    const state = await this.prisma.programState.findUnique({
+      where: { programId },
+      select: { routesVersion: true },
+    });
+    if (!state) throw new NotFoundException('Program not found');
+    const [rows, invitations, externals, participants] = await Promise.all([
+      this.prisma.sourceRoute.findMany({ where: { programId } }),
+      this.prisma.guestInvitation.findMany({
+        where: { programId, revokedAt: null, slotNumber: { not: null } },
+        select: { slotNumber: true },
+      }),
+      this.prisma.externalSourceProgram.findMany({
+        where: { programId },
+        select: { sourceId: true, source: { select: { lifecycle: true } } },
+      }),
+      this.guestConnections(programId),
+    ]);
+    const online = new Map<SourceKey, SourceOnline>();
+    for (const invitation of invitations) {
+      const key = guestKey(invitation.slotNumber as number);
+      online.set(
+        key,
+        participants.get(invitation.slotNumber as number) ?? 'unknown',
+      );
+    }
+    for (const external of externals) {
+      const key = `external:${external.sourceId}`;
+      if (isSourceKey(key))
+        online.set(key, externalOnline(external.source?.lifecycle));
+    }
+    const routes = new Map(
+      rows.map((row) => [row.sourceKey, toRoute(row)] as const),
+    );
+    const keys = [
+      ...new Set<SourceKey>([
+        ...online.keys(),
+        ...[...routes.keys()].filter(isSourceKey),
+      ]),
+    ].sort();
+    return {
+      programId,
+      version: state.routesVersion,
+      sources: keys.map((sourceKey) => ({
+        sourceKey,
+        online: online.get(sourceKey) ?? 'unknown',
+        route: routes.get(sourceKey) ?? null,
+      })),
+    };
+  }
+
+  /** Sets a source's Preview fields or AFV freely, and takes it off Program; never puts it on Program. */
+  async update(
+    programIdValue: unknown,
+    sourceKeyValue: unknown,
+    body: unknown,
+  ): Promise<ProgramRoutes> {
+    const programId = this.programIdOf(programIdValue);
+    const sourceKey = parseSourceKey(sourceKeyValue);
+    const version = requireVersion(body);
+    const changes = this.changesOf(body);
+    if (!Object.keys(changes).length)
+      throw new BadRequestException('Nothing to change');
+    const action = PROGRAM_FIELDS.some((field) => field in changes)
+      ? 'program_off'
+      : 'preview';
+    const row = await this.inVersion(programId, version, (tx) =>
+      tx.sourceRoute.upsert({
+        where: { programId_sourceKey: { programId, sourceKey } },
+        create: { programId, sourceKey, ...changes },
+        update: changes,
+      }),
+    );
+    this.metrics.recordRoutesChange(action);
+    return this.changed(programId, [row]);
+  }
+
+  /**
+   * Copies each source's Preview fields into its Program fields: the listed sources, or every source with a Preview
+   * field on. The gate is asked first; one source not ready refuses the whole TAKE and nothing changes.
+   */
+  async take(programIdValue: unknown, body: unknown): Promise<ProgramRoutes> {
+    const programId = this.programIdOf(programIdValue);
+    const version = requireVersion(body);
+    const listed = (body as { sourceKeys?: unknown } | null)?.sourceKeys;
+    if (listed !== undefined && !Array.isArray(listed)) {
+      throw new BadRequestException('sourceKeys is a list of sources');
+    }
+    const rows = await this.prisma.sourceRoute.findMany({
+      where: { programId },
+    });
+    const byKey = new Map(rows.map((row) => [row.sourceKey, row] as const));
+    const targets: SourceKey[] = listed
+      ? [...new Set(listed.map(parseSourceKey))]
+      : rows
+          .filter((row) => row.previewVideo || row.previewAudio)
+          .map((row) => parseSourceKey(row.sourceKey));
+    if (!targets.length)
+      throw new BadRequestException('Nothing on Preview to take');
+    const checks = await this.gate.check(programId, targets);
+    for (const check of checks)
+      this.metrics.recordRoutesTakeGate(
+        check.ready ? (check.reason ? 'unchecked' : 'ready') : 'not_ready',
+      );
+    const refused = checks.filter((check) => !check.ready);
+    if (refused.length || checks.length !== targets.length) {
+      this.metrics.recordRoutesChange('take_refused');
+      throw new ConflictException({
+        message: 'Not every source is ready for TAKE',
+        checks,
+      });
+    }
+    const updated = await this.inVersion(programId, version, async (tx) => {
+      const written: SourceRouteRow[] = [];
+      // One query at a time: an interactive transaction runs its queries in order.
+      for (const sourceKey of targets) {
+        const row = byKey.get(sourceKey);
+        const program = {
+          programVideo: row?.previewVideo ?? false,
+          programAudio: row?.previewAudio ?? false,
+        };
+        written.push(
+          await tx.sourceRoute.upsert({
+            where: { programId_sourceKey: { programId, sourceKey } },
+            create: { programId, sourceKey, ...program },
+            update: program,
+          }),
+        );
+      }
+      return written;
+    });
+    this.metrics.recordRoutesChange('take');
+    return this.changed(programId, updated);
+  }
+
+  /** The fields a PATCH may set: booleans only, and a Program field only to false. */
+  private changesOf(body: unknown): Partial<Record<RouteField, boolean>> {
+    // Only after requireVersion, so the body is an object.
+    const record = body as Record<string, unknown>;
+    const changes: Partial<Record<RouteField, boolean>> = {};
+    for (const field of ROUTE_FIELDS) {
+      if (record[field] === undefined) continue;
+      if (typeof record[field] !== 'boolean')
+        throw new BadRequestException(`${field} is true or false`);
+      if (
+        (PROGRAM_FIELDS as readonly string[]).includes(field) &&
+        record[field] === true
+      ) {
+        throw new BadRequestException(`${field} goes on only through TAKE`);
+      }
+      changes[field] = record[field];
+    }
+    return changes;
+  }
+
+  /** Runs `write` only if the routes are still at `version`, and bumps it; a stale version is a 409. */
+  private async inVersion<T>(
+    programId: string,
+    version: number,
+    write: (tx: Pick<PrismaService, 'sourceRoute'>) => Promise<T>,
+  ): Promise<T> {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const bumped = await tx.programState.updateMany({
+        where: { programId, routesVersion: version },
+        data: { routesVersion: { increment: 1 } },
+      });
+      if (bumped.count !== 1) return { stale: true as const };
+      return { stale: false as const, value: await write(tx) };
+    });
+    if (result.stale) {
+      const exists = await this.prisma.programState.findUnique({
+        where: { programId },
+        select: { programId: true },
+      });
+      if (!exists) throw new NotFoundException('Program not found');
+      throw new ConflictException({
+        message: 'The routes changed: start from the current version',
+        routes: await this.get(programId),
+      });
+    }
+    return result.value;
+  }
+
+  /** Tells every stream what changed, and answers with the routes as they are now. */
+  private async changed(programId: string, rows: SourceRouteRow[]) {
+    const current = await this.get(programId);
+    this.programs.broadcastUpdate(programId, {
+      type: 'routes_changed',
+      programId,
+      version: current.version,
+      routes: rows.map(toRoute),
+    });
+    return current;
+  }
+
+  /** Each guest slot's connection, from the call room; unknown when the room can't be read. */
+  private async guestConnections(
+    programId: string,
+  ): Promise<Map<number, SourceOnline>> {
+    const connections = new Map<number, SourceOnline>();
+    try {
+      const { participants } = await this.webrtc.listParticipants(programId);
+      for (const participant of participants) {
+        if (typeof participant.slotNumber === 'number') {
+          connections.set(
+            participant.slotNumber,
+            guestOnline(participant.connectionState),
+          );
+        }
+      }
+    } catch {
+      // The call room is unavailable (no LiveKit here, or it is down): every guest reads as unknown, not as offline.
+    }
+    return connections;
+  }
+
+  private programIdOf(value: unknown): string {
+    const programId = typeof value === 'string' ? value.trim() : '';
+    if (!programId) throw new BadRequestException('programId is required');
+    return programId;
+  }
+}

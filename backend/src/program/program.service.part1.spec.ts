@@ -603,6 +603,7 @@ describe('ProgramService part 1 (settings, versions, state lookup)', () => {
       ['program_scenes_changed', 'state'],
       ['program_media_groups_changed', 'state'],
       ['program_stingers_changed', 'state'],
+      ['routes_changed', 'state'],
       ['audio_bus_update', 'audioBus'],
       ['song_queue_update', 'audioBus'],
       ['audio_meter_update', 'audioMeter'],

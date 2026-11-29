@@ -83,6 +83,7 @@ function jwtGrant(jwt: string) {
 
 function setup(config: Record<string, string> = baseConfig) {
   const prisma = {
+    sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
     guestInvitation: {
       findMany: jest.fn().mockResolvedValue([]),
       findUnique: jest.fn().mockResolvedValue(makeInvitation()),
@@ -1536,6 +1537,7 @@ describe('WebrtcService coverage', () => {
         service.getRendererState('renderer-secret', 'main'),
       ).resolves.toEqual({
         programId: 'main',
+        programRoutes: [],
         routes: [
           {
             participantIdentity: IDENTITY,

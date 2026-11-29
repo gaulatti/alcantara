@@ -35,6 +35,7 @@ function setup() {
     displayName: 'Fictional guest',
   };
   const prisma = {
+    sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
     guestInvitation: {
       findFirst: jest.fn().mockResolvedValue(invitation),
       findMany: jest.fn().mockResolvedValue([]),

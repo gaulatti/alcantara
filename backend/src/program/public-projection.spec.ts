@@ -72,6 +72,40 @@ describe('public projection', () => {
     });
   });
 
+  it('cuts a routes change to what is on Program (gaulatti/alcantara#899)', () => {
+    expect(
+      projectPublicProgramSignal({
+        type: 'routes_changed',
+        programId: 'p',
+        version: 4,
+        routes: [
+          {
+            sourceKey: 'guest:2',
+            previewVideo: true,
+            previewAudio: true,
+            programVideo: true,
+            programAudio: false,
+            audioFollowsVideo: false,
+            updatedAt: '2026-11-29T00:00:00.000Z',
+          },
+          'not-a-route',
+        ],
+      }),
+    ).toEqual({
+      type: 'routes_changed',
+      programId: 'p',
+      version: 4,
+      routes: [
+        { sourceKey: 'guest:2', programVideo: true, programAudio: false },
+        'not-a-route',
+      ],
+    });
+    // A routes change with no list is left as it is.
+    expect(projectPublicProgramSignal({ type: 'routes_changed' })).toEqual({
+      type: 'routes_changed',
+    });
+  });
+
   it('leaves other events and non-records alone, and cuts only the fields each event carries', () => {
     expect(projectPublicProgramSignal('x')).toBe('x');
     expect(
