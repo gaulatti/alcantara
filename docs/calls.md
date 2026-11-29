@@ -118,7 +118,9 @@ A source's Preview and Program route lives outside scenes ([#899](https://github
     no route is on air by its cue, as before ([#903](https://github.com/gaulatti/alcantara/issues/903)). The on-air
     list (`GET /webrtc/on-air` and its stream) applies the rule, so the contribution worker and the dead-air watchdog
     follow it, and a routes change sends the list again within moments;
-  - `audioFollowsVideo` is stored; its effect is [#904](https://github.com/gaulatti/alcantara/issues/904).
+  - with `audioFollowsVideo` on, a source's sound moves with its picture, on Preview and on Program, as "Audio follows
+    video" above says ([#904](https://github.com/gaulatti/alcantara/issues/904)); with it off, the two are routed
+    apart. `e2e/afv-proof.mjs` hears it on `bus:program`.
   - A source still needs a slot in the active scene to appear: routing does not place it.
 - **API** (`program.operate` to change, `program.read` to read; program-scoped like `stage`):
   - `GET /program/:programId/routes` lists every known source (its guest slots and external sources), its connection

@@ -153,13 +153,15 @@ With the same router and `/calls` Monitor as the bus proof (helpers in `bus-list
 
 1. **AFV on, TAKE.** A TAKE of the guest's picture also turns its Program audio on, and the tone is on `bus:program`.
 2. **Picture off.** Program audio goes off with it, and the tone leaves `bus:program`.
-3. **Negative control.** With AFV off, the same TAKE leaves Program audio off and `bus:program` silent.
+3. **AFV off, picture off.** With the picture and its sound both on Program, taking the picture off leaves the tone on `bus:program`.
+4. **AFV off, picture-only TAKE.** Program audio stays off and `bus:program` stays silent.
+5. **Negative control.** The same verdict, asked to hear the tone on `bus:program` with Program audio off, fails.
 
 ```sh
 cd e2e && pnpm afv-proof
 ```
 
-Settings: `ALCANTARA_API_URL`, `ALCANTARA_APP_URL`, `AFV_PROGRAM` (default `main`), `AFV_RENDERER_KEY`, `ALCANTARA_OPERATOR_TOKEN`, `WEBRTC_TIMEOUT_MS`, `WEBRTC_HEADED=1`. On macOS with Colima it needs `compose.colima.yml`. Measured twice on 2026-11-29: the tone at 0.17 after the TAKE, then 0 after the picture went off and in the negative control.
+Settings: `ALCANTARA_API_URL`, `ALCANTARA_APP_URL`, `AFV_PROGRAM` (default `main`), `AFV_RENDERER_KEY`, `ALCANTARA_OPERATOR_TOKEN`, `WEBRTC_TIMEOUT_MS`, `WEBRTC_HEADED=1`. On macOS with Colima it needs `compose.colima.yml`. The first TAKE after the guest joins is asked again while the TAKE gate answers 409 not-ready (up to 20 s, reported as `take` with `waitedForReadyMs`). Measured on 2026-11-29, 7 runs on a fresh stack. The first failed on a cold page load, and the second on that not-ready 409, before the retry. After the retry, 4 runs passed, and the retry was not needed. Levels: the tone at 0.17 on `bus:program` after each TAKE and 0.18 after the picture came off with AFV off; 0 after the picture went off with AFV on, after the picture-only TAKE, and in the negative control.
 
 ## Per-source routes (`source-routes-proof.mjs`, alcantara#899)
 

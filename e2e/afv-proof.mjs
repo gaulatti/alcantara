@@ -5,8 +5,10 @@
 //   1. with audioFollowsVideo on, a TAKE of a guest's picture also turns its Program audio on, and its tone is on
 //      bus:program;
 //   2. turning the picture off turns Program audio off, and the tone leaves bus:program;
-//   3. negative control: with audioFollowsVideo off, the same TAKE leaves Program audio off and no tone reaches
-//      bus:program.
+//   3. with audioFollowsVideo off, the picture and its sound are routed apart: taking the picture off Program leaves
+//      the tone on bus:program;
+//   4. with audioFollowsVideo off, a TAKE of the picture alone leaves Program audio off and bus:program silent;
+//   5. negative control: the same verdict, asked to hear the tone on bus:program with Program audio off, fails.
 //
 // One guest calls in with a 520 Hz tone. The proof opens the program's return router as the runner does and the
 // operator's /calls, listening on Program. It prints one JSON line per step and exits non-zero on the first failure.
@@ -19,8 +21,10 @@
 // WEBRTC_TIMEOUT_MS (default 60000), WEBRTC_HEADED=1.
 
 import { chromium } from "playwright";
+import { presentVerdict } from "./routing-levels.mjs";
 import {
   api,
+  call,
   joinGuest,
   localRendererKey,
   openDesk,
@@ -80,12 +84,34 @@ async function main() {
         token,
         body: { version: await version(), ...fields },
       });
-    const take = async () =>
-      api(`/program/${program}/routes/take`, {
-        method: "POST",
-        token,
-        body: { version: await version(), sourceKeys: [source] },
-      });
+    // The TAKE gate (gaulatti/alcantara#900) refuses a guest whose call is not ready yet, as right after it joins:
+    // the TAKE is asked again while the only answer is a 409 that says so, for up to 20 s, and the wait is reported.
+    const take = async () => {
+      const started = Date.now();
+      for (let attempt = 1; ; attempt += 1) {
+        const answer = await call(`/program/${program}/routes/take`, {
+          method: "POST",
+          token,
+          body: { version: await version(), sourceKeys: [source] },
+        });
+        if (answer.ok) {
+          if (attempt > 1)
+            report("take", {
+              ok: true,
+              waitedForReadyMs: Date.now() - started,
+              attempts: attempt,
+            });
+          return answer.json;
+        }
+        const notReady =
+          answer.status === 409 && Array.isArray(answer.json?.checks);
+        if (!notReady || Date.now() - started > 20_000)
+          throw new Error(
+            `POST /program/${PROGRAM}/routes/take: ${answer.status} ${answer.json?.message ?? ""}`.trim(),
+          );
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    };
     const check = (step, routeOk, route, heard) => {
       const ok = routeOk && heard.ok;
       report(step, {
@@ -127,20 +153,49 @@ async function main() {
       await until(bus(), { [HZ]: false }, 10_000),
     );
 
-    // 3. Negative control: AFV off, the same TAKE leaves Program audio off and the bus silent.
+    // 3. AFV off: the picture and its sound are routed apart. With both on Program, taking the picture off leaves
+    //    the tone on bus:program.
     await set({
       audioFollowsVideo: false,
       previewVideo: true,
-      previewAudio: false,
+      previewAudio: true,
     });
     await take();
     route = await routeOf();
     check(
-      "afv-off-negative-control-stays-silent",
+      "afv-off-take-heard-on-program",
+      route?.programVideo === true && route?.programAudio === true,
+      route,
+      await until(bus(), { [HZ]: true }, 10_000),
+    );
+    await set({ programVideo: false });
+    route = await routeOf();
+    check(
+      "afv-off-picture-off-tone-stays",
+      route?.programVideo === false && route?.programAudio === true,
+      route,
+      await until(bus(), { [HZ]: true }, 10_000),
+    );
+
+    // 4. AFV off, a TAKE of the picture alone leaves Program audio off and the bus silent.
+    await set({ programAudio: false, previewVideo: true, previewAudio: false });
+    await take();
+    route = await routeOf();
+    check(
+      "afv-off-picture-only-take-stays-silent",
       route?.programVideo === true && route?.programAudio === false,
       route,
       await until(bus(), { [HZ]: false }, 10_000),
     );
+
+    // 5. Negative control: the same verdict, asked to hear the tone on bus:program now that its sound is off, fails.
+    const claimed = presentVerdict((await bus()()).levels[HZ] ?? 0, true);
+    report("negative-control", {
+      ok: claimed.ok === false,
+      claimed: "tone on bus:program with Program audio off",
+      verdict: claimed,
+    });
+    if (claimed.ok) throw new CheckFailed("negative-control");
   } finally {
     if (guest) {
       await api(`/program/${program}/routes`, { token })
