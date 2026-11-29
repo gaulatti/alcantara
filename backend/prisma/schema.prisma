@@ -23,19 +23,19 @@ model Layout {
 }
 
 model Scene {
-  id            Int            @id @default(autoincrement())
-  name          String
-  layoutId      Int
-  layout        Layout         @relation(fields: [layoutId], references: [id])
-  chyronText    String?
-  metadata      String? // JSON stringified
-  teamId        Int?
-  programStates ProgramState[]
-  programScenes ProgramScene[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  id               Int             @id @default(autoincrement())
+  name             String
+  layoutId         Int
+  layout           Layout          @relation(fields: [layoutId], references: [id])
+  chyronText       String?
+  metadata         String? // JSON stringified
+  teamId           Int?
+  programStates    ProgramState[]
+  programScenes    ProgramScene[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
   externalSourceId String?
-  externalSource ExternalSource? @relation(fields: [externalSourceId], references: [id], onDelete: SetNull)
+  externalSource   ExternalSource? @relation(fields: [externalSourceId], references: [id], onDelete: SetNull)
 
   @@index([teamId])
   @@index([externalSourceId])
@@ -48,7 +48,7 @@ model Program {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  branding  ProgramBranding?
+  branding ProgramBranding?
 
   @@index([teamId])
 }
@@ -65,49 +65,52 @@ model ProgramBranding {
   hashtag       String?
   siteUrl       String?
   defaultChyron String?
-  updatedAt     DateTime     @updatedAt
+  updatedAt     DateTime @updatedAt
 }
 
 model ProgramState {
-  id                     Int                  @id @default(autoincrement())
-  programId              String               @unique
-  type                   String               @default("tv")
-  templateUrl            String?
-  templateManifest       Json?
-  templateVerifiedAt     DateTime?
-  activeSceneId          Int?
-  activeScene            Scene?               @relation(fields: [activeSceneId], references: [id])
-  stagedSceneId          Int?
-  fadeToBlack            Boolean              @default(false)
-  songSequence           Json?
-  songQueue              Json?
-  songRotation           Json?
-  songArtistCycle        Json?
-  shuffleOrder           Json?
-  audioMixer             Json?
-  activeFlightSequenceId Int?
-  flightSequences        FlightSequence[]
-  scenes                 ProgramScene[]
-  mediaGroups            ProgramMediaGroup[]
-  stingers               ProgramStinger[]
-  radioSettings          RadioSettings?
-  bumperPosition         RadioBumperPosition?
-  playoutHeard    RadioPlayoutHeard?
-  playoutAnnounced RadioPlayoutAnnounced?
-  nowPlayingConsumers    NowPlayingConsumer[]
-  songIntros             SongIntro[]
-  broadcastSelections    BroadcastDestinationSelection[]
-  broadcastCommands      BroadcastDestinationCommand[]
+  id                        Int                             @id @default(autoincrement())
+  programId                 String                          @unique
+  type                      String                          @default("tv")
+  templateUrl               String?
+  templateManifest          Json?
+  templateVerifiedAt        DateTime?
+  activeSceneId             Int?
+  activeScene               Scene?                          @relation(fields: [activeSceneId], references: [id])
+  stagedSceneId             Int?
+  fadeToBlack               Boolean                         @default(false)
+  // gaulatti/alcantara#899: bumped on every change to the program's source routes, for their optimistic concurrency.
+  routesVersion             Int                             @default(0)
+  sourceRoutes              SourceRoute[]
+  songSequence              Json?
+  songQueue                 Json?
+  songRotation              Json?
+  songArtistCycle           Json?
+  shuffleOrder              Json?
+  audioMixer                Json?
+  activeFlightSequenceId    Int?
+  flightSequences           FlightSequence[]
+  scenes                    ProgramScene[]
+  mediaGroups               ProgramMediaGroup[]
+  stingers                  ProgramStinger[]
+  radioSettings             RadioSettings?
+  bumperPosition            RadioBumperPosition?
+  playoutHeard              RadioPlayoutHeard?
+  playoutAnnounced          RadioPlayoutAnnounced?
+  nowPlayingConsumers       NowPlayingConsumer[]
+  songIntros                SongIntro[]
+  broadcastSelections       BroadcastDestinationSelection[]
+  broadcastCommands         BroadcastDestinationCommand[]
   externalSourceAssignments ExternalSourceProgram[]
-  rundownRecipes         RundownRecipe[]
-  radioClocks            RadioClock[]
-  radioDaypartGrid       RadioDaypartGrid?
-  updatedAt              DateTime             @updatedAt
-  rendererKey            ProgramRendererKey?
+  rundownRecipes            RundownRecipe[]
+  radioClocks               RadioClock[]
+  radioDaypartGrid          RadioDaypartGrid?
+  updatedAt                 DateTime                        @updatedAt
+  rendererKey               ProgramRendererKey?
 }
 
 model BroadcastDestination {
-  id              String   @id
+  id              String    @id
   teamId          Int?
   displayName     String
   secretId        String
@@ -121,8 +124,8 @@ model BroadcastDestination {
   keyLast4        String?
   keySetAt        DateTime?
   retiredAt       DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@index([teamId])
   @@index([retiredAt, position])
@@ -161,13 +164,13 @@ model OperatorChangeRecord {
 }
 
 model BroadcastDestinationSelection {
-  id               String                                @id @default(uuid())
-  version          String                                @unique
+  id               String                              @id @default(uuid())
+  version          String                              @unique
   programId        String
-  program          ProgramState                          @relation(fields: [programId], references: [programId], onDelete: Restrict)
+  program          ProgramState                        @relation(fields: [programId], references: [programId], onDelete: Restrict)
   selectionHash    String
   createdBySubject String
-  createdAt        DateTime                              @default(now())
+  createdAt        DateTime                            @default(now())
   destinations     BroadcastDestinationSelectionItem[]
   commands         BroadcastDestinationCommand[]
 
@@ -175,14 +178,14 @@ model BroadcastDestinationSelection {
 }
 
 model BroadcastDestinationSelectionItem {
-  id               String                        @id @default(uuid())
-  selectionId      String
-  selection        BroadcastDestinationSelection @relation(fields: [selectionId], references: [id], onDelete: Restrict)
-  destinationId    String
-  displayName      String
-  secretId         String
-  secretVersionId  String
-  position         Int
+  id              String                        @id @default(uuid())
+  selectionId     String
+  selection       BroadcastDestinationSelection @relation(fields: [selectionId], references: [id], onDelete: Restrict)
+  destinationId   String
+  displayName     String
+  secretId        String
+  secretVersionId String
+  position        Int
 
   @@unique([selectionId, destinationId])
   @@index([selectionId, position])
@@ -265,24 +268,24 @@ model FillerLeg {
 }
 
 model ExternalSource {
-  id                        String                  @id @default(uuid())
+  id                        String                     @id @default(uuid())
   teamId                    Int
   name                      String
   transport                 String
-  lifecycle                 String                  @default("unconfigured")
-  health                    String                  @default("unknown")
-  normalizationProfile      String                  @default("720p30")
+  lifecycle                 String                     @default("unconfigured")
+  health                    String                     @default("unknown")
+  normalizationProfile      String                     @default("720p30")
   transportConfigCiphertext String
   transportConfigNonce      String
   configKeyVersion          Int
-  credentialVersion         Int                     @default(0)
+  credentialVersion         Int                        @default(0)
   ingressId                 String?
   participantIdentity       String?
   lastConnectedAt           DateTime?
   revokedAt                 DateTime?
   createdBySubject          String
-  createdAt                 DateTime                @default(now())
-  updatedAt                 DateTime                @updatedAt
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
   programs                  ExternalSourceProgram[]
   credentials               ExternalSourceCredential[]
   scenes                    Scene[]
@@ -316,26 +319,26 @@ model ExternalSourceCredential {
 }
 
 model FlightSequence {
-  id             Int          @id @default(autoincrement())
-  programStateId Int
-  programState   ProgramState @relation(fields: [programStateId], references: [id], onDelete: Cascade)
-  name           String
-  items          Json
-  loop           Boolean      @default(false)
-  isRunning      Boolean      @default(false)
-  activeItemId   String?
-  scheduledAt    DateTime?
-  publishedAt    DateTime?
-  revision       Int          @default(1)
-  lastStartedAt  DateTime?
+  id              Int          @id @default(autoincrement())
+  programStateId  Int
+  programState    ProgramState @relation(fields: [programStateId], references: [id], onDelete: Cascade)
+  name            String
+  items           Json
+  loop            Boolean      @default(false)
+  isRunning       Boolean      @default(false)
+  activeItemId    String?
+  scheduledAt     DateTime?
+  publishedAt     DateTime?
+  revision        Int          @default(1)
+  lastStartedAt   DateTime?
   /// gaulatti/alcantara#124: the clock this rundown was generated from and how it takes over; null when a person made it.
-  clockId        Int?
-  daypartStart   String?
+  clockId         Int?
+  daypartStart    String?
   /// What became of a machine-made hour ('failed' or 'skipped') and the revision the planner published.
   daypartOutcome  String?
   daypartRevision Int?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
 
   @@unique([programStateId, name])
   @@unique([programStateId, scheduledAt])
@@ -537,42 +540,42 @@ model MediaAssetLabel {
 }
 
 model Instant {
-  id        Int      @id @default(autoincrement())
-  assetId   String?  @unique
+  id        Int         @id @default(autoincrement())
+  assetId   String?     @unique
   asset     MediaAsset? @relation("AudioClipMediaAsset", fields: [assetId], references: [id], onDelete: SetNull)
   name      String
   teamId    Int?
   audioUrl  String
-  volume    Float    @default(1)
-  enabled   Boolean  @default(true)
-  position  Int      @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  volume    Float       @default(1)
+  enabled   Boolean     @default(true)
+  position  Int         @unique
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
   songIntro SongIntro?
 
   @@index([teamId])
 }
 
 model Song {
-  id           Int      @id @default(autoincrement())
-  assetId      String?  @unique
-  asset        MediaAsset? @relation("SongMediaAsset", fields: [assetId], references: [id], onDelete: SetNull)
-  coverAssetId String?
-  coverAsset   MediaAsset? @relation("SongCoverMediaAsset", fields: [coverAssetId], references: [id], onDelete: SetNull)
-  artist       String
-  title        String
-  teamId       Int?
-  audioUrl     String
-  coverUrl     String?
-  durationMs   Int?
-  earoneSongId String?
-  earoneRank   String?
-  earoneSpins  String?
-  enabled      Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  intro        SongIntro?
-  embeddings   SongEmbedding[]
+  id            Int                @id @default(autoincrement())
+  assetId       String?            @unique
+  asset         MediaAsset?        @relation("SongMediaAsset", fields: [assetId], references: [id], onDelete: SetNull)
+  coverAssetId  String?
+  coverAsset    MediaAsset?        @relation("SongCoverMediaAsset", fields: [coverAssetId], references: [id], onDelete: SetNull)
+  artist        String
+  title         String
+  teamId        Int?
+  audioUrl      String
+  coverUrl      String?
+  durationMs    Int?
+  earoneSongId  String?
+  earoneRank    String?
+  earoneSpins   String?
+  enabled       Boolean            @default(true)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  intro         SongIntro?
+  embeddings    SongEmbedding[]
   chartIdentity SongChartIdentity?
 
   @@index([teamId])
@@ -595,9 +598,9 @@ model SongChartIdentity {
 /// pgvector's dimensionless `vector` type so another model can be stored later;
 /// it is read and written with raw SQL because Prisma cannot model it.
 model SongEmbedding {
-  id            Int      @id @default(autoincrement())
+  id            Int                   @id @default(autoincrement())
   songId        Int
-  song          Song     @relation(fields: [songId], references: [id], onDelete: Cascade)
+  song          Song                  @relation(fields: [songId], references: [id], onDelete: Cascade)
   segment       String
   model         String
   modelVersion  String
@@ -606,7 +609,7 @@ model SongEmbedding {
   audioSha256   String
   vector        Unsupported("vector")
   computedAt    DateTime
-  createdAt     DateTime @default(now())
+  createdAt     DateTime              @default(now())
 
   @@unique([songId, segment, model, windowSeconds])
   @@index([model, windowSeconds])
@@ -722,27 +725,27 @@ model ProgramStinger {
 }
 
 model RadioSettings {
-  id               Int          @id @default(autoincrement())
-  programStateId   Int          @unique
-  programState     ProgramState @relation(fields: [programStateId], references: [id], onDelete: Cascade)
-  palazzoUrl       String       @default("http://palazzo:3100")
-  listenerUrl      String?
-  bumperEnabled    Boolean      @default(true)
-  bumperInterval   Int?
-  bumperInstantIds Int[]        @default([])
-  bumperMode       String       @default("sequential")
-  fillerSongIds    Int[]        @default([])
-  fillerVersion    String?
-  enabled          Boolean      @default(false)
-  segueMode        String       @default("on")
+  id                       Int          @id @default(autoincrement())
+  programStateId           Int          @unique
+  programState             ProgramState @relation(fields: [programStateId], references: [id], onDelete: Cascade)
+  palazzoUrl               String       @default("http://palazzo:3100")
+  listenerUrl              String?
+  bumperEnabled            Boolean      @default(true)
+  bumperInterval           Int?
+  bumperInstantIds         Int[]        @default([])
+  bumperMode               String       @default("sequential")
+  fillerSongIds            Int[]        @default([])
+  fillerVersion            String?
+  enabled                  Boolean      @default(false)
+  segueMode                String       @default("on")
   /// segueMode before #180 turned it on for existing programs; null when it was already on. Kept for a put-back.
   segueModeBeforeDefaultOn String?
-  similarityMode          String @default("on")
-  similarityThreshold     Float  @default(0.8)
-  similarityWindowSeconds Int    @default(30)
-  similarityPool          String @default("sequence")
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  similarityMode           String       @default("on")
+  similarityThreshold      Float        @default(0.8)
+  similarityWindowSeconds  Int          @default(30)
+  similarityPool           String       @default("sequence")
+  createdAt                DateTime     @default(now())
+  updatedAt                DateTime     @updatedAt
 }
 
 /// Where a program's station bumpers stand, written by the song engine so a restart keeps their cadence. It counts
@@ -837,42 +840,42 @@ model SharedConsoleLayout {
 }
 
 model GuestInvitation {
-  id                 String         @id @default(uuid())
-  tokenHash          String         @unique
-  programId          String
-  displayName        String
-  slotNumber         Int?
-  returnVideo        String         @default("program")
-  returnAudioBus     String         @default("master")
-  sourceGain         Float          @default(1)
-  sourceMuted        Boolean        @default(false)
-  sourceDelayMs      Int            @default(0)
-  expiresAt          DateTime
-  revokedAt          DateTime?
-  activeSessionId    String?
-  activeSessionUntil DateTime?
+  id                   String         @id @default(uuid())
+  tokenHash            String         @unique
+  programId            String
+  displayName          String
+  slotNumber           Int?
+  returnVideo          String         @default("program")
+  returnAudioBus       String         @default("master")
+  sourceGain           Float          @default(1)
+  sourceMuted          Boolean        @default(false)
+  sourceDelayMs        Int            @default(0)
+  expiresAt            DateTime
+  revokedAt            DateTime?
+  activeSessionId      String?
+  activeSessionUntil   DateTime?
   /// Set while the guest's call is live and neither left nor reported dropped.
-  liveSince          DateTime?
+  liveSince            DateTime?
   /// Screening before air: set when the operator admits the guest; until then they wait in a room of their own.
-  admittedAt         DateTime?
+  admittedAt           DateTime?
   /// The operator's last cue (standby, live, wrap). Live reaches air only for the session it was given to
   /// (cueSessionId): a new session starts off air, as it starts unadmitted. "rejoined" is written, with no
   /// cueSessionId, when a guest who had been cued live comes back off air; standby and wrap are kept as they were.
   /// Nothing reads "rejoined" as live.
-  cue                String         @default("standby")
-  cueSessionId       String?
-  createdByIdentity  String
+  cue                  String         @default("standby")
+  cueSessionId         String?
+  createdByIdentity    String
   /// Canonical Pompeii principal of the operator who created this invitation.
   /// Audit only. createdByIdentity is never rewritten, so historical actor
   /// display survives even when no verified mapping exists.
   createdByPrincipalId String?
-  createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
-  commands           GuestCommand[]
-  events             GuestEvent[]
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  commands             GuestCommand[]
+  events               GuestEvent[]
 
-  @@index([programId, expiresAt])
   @@unique([programId, slotNumber])
+  @@index([programId, expiresAt])
 }
 
 model GuestCommand {
@@ -889,8 +892,6 @@ model GuestCommand {
 
   @@index([invitationId, createdAt])
 }
-
-
 
 model GuestEvent {
   id           String          @id @default(uuid())
@@ -942,17 +943,17 @@ model MediaAssetAnalysis {
 /// Records reference songs and assets by scalar id with no foreign key relation,
 /// so deleting a song or asset preserves historical playback audit trails.
 model AsRunRecord {
-  id        Int      @id @default(autoincrement())
-  programId String
-  songId    Int?
-  assetId   String?
-  state     String
-  at        DateTime
-  createdAt DateTime @default(now())
+  id                Int      @id @default(autoincrement())
+  programId         String
+  songId            Int?
+  assetId           String?
+  state             String
+  at                DateTime
+  createdAt         DateTime @default(now())
   /// Engine playback request ID; at most one record per play and state.
   playbackRequestId String?
   /// True on an end the engine inferred because the real end never arrived.
-  inferred          Boolean @default(false)
+  inferred          Boolean  @default(false)
   /// Review flag on an inferred end: `short` or `no-start`; null otherwise.
   reviewFlag        String?
   /// Why the engine ended a started play: `stopped`, `replaced` or `superseded`; on a `not-aired`
@@ -974,3 +975,22 @@ model AsRunRecord {
   @@index([flightSequenceId])
 }
 
+/// A source's Preview and Program route, outside scenes (gaulatti/alcantara#899). The source is a guest slot
+/// (`guest:<slot>`) or an external source (`external:<id>`), never a LiveKit identity. A source with no row keeps its
+/// behaviour from before routing. Program fields are turned on only by the routes TAKE.
+model SourceRoute {
+  id                String       @id @default(uuid())
+  programId         String
+  sourceKey         String
+  previewVideo      Boolean      @default(false)
+  previewAudio      Boolean      @default(false)
+  programVideo      Boolean      @default(false)
+  programAudio      Boolean      @default(false)
+  audioFollowsVideo Boolean      @default(false)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  program           ProgramState @relation(fields: [programId], references: [programId], onDelete: Cascade)
+
+  @@unique([programId, sourceKey])
+  @@index([programId])
+}

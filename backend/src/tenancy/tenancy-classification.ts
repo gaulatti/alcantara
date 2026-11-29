@@ -59,6 +59,7 @@ export const TENANCY_CLASSIFICATION: Readonly<Record<string, TenancyClass>> = {
   SimilarityDecision: program,
   SongIntro: program,
   GuestInvitation: program,
+  SourceRoute: program,
   AsRunRecord: program,
   // Program fillers (gaulatti/alcantara#126): a programId, no relation.
   FillerVersion: program,

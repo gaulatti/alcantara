@@ -931,6 +931,24 @@
   },
   {
     "method": "GET",
+    "path": "/program/:programId/routes",
+    "public": false,
+    "permission": "alcantara:program:read"
+  },
+  {
+    "method": "PATCH",
+    "path": "/program/:programId/routes/:sourceKey",
+    "public": false,
+    "permission": "alcantara:program:operate"
+  },
+  {
+    "method": "POST",
+    "path": "/program/:programId/routes/take",
+    "public": false,
+    "permission": "alcantara:program:operate"
+  },
+  {
+    "method": "GET",
     "path": "/program/:programId/scene-instant",
     "public": true,
     "permission": "alcantara:program:read"

@@ -1277,6 +1277,7 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
       case 'program_scenes_changed':
       case 'program_media_groups_changed':
       case 'program_stingers_changed':
+      case 'routes_changed':
         return 'state';
       case 'audio_bus_update':
       case 'song_queue_update':

@@ -414,6 +414,19 @@ export type RendererWriteEndpoint = (typeof RENDERER_WRITE_ENDPOINTS)[number];
  */
 export type RendererAuthCredential = 'program' | 'fleet' | 'session' | 'none';
 
+/** gaulatti/alcantara#899: what a change to the source routes was, and what the TAKE gate answered per source. */
+export const ROUTES_CHANGE_ACTIONS = new Set([
+  'preview',
+  'program_off',
+  'take',
+  'take_refused',
+]);
+export const ROUTES_TAKE_GATE_RESULTS = new Set([
+  'ready',
+  'not_ready',
+  'unchecked',
+]);
+
 const RUNDOWN_RECOVERY_RESULTS = new Set([
   'resumed',
   'finished',
@@ -434,6 +447,8 @@ export class ManagedMetricsService {
   private readonly artistLabelWrites: Counter<string>;
   private readonly operatorChangeRecords: Counter<string>;
   private readonly rundownRecoveries: Counter<'result'>;
+  private readonly routesChanges: Counter<'action'>;
+  private readonly routesTakeGate: Counter<'result'>;
   private readonly recipeExpansions: Counter<string>;
   private readonly songSequenceSaves: Counter<'result'>;
   private readonly recipeRebuilds: Counter<string>;
@@ -580,6 +595,22 @@ export class ManagedMetricsService {
     });
     for (const result of RUNDOWN_RECOVERY_RESULTS)
       this.rundownRecoveries.inc({ result }, 0);
+    this.routesChanges = new Counter({
+      name: 'alcantara_routes_changes_total',
+      help: "Changes to a program's source routes (gaulatti/alcantara#899), by action: preview (a Preview field or AFV set), program_off (a source taken off Program), take (Preview copied to Program), take_refused (the TAKE gate refused it). Exposed from 0.",
+      labelNames: ['action'],
+      registers: [this.registry],
+    });
+    for (const action of ROUTES_CHANGE_ACTIONS)
+      this.routesChanges.inc({ action }, 0);
+    this.routesTakeGate = new Counter({
+      name: 'alcantara_routes_take_gate_total',
+      help: "The TAKE gate's answer per source on a routes TAKE (gaulatti/alcantara#899): ready, not_ready, or unchecked (no readiness check bound yet, #8). Exposed from 0.",
+      labelNames: ['result'],
+      registers: [this.registry],
+    });
+    for (const result of ROUTES_TAKE_GATE_RESULTS)
+      this.routesTakeGate.inc({ result }, 0);
     this.recipeExpansions = new Counter({
       name: 'alcantara_recipe_expansions_total',
       help: 'Rundown recipe uses previewed or built, by result.',
@@ -1012,6 +1043,16 @@ export class ManagedMetricsService {
     if (normalizedResult === 'success') {
       this.jobLastSuccess.set({ job: normalizedJob }, Date.now() / 1000);
     }
+  }
+
+  recordRoutesChange(action: string): void {
+    this.routesChanges.inc({ action: bounded(action, ROUTES_CHANGE_ACTIONS) });
+  }
+
+  recordRoutesTakeGate(result: string): void {
+    this.routesTakeGate.inc({
+      result: bounded(result, ROUTES_TAKE_GATE_RESULTS),
+    });
   }
 
   recordRundownRecovery(result: string): void {

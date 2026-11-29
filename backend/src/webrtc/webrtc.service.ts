@@ -1270,12 +1270,22 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
       rendererKey,
       programIdValue,
     );
-    const invitations = await this.prisma.guestInvitation.findMany({
-      where: { programId, revokedAt: null, expiresAt: { gt: new Date() } },
-      orderBy: { slotNumber: 'asc' },
-    });
+    const [invitations, sourceRoutes] = await Promise.all([
+      this.prisma.guestInvitation.findMany({
+        where: { programId, revokedAt: null, expiresAt: { gt: new Date() } },
+        orderBy: { slotNumber: 'asc' },
+      }),
+      // gaulatti/alcantara#899: what each routed source has on Program. A source with no route is not listed and keeps
+      // its behaviour from before routing.
+      this.prisma.sourceRoute.findMany({
+        where: { programId },
+        select: { sourceKey: true, programVideo: true, programAudio: true },
+        orderBy: { sourceKey: 'asc' },
+      }),
+    ]);
     return {
       programId,
+      programRoutes: sourceRoutes,
       routes: invitations.map((invitation) => ({
         participantIdentity: this.guestIdentity(invitation.id),
         slotNumber: invitation.slotNumber,

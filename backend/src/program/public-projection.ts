@@ -148,6 +148,17 @@ export function projectPublicProgramSignal(value: unknown): unknown {
     (event.type === 'audio_bus_update' || event.type === 'audio_bus_snapshot')
   )
     event.settings = projectPublicAudioBus(event.settings);
+  // gaulatti/alcantara#899: the public stream carries what is on Program, never what is set up on Preview.
+  if (event.type === 'routes_changed' && Array.isArray(event.routes))
+    event.routes = event.routes.map((route: unknown) =>
+      isRecord(route)
+        ? {
+            sourceKey: route.sourceKey,
+            programVideo: route.programVideo,
+            programAudio: route.programAudio,
+          }
+        : route,
+    );
   if (event.type === 'song_queue_update') {
     delete event.songQueue;
     if (event.songSequence !== undefined)
