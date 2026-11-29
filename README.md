@@ -122,6 +122,11 @@ Production shows whether calls work from what each call reports. The API counts,
 - `alcantara_webrtc_ice_path_total{client,path}`: `path` is `udp` or `tcp` (direct) or `relay` (TURN), from the
   selected candidate pair, counted once per connected call.
 
+Call recording ([docs/calls.md](docs/calls.md#recording)) counts
+`alcantara_webrtc_recording_commands_total{action,result}` (`action` is `start`, `stop` or `idle_stop`; `result` is
+`success`, `unchanged` or `unavailable`) and `alcantara_webrtc_recording_egress_total{event}` (`started`, `completed`,
+`failed` or `start_failed`), and `alcantara_webrtc_recordings_active` is the number open.
+
 A guest's first heartbeat after joining says so and every heartbeat names the path. A join the browser sees fail
 (also before asking to join, when the camera is refused) goes to `POST /webrtc/join/failure` with the invitation.
 The API itself counts the joins it refuses (revoked or invalid: `token_rejected`; expired: `invite_expired`; in use

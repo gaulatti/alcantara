@@ -1578,6 +1578,24 @@
     "permission": "alcantara:webrtc:operate"
   },
   {
+    "method": "GET",
+    "path": "/webrtc/rooms/:programId/recording",
+    "public": false,
+    "permission": "alcantara:webrtc:read"
+  },
+  {
+    "method": "POST",
+    "path": "/webrtc/rooms/:programId/recording/start",
+    "public": false,
+    "permission": "alcantara:webrtc:operate"
+  },
+  {
+    "method": "POST",
+    "path": "/webrtc/rooms/:programId/recording/stop",
+    "public": false,
+    "permission": "alcantara:webrtc:operate"
+  },
+  {
     "method": "POST",
     "path": "/webrtc/session/heartbeat",
     "public": true,

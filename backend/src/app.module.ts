@@ -19,6 +19,7 @@ import { AuthModule } from './auth/auth.module';
 import { MetricsController } from './metrics.controller';
 import { WebrtcModule } from './webrtc/webrtc.module';
 import { RendererKeysModule } from './renderer-keys/renderer-keys.module';
+import { CallRecordingModule } from './call-recording/call-recording.module';
 import { ObservabilityModule } from './observability/observability.module';
 import { OperatorPreferencesModule } from './operator-preferences/operator-preferences.module';
 import { BroadcastDestinationsModule } from './broadcast-destinations/broadcast-destinations.module';
@@ -53,6 +54,7 @@ import { AccessModule } from './access/access.module';
     StingersModule,
     RadioModule,
     WebrtcModule,
+    CallRecordingModule,
     RendererKeysModule,
     DeadAirWatchdogModule,
     OperatorPreferencesModule,
