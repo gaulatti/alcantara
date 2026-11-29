@@ -78,17 +78,18 @@ External sources (gaulatti/alcantara#896) reach a program room through LiveKit I
 runs it: HLS and MP4 are pulled from public `https` addresses (the backend refuses private ones, and checks every
 redirect), and WHIP is pushed to `http://localhost:8085/w`.
 
-On Helix it is **not started yet**. Ingress fetches pull sources by itself, so a redirect or an HLS segment can point
-somewhere the backend did not check: Helix must first block the Ingress container's traffic to private address ranges.
-After that, from this repository:
+On Helix, Ingress fetches pull sources by itself, so it runs inside `ingress-net`, which restricts its egress to public
+addresses (and this project's own network, for LiveKit and Redis). The rules live in that container's network namespace
+only; the host's firewall is not touched, and nothing is published. From this repository:
 
 ```bash
 infra/helix/ingress-up.sh <helix ssh target>
 ```
 
-It writes `ingress.yaml` on Helix from the `livekit.yaml` already there and starts only Ingress, with at most 4 CPUs
-and 2 GiB. WHIP from outside also needs its public address (LiveKit's `ingress.whip_base_url` and nginx), not set up
-yet. Health: `docker inspect -f '{{.State.Health.Status}}' alcantara-livekit-ingress`.
+It writes `ingress.yaml` on Helix from the `livekit.yaml` already there and starts only Ingress and `ingress-net`,
+with at most 4 CPUs and 2 GiB, then checks from inside Ingress that a private address is refused and a public stream
+answers. If LiveKit or Redis is recreated on a different network, run it again. WHIP from outside needs a published
+port, LiveKit's `ingress.whip_base_url` and nginx, none set up yet. Health: `docker inspect -f '{{.State.Health.Status}}' alcantara-livekit-ingress`.
 
 ## Return runner
 
