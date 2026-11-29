@@ -1530,7 +1530,8 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async requireActiveSession(sessionTokenValue: unknown) {
+  /** The invitation a guest's call session belongs to; refused when it is not the active one. */
+  async requireActiveSession(sessionTokenValue: unknown) {
     const token = this.requireString(sessionTokenValue, 'Session token');
     const [invitationId] = token.split('.');
     if (!invitationId)

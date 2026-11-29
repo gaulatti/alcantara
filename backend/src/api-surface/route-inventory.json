@@ -1410,6 +1410,18 @@
     "permission": "alcantara:upload:create"
   },
   {
+    "method": "GET",
+    "path": "/webrtc/chat",
+    "public": false,
+    "permission": "alcantara:webrtc:read"
+  },
+  {
+    "method": "POST",
+    "path": "/webrtc/chat",
+    "public": false,
+    "permission": "alcantara:webrtc:operate"
+  },
+  {
     "method": "POST",
     "path": "/webrtc/commands/:commandId/ack",
     "public": true,
@@ -1576,6 +1588,18 @@
     "path": "/webrtc/rooms/:programId/participants/:identity/control",
     "public": false,
     "permission": "alcantara:webrtc:operate"
+  },
+  {
+    "method": "POST",
+    "path": "/webrtc/session/chat",
+    "public": true,
+    "permission": "alcantara:webrtc:read"
+  },
+  {
+    "method": "POST",
+    "path": "/webrtc/session/chat/send",
+    "public": true,
+    "permission": "alcantara:webrtc:read"
   },
   {
     "method": "POST",
