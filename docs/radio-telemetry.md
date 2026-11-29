@@ -354,6 +354,8 @@ remain TV-only while Songs and Audio clips flow through the shared program mix.
 On a program with no radio, the Program output page plays a Manual playlist item
 itself, under the token `manual:<item>:<url>`. The song feedback for that item
 carries the same token, so the page keeps playing it instead of starting it again.
+The page also never starts a file that is already playing, whatever token names it:
+it takes the new token and details and the audio carries on.
 
 The playback bar's Shuffle action persists a newly randomized playlist order,
 anchors the authoritative current track at the front, and remains in the
