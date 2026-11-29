@@ -28,6 +28,8 @@ const lk = vi.hoisted(() => {
       TrackUnsubscribed: "unsub",
       ParticipantConnected: "pc",
       ParticipantDisconnected: "pd",
+      TrackMuted: "muted",
+      TrackUnmuted: "unmuted",
     },
     Track: { Kind: { Video: "video", Audio: "audio" } },
   };
@@ -200,5 +202,47 @@ describe("WebrtcGuestSource", () => {
     failing.unmount();
     vi.spyOn(console, "error").mockImplementation(() => {});
     await act(async () => fail(new Error("late")));
+  });
+});
+
+// gaulatti/alcantara#898: a guest video lost on the program page holds its last frame.
+describe("WebrtcGuestSource when the guest video is lost", () => {
+  const onAir = async () => {
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(4);
+    vi.spyOn(HTMLVideoElement.prototype, "videoWidth", "get").mockReturnValue(1280);
+    vi.spyOn(HTMLVideoElement.prototype, "videoHeight", "get").mockReturnValue(720);
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage } as any);
+    const view = render(<WebrtcGuestSource programId="p" slotNumber={2} />);
+    await flush();
+    const video = track("video");
+    const guest = participant(2, "guest-9", [video]);
+    room().remoteParticipants.set("g", guest);
+    act(() => room().handlers.state("connected"));
+    act(() => room().handlers.pc());
+    const held = () => view.container.querySelector("[data-video-held]") !== null;
+    return { ...view, drawImage, video, guest, held };
+  };
+
+  it("keeps the last frame on screen when the track drops, until video returns", async () => {
+    const { container, drawImage, video, guest, held } = await onAir();
+    expect(held()).toBe(false);
+    room().remoteParticipants.delete("g");
+    act(() => room().handlers.unsub(video, {}, guest));
+    act(() => room().handlers.pd());
+    expect(held()).toBe(true);
+    expect(drawImage).toHaveBeenCalledWith(container.querySelector("video"), 0, 0, 1280, 720);
+    expect(container.querySelector("canvas")!.style.display).toBe("block");
+    expect(screen.queryByText(/offline/)).toBeNull();
+    act(() => room().handlers.sub(track("video"), { isMuted: false }, guest));
+    expect(held()).toBe(false);
+  });
+
+  it("holds it while the video is muted", async () => {
+    const { guest, held } = await onAir();
+    act(() => room().handlers.muted({ kind: "video" }, guest));
+    expect(held()).toBe(true);
+    act(() => room().handlers.unmuted({ kind: "video" }, guest));
+    expect(held()).toBe(false);
   });
 });

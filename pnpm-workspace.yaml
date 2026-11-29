@@ -18,5 +18,6 @@ minimumReleaseAgeExclude:
   - '@fifthbell/brokaw@0.1.82'
   - '@gaulatti/bleecker@0.1.57'
   - '@gaulatti/bleecker@0.1.58'
+  - '@gaulatti/bleecker@0.1.59'
   - '@modoitaliano/giorgia@0.1.122'
   - '@modoitaliano/giorgia@0.1.126'
