@@ -37,3 +37,8 @@ export function guestShownOnProgram(routes: ProgramRouteMap, slotNumber: unknown
   if (!isSourceKey(key)) return true;
   return routes.get(key)?.programVideo ?? true;
 }
+
+/** The same rule for an external source's picture, by its id. */
+export function externalShownOnProgram(routes: ProgramRouteMap, sourceId: string): boolean {
+  return routes.get(`external:${sourceId}`)?.programVideo ?? true;
+}

@@ -61,6 +61,13 @@ On `/sources`, an operator adds an HLS or MP4 source (name, type, public `https`
 address, programs), starts it on the selected program and stops it. A push source
 that is running shows its publish URL and stream key.
 
+A `video-stream` scene with an `externalSourceId` shows that source's
+participant (`source-<id>`) from the program's room instead of its URL, with its
+sound at the scene's stream volume; the page needs the program's renderer key.
+When the source drops, the last frame holds. A route for `external:<id>` with
+its Program picture off hides it and mutes it on the Program output. The public
+program state carries `externalSourceId` for a scene that has one.
+
 HLS and MP4 may be started. WHIP, RTMP and SRT answer
 `409 SOURCE_TRANSPORT_NOT_ENABLED` until their endpoints are reachable and their
 gates in [the ADR](adr-001-livekit-external-source-ingress.md) are met; the list

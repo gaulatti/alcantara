@@ -17,6 +17,8 @@ export interface Scene {
   layout: Layout;
   chyronText: string | null;
   metadata: string | null;
+  /** The external source a `video-stream` scene shows instead of its URL. */
+  externalSourceId?: string | null;
 }
 
 export interface ProgramState {

@@ -23,13 +23,14 @@ async function requestRoomCredentials(programId: string): Promise<WebrtcCredenti
   return (await response.json()) as WebrtcCredentials;
 }
 
-/** One guest slot of the program's WebRTC room, authorized through the API. */
+/** One guest slot, or one external source, of the program's WebRTC room, authorized through the API. */
 export function WebrtcGuestSource({
   programId,
   ...display
 }: {
   programId: string;
   slotNumber?: unknown;
+  participantIdentity?: string;
   objectFit?: unknown;
   channelGain?: unknown;
   showStatus?: unknown;

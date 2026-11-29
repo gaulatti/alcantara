@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyRoutesChanged, guestShownOnProgram, parseProgramRoutes } from './programRoutes';
+import { applyRoutesChanged, externalShownOnProgram, guestShownOnProgram, parseProgramRoutes } from './programRoutes';
 
 describe('program routes on the output page (gaulatti/alcantara#899)', () => {
   it('shows a slotted guest with no route, as before routing', () => {
@@ -40,5 +40,14 @@ describe('program routes on the output page (gaulatti/alcantara#899)', () => {
     expect(guestShownOnProgram(after, 5)).toBe(false);
     expect(guestShownOnProgram(before, 2)).toBe(false);
     expect(applyRoutesChanged(before, 'nothing')).toEqual(before);
+  });
+});
+
+describe('externalShownOnProgram', () => {
+  it("shows an unrouted source and follows a routed one's programVideo", () => {
+    const id = '2b1f6c1e-8a52-4a53-9d3e-0c9a1f4b7d10';
+    const routes = parseProgramRoutes([{ sourceKey: `external:${id}`, programVideo: false, programAudio: false }]);
+    expect(externalShownOnProgram(routes, id)).toBe(false);
+    expect(externalShownOnProgram(routes, 'other')).toBe(true);
   });
 });
