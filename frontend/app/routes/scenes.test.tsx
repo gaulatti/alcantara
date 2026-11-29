@@ -317,3 +317,79 @@ it("deletes a scene only after confirmation, and reports a failure", async () =>
   );
   expect(await confirmation()).toBeVisible();
 });
+
+// gaulatti/alcantara#896: a video-stream scene is bound to a managed source here.
+const SOURCE_LAYOUTS = [
+  { id: 1, name: "Full screen", componentType: "chyron" },
+  { id: 3, name: "Stream", componentType: "video-stream" },
+  { id: 4, name: "Stream and ticker", componentType: "video-stream,ticker" },
+];
+const SOURCES = [
+  { id: "src-a", name: "Pool feed", transport: "hls", revokedAt: null },
+  { id: "src-b", name: "Old feed", transport: "mp4", revokedAt: "2026-11-01" },
+];
+const serveSources = (sources: () => Response = () => Response.json(SOURCES)) =>
+  serve({
+    "GET /layouts": () => Response.json(SOURCE_LAYOUTS),
+    "GET /external-sources": sources,
+  });
+const openRow = async (name: string, layoutId: number, externalSourceId: string | null) => {
+  scenes = [
+    {
+      id: 5,
+      name,
+      layoutId,
+      layout: SOURCE_LAYOUTS.find((l) => l.id === layoutId)!,
+      externalSourceId,
+    } as (typeof scenes)[number],
+  ];
+  render(
+    <MemoryRouter>
+      <ScenesAdmin />
+    </MemoryRouter>,
+  );
+  await screen.findByText(name);
+  fireEvent.click(screen.getByRole("button", { name: `Edit ${name}` }));
+};
+const saved = (calls: { init?: RequestInit }[]) =>
+  JSON.parse(String(calls.filter((call) => call.init?.method === "PUT").at(-1)!.init!.body));
+const update = () => fireEvent.click(screen.getByRole("button", { name: "Update Scene" }));
+
+it("asks a video-stream scene for a source, offers only live ones, and saves the choice", async () => {
+  const calls = serveSources();
+  await openRow("Camera", 3, null);
+  const picker = await screen.findByRole("combobox", { name: "External source" });
+  expect(within(picker).queryByText("Old feed (mp4)")).toBeNull();
+  update();
+  expect(await screen.findByText("Choose an external source.")).toBeTruthy();
+  fireEvent.change(picker, { target: { value: "src-a" } });
+  update();
+  await waitFor(() => expect(saved(calls)).toEqual({ name: "Camera", layoutId: 3, externalSourceId: "src-a" }));
+});
+
+it("lets a mixed layout go back to its URL", async () => {
+  const calls = serveSources();
+  await openRow("Mixed", 4, "src-a");
+  const picker = await screen.findByRole("combobox", { name: "External source" });
+  fireEvent.change(picker, { target: { value: "" } });
+  update();
+  await waitFor(() => expect(saved(calls)).toEqual({ name: "Mixed", layoutId: 4, externalSourceId: null }));
+});
+
+it("shows no source field without a video stream, and drops a left-over source", async () => {
+  const calls = serveSources();
+  await openRow("Titles", 1, "src-a");
+  expect(screen.queryByText("External source")).toBeNull();
+  update();
+  await waitFor(() => expect(saved(calls)).toEqual({ name: "Titles", layoutId: 1, externalSourceId: null }));
+});
+
+it("offers a retry when the sources cannot be read, and points to /sources when there is none", async () => {
+  let answer = () => new Response("", { status: 503 });
+  serveSources(() => answer());
+  await openRow("Camera", 3, null);
+  const retry = await screen.findByRole("button", { name: "Retry sources" });
+  answer = () => Response.json([]);
+  fireEvent.click(retry);
+  expect(await screen.findByRole("link", { name: "External sources" })).toBeTruthy();
+});

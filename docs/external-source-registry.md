@@ -68,6 +68,10 @@ When the source drops, the last frame holds. A route for `external:<id>` with
 its Program picture off hides it and mutes it on the Program output. The public
 program state carries `externalSourceId` for a scene that has one.
 
+On `/scenes`, a scene on a video-stream layout chooses its source; the layout that
+is a video stream alone requires one, and a mixed layout may instead play its URL.
+Changing the scene to a layout without a video stream drops the source.
+
 HLS and MP4 may be started. WHIP, RTMP and SRT answer
 `409 SOURCE_TRANSPORT_NOT_ENABLED` until their endpoints are reachable and their
 gates in [the ADR](adr-001-livekit-external-source-ingress.md) are met; the list
