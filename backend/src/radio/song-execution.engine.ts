@@ -483,6 +483,11 @@ interface SongEngineState {
   progressInterval: ReturnType<typeof setInterval> | null;
   songCount: number;
   nextBumperIdx: number;
+  /**
+   * A spot whose break passed while Palazzo refused it as not ready: it goes
+   * with the next announced song. In memory: another restart forgets it.
+   */
+  bumperOwed?: boolean;
   frozen: boolean;
   reconciled: boolean;
   busyWithForeignTrack: boolean;
@@ -3238,7 +3243,11 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
       settings?.bumperEnabled &&
       settings.bumperInterval &&
       settings.bumperInstantIds.length &&
-      (state.songCount + 1) % settings.bumperInterval === 0
+      ((state.songCount + 1) % settings.bumperInterval === 0 ||
+        // An owed spot only where it can be announced: otherwise it would
+        // stop every next song from being announced.
+        (state.bumperOwed &&
+          state.palazzoCapabilities?.includes(PALAZZO_NEXT_BUMPER)))
     ) {
       if (!state.palazzoCapabilities?.includes(PALAZZO_NEXT_BUMPER)) {
         return { skip: 'bumper_slot' };
@@ -5539,6 +5548,7 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
         this.metrics.recordEngineDegraded('bumper_settings');
       }
       state.bumperChoice = null;
+      state.bumperOwed = false;
       this.logger.log(`Bumper: ${spot.name} on ${programId} (announced)`);
       this.recordBumperMetric('announced', 'sent');
       return;
@@ -5669,6 +5679,17 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
           }
           // Not sent: no spot is on air, so the song is not held back for it.
           state.bumperSpotsSent?.delete(playbackRequestId);
+          // Still not ready after the retry (as right after a restart): the
+          // spot was certainly not sent, so it keeps its turn and goes with the
+          // next announced song rather than being lost. Nothing waits for it.
+          if (
+            error instanceof PalazzoInstantRefusedException &&
+            error.retryable
+          ) {
+            state.nextBumperIdx = idx;
+            state.bumperOwed = true;
+            this.storeBumperPosition(programId, state, settings);
+          }
           this.logger.warn(
             `Bumper failed: ${inst.name} on ${programId}; Palazzo did not take the spot`,
           );
@@ -5676,6 +5697,7 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
           return;
         }
       }
+      state.bumperOwed = false;
       this.logger.log(`Bumper: ${inst.name} on ${programId}`);
       this.recordBumperMetric('command', 'sent');
       this.emitJingle(programId, inst.name);

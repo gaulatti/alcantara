@@ -741,8 +741,13 @@ Contract: gaulatti/palazzo#40 §5.
     for that refusal; any other failure, including a timeout whose outcome is
     unknown, is not retried, so a spot is never played twice. A retried spot
     that Palazzo then takes is counted `sent` (and `played`) as usual; one
-    refused again is counted `failed` and its slot is consumed. The song is
-    delayed by at most those 2 s. If Palazzo freezes or the program resets
+    refused again is counted `failed` and its slot passes, but the spot is not
+    lost: it was certainly not sent, so it keeps its turn and goes with the
+    next announced song (Palazzo plays it between the two songs), even if that
+    break is not a scheduled one. Nothing waits for it, it is held in memory
+    only, and it needs a Palazzo that announces spots (`next.bumper`). On
+    2026-11-26 to 28 all 12 retried spots were refused again, each at a
+    Palazzo restart. The song is delayed by at most those 2 s. If Palazzo freezes or the program resets
     during the wait, nothing more is sent and the slot is kept for later.
 - The machine requests `next-announce` and `next-withdraw` appear in
   `alcantara_palazzo_machine_requests_total` and
