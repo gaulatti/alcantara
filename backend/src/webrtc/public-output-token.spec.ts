@@ -84,7 +84,9 @@ describe('the public output token', () => {
       canUpdateOwnMetadata: false,
       hidden: true,
     });
-    expect(exp - nbf).toBe(300);
+    // The two claims are stamped separately, so a second boundary can fall between them.
+    expect(exp - nbf).toBeGreaterThanOrEqual(299);
+    expect(exp - nbf).toBeLessThanOrEqual(300);
     expect(findUnique).toHaveBeenCalledWith({
       where: { programId: 'fifthbell' },
       select: { templateUrl: true },
