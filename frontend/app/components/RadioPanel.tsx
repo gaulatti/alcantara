@@ -170,7 +170,11 @@ interface PalazzoStatus {
    * event, or a heartbeat that carries it (gaulatti/palazzo#70). The backend leaves it out when the reading is stale or
    * the Palazzo does not report it, and that reads as unknown here.
    */
-  live?: { onAir: boolean };
+  live?: {
+    onAir: boolean;
+    /** A publisher Palazzo lately refused for sending no audio (gaulatti/palazzo#73); absent from an older one. */
+    rejected?: string;
+  };
 }
 
 interface OutputConfidence {
@@ -1400,6 +1404,12 @@ export const RadioPanel: React.FC<RadioPanelProps> = ({
               </div>
             </ConsolePanel>
             <ConsolePanel title="Mixer">
+              {/* Palazzo refused what a publisher sent to the live input, so nobody on it is heard (palazzo#73). */}
+              {palazzo?.live?.rejected === "no-audio" ? (
+                <p role="status" className="radio-live-rejected text-sm font-semibold text-terracotta">
+                  Live input rejected: no usable audio
+                </p>
+              ) : null}
               {/* Live voices are mixed over the music at its own level (ducking is not automatic yet), so the desk
                   says so while the live input is on air and the music is up. */}
               {palazzo?.live?.onAir === true && !mixer.song.muted && mixer.song.volume > 0 ? (

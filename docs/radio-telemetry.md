@@ -194,6 +194,14 @@ root playback routes.
   stopped before Palazzo answered, and that stands) and `boot-next-unknown` (Palazzo did not answer, and the rotation
   starts as before).
 
+**A refused live input** (gaulatti/palazzo#73). While Palazzo reports
+`live.rejected: "no-audio"` (a publisher that sent no usable audio when it
+connected; it clears itself after 30 s or when a publisher is accepted), the
+program's `palazzo` status carries it in `live`, from snapshots and
+`live.changed` (a heartbeat with the input off keeps it), and the Radio desk's
+Mixer says "Live input rejected: no usable audio". A Palazzo that does not report it,
+or a value Alcantara does not know, shows nothing.
+
 ## Transports and failure behavior
 
 Each program's client opens one SSE connection to the Palazzo

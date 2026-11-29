@@ -1,11 +1,13 @@
 import { Logger } from '@nestjs/common';
-import type {
-  PalazzoConnectionState,
-  PalazzoEventEnvelope,
-  PalazzoPlaybackEvent,
-  PalazzoPlaybackState,
-  PalazzoProgramStatus,
-  PalazzoProgramType,
+import {
+  type PalazzoConnectionState,
+  type PalazzoEventEnvelope,
+  type PalazzoPlaybackEvent,
+  type PalazzoPlaybackState,
+  type PalazzoProgramStatus,
+  type PalazzoProgramType,
+  liveInput,
+  type PalazzoLiveInput,
 } from './palazzo-contract';
 import { classifyPalazzoFrame, parsePalazzoState } from './palazzo-contract';
 import type {
@@ -105,7 +107,7 @@ export class PalazzoProgramClient {
   /** When Palazzo last reported its playout, up or down (a snapshot or a telemetry event). */
   private playoutReportedAt: number | null = null;
   /** Palazzo's live input, from its latest snapshot; null when that Palazzo does not report it (gaulatti/palazzo#48). */
-  private live: { onAir: boolean } | null = null;
+  private live: PalazzoLiveInput | null = null;
   /** When that snapshot arrived. Palazzo sends no event when live input changes, so `live` is only as fresh as this. */
   private liveReportedAt: number | null = null;
   private detail: string | null = null;
@@ -140,16 +142,18 @@ export class PalazzoProgramClient {
       detail: this.detail,
       playout: this.playout,
       ...(this.live && this.liveFresh(Date.now())
-        ? { live: { onAir: this.live.onAir } }
+        ? { live: { ...this.live } }
         : {}),
     };
   }
 
   /** Records a live reading from an event; anything but a boolean is ignored (an older Palazzo, a malformed field). */
-  private recordLiveReading(onAir: unknown): void {
+  private recordLiveReading(onAir: unknown, rejected?: unknown): void {
     if (typeof onAir !== 'boolean') return;
-    const changed = this.live?.onAir !== onAir;
-    this.live = { onAir };
+    const next = liveInput(onAir, rejected);
+    const changed =
+      this.live?.onAir !== onAir || this.live?.rejected !== next.rejected;
+    this.live = next;
     this.liveReportedAt = Date.now();
     if (changed) {
       this.options.callbacks.onStatus(this.options.programId, this.getStatus());
@@ -425,8 +429,10 @@ export class PalazzoProgramClient {
       const playoutChanged = this.playout !== playout;
       this.playout = playout;
       this.playoutReportedAt = Date.now();
-      const live = state.live ? { onAir: state.live.onAir } : null;
-      const liveChanged = this.live?.onAir !== live?.onAir;
+      const live = state.live ? { ...state.live } : null;
+      const liveChanged =
+        this.live?.onAir !== live?.onAir ||
+        this.live?.rejected !== live?.rejected;
       this.live = live;
       this.liveReportedAt = Date.now();
       if (
@@ -487,9 +493,14 @@ export class PalazzoProgramClient {
     // Live input from Palazzo's own events (gaulatti/palazzo#70): a change, and each heartbeat's reading. Either
     // refreshes the reading and its freshness window; a heartbeat without the field leaves it to the snapshot.
     if (event.type === 'live.changed')
-      this.recordLiveReading(event.data?.onAir);
+      this.recordLiveReading(event.data?.onAir, event.data?.rejected);
+    // A heartbeat carries only whether it is on air: while it is not, what
+    // live.changed said about a refused publisher stands (palazzo#73).
     else if (event.type === 'heartbeat')
-      this.recordLiveReading(event.data?.liveOnAir);
+      this.recordLiveReading(
+        event.data?.liveOnAir,
+        event.data?.liveOnAir === false ? this.live?.rejected : undefined,
+      );
     if (event.type === 'telemetry.disconnected') this.setPlayout('down');
     else if (event.type === 'telemetry.connected') this.setPlayout('up');
     // Palazzo emits levels, position and heartbeat only from a Liquidsoap sample (after its telemetry.connected), so
