@@ -119,7 +119,7 @@ const controllerOf = (area: string, path: string) =>
 
 describe('appendix A rows of ticket #219', () => {
   it('has a row for every route of its areas that is not excluded', () => {
-    expect(ROWS).toHaveLength(63);
+    expect(ROWS).toHaveLength(65);
     const count = (area: string) =>
       ROWS.filter((row) => row[0] === area).length;
     expect([...AREAS].map((area) => [area, count(area)])).toEqual([
@@ -128,7 +128,7 @@ describe('appendix A rows of ticket #219', () => {
       ['recording', 6],
       ['radio', 16],
       ['operator-preferences', 8],
-      ['external-sources', 7],
+      ['external-sources', 9],
       ['webrtc', 10],
     ]);
   });
@@ -171,8 +171,8 @@ describe('appendix A rows of ticket #219', () => {
     for (const [tier, n] of [
       ['R', 20],
       ['W', 14],
-      ['A', 22],
-      ['D', 7],
+      ['A', 23],
+      ['D', 8],
     ] as const)
       expect(tiers.filter((t) => t === tier)).toHaveLength(n);
   });

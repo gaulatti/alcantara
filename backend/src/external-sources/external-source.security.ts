@@ -10,8 +10,14 @@ import {
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { unsafeAddress } from '../outbound/address-policy';
+import {
+  OutboundRefusal,
+  safeFetch,
+  type SafeFetchDeps,
+} from '../outbound/safe-fetch';
 
-export type SourceTransport = 'rtmp' | 'whip' | 'hls' | 'srt';
+export type SourceTransport = 'rtmp' | 'whip' | 'hls' | 'srt' | 'mp4';
+export type PullTransport = Extract<SourceTransport, 'hls' | 'srt' | 'mp4'>;
 
 @Injectable()
 export class ExternalSourceSecurity {
@@ -100,7 +106,7 @@ export class ExternalSourceSecurity {
     return { url };
   }
 
-  async validatePullUrl(value: unknown, transport: 'hls' | 'srt') {
+  async validatePullUrl(value: unknown, transport: PullTransport) {
     if (typeof value !== 'string' || value.length > 2048)
       throw new BadRequestException('Source URL is invalid');
     let url: URL;
@@ -109,7 +115,7 @@ export class ExternalSourceSecurity {
     } catch {
       throw new BadRequestException('Source URL is invalid');
     }
-    const expected = transport === 'hls' ? 'https:' : 'srt:';
+    const expected = transport === 'srt' ? 'srt:' : 'https:';
     if (
       url.protocol !== expected ||
       url.username ||
@@ -132,6 +138,42 @@ export class ExternalSourceSecurity {
       throw new BadRequestException('Source address is not permitted');
     }
     return url.toString();
+  }
+
+  /**
+   * The address Ingress is to pull: the source's address with every redirect
+   * followed and checked here, because Ingress follows redirects without
+   * asking. It reads one byte, never the media. SRT has no redirects.
+   */
+  async resolvePullUrl(
+    value: unknown,
+    transport: PullTransport,
+    deps: SafeFetchDeps = {},
+  ): Promise<string> {
+    const url = await this.validatePullUrl(value, transport);
+    if (transport === 'srt') return url;
+    let final = url;
+    try {
+      await safeFetch(
+        url,
+        {
+          path: 'source_pull',
+          headers: { range: 'bytes=0-0' },
+          maxBytes: 1,
+          timeoutMs: 10_000,
+          maxRedirects: 3,
+          // Never asked: the body is not read.
+          allowContentType: Boolean,
+          readBody: false,
+          abandonBody: true,
+          onFinalUrl: (resolved) => (final = resolved),
+        },
+        deps,
+      );
+    } catch (error) {
+      throw new BadRequestException((error as OutboundRefusal).message);
+    }
+    return final;
   }
 
   private currentKey() {

@@ -410,7 +410,7 @@ capability.
 ## Broadcast, filler, recording, radio, preferences, external sources and guests (#219)
 
 Files: `backend/src/mcp/capabilities/{destinations,filler,recording,radio,preferences,external-sources,webrtc}.ts`,
-each registered in the module of the services it calls. The 60 rows of
+each registered in the module of the services it calls. The 62 rows of
 appendix A that are not excluded and not another ticket's:
 
 | Area | R | W | A | D | Total |
@@ -420,9 +420,9 @@ appendix A that are not excluded and not another ticket's:
 | recording and tape (`recording_*`) | 2 | 0 | 4 | 0 | 6 |
 | radio (`radio_*`: settings, Palazzo, recovery, now-playing, manual song and instant) | 7 | 3 | 6 | 0 | 16 |
 | operator preferences (`preference_*`) | 2 | 3 | 0 | 3 | 8 |
-| external sources (`external_source_*`) | 2 | 0 | 4 | 1 | 7 |
+| external sources (`external_source_*`) | 2 | 0 | 5 | 2 | 9 |
 | guests (`webrtc_*`) | 2 | 0 | 3 | 3 | 8 |
-| **Total** | **19** | **14** | **20** | **7** | **60** |
+| **Total** | **19** | **14** | **21** | **8** | **62** |
 
 `backend/src/mcp/capabilities/appendix-a-broadcast.spec.ts` reads these rows
 from `appendix-a.tsv` and asserts, for each, the capability's name, permission
@@ -452,7 +452,8 @@ talk with a waiting guest is the operator's own microphone. The four
 - **No credential is ever returned.** `external_source_create` answers
   without the credential a push (RTMP, WHIP) source is issued: the answer has
   `credentialIssued: true` and a note, and the credential is read after
-  rotating it in the console. The answer tripwire still withholds any answer
+  rotating it in the console. `external_source_start` likewise answers without
+  a push source's stream key. The answer tripwire still withholds any answer
   that carries a credential field or a signed link as `unavailable`.
 - **Now-playing consumer headers** can carry an API key, so
   `radio_list_now_playing_consumers` and
@@ -511,6 +512,7 @@ talk with a waiting guest is the operator's own microphone. The four
 | Capability | The console today | The capability |
 |---|---|---|
 | `external_source_revoke` | Revokes every credential, marks the source revoked and unavailable and clears its ingress and participant, whatever is on air. A scene whose `externalSourceId` points at it keeps pointing at it and shows nothing. There is no restore. | `on_air` while a scene that points at the source is on air or staged on any program. Not recoverable: a new source must be created and its scenes pointed at it. The dry run lists the programs that have such a scene. |
+| `external_source_stop` | Removes the source's ingress, so its participant leaves the program room, whatever is on air. The source can be started again. | `on_air` while a scene that points at the source is on air or staged on any program. Recoverable. |
 | `webrtc_revoke_invitation` | Revokes the invitation (its link dies, its slot is freed) and removes the guest from the room if connected, whatever is on air. | `on_air` while the guest is connected (status `active`) and the program has a scene or fade to black on air (the guest may be in the picture; which scene shows which guest is not recorded). Not recoverable: a new invitation needs a new link, made in the console. |
 | `webrtc_decline_guest` | Declines a waiting guest: revokes the invitation and frees the slot. Offered only for a guest who is waiting. | `on_air` refusal for a guest who is not waiting. Not recoverable. |
 | `webrtc_remove_participant` | Disconnects the guest at once and clears their session; the invitation stays valid, so the guest can rejoin with the same link. Never looks at what is on air. | `on_air` while the guest is connected and the program is on air. Recoverable (rejoin). |
@@ -809,6 +811,8 @@ Clock names, proposed cues and the reason an hour cannot be filled are user text
 | `external_source_list` | `alcantara:webrtc:read` | R | Lists the external sources of the team (name, transport, lifecycle, health, programs, credential version), active ones first. |
 | `external_source_reconcile` | `alcantara:webrtc:operate` | A | Records the lifecycle and health an external source reports (and its ingress and participant identity). |
 | `external_source_redirect` | `alcantara:webrtc:operate` | A | Checks whether an address is allowed as a redirect of an HLS or SRT source (scheme, no user name, a public address). |
+| `external_source_start` | `alcantara:webrtc:operate` | A | Runs an external source in one of its programs, as participant source-<id>; nothing is taken to Preview or Program. |
+| `external_source_stop` | `alcantara:webrtc:operate` | D | Stops a running external source: its ingest is removed and its participant leaves the program room. |
 | `external_source_update` | `alcantara:webrtc:operate` | A | Changes the name, programs, normalization profile or transport address of an external source; only the fields given change. |
 | `filler_get_state` | `broadcast.view` | R | Reads the pending (next session) and active (in session) filler version of each leg of a program: checksum, status, sources and order. |
 | `filler_prepare_radio` | `broadcast.manage` | W | Prepares one to 100 distinct enabled audio media assets as the radio filler of a program, in order or shuffled with a seed. |

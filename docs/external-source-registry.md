@@ -7,19 +7,17 @@ Sources are assigned to one or more existing programs; scenes using the
 `video-stream` layout persist `externalSourceId` and reject embedded
 `sourceUrl` values. Layouts never contain publisher credentials or pull URLs.
 
-Supported transports are RTMP, WHIP, HLS, and SRT. Push-source creation returns
+Transports are RTMP, WHIP, HLS, SRT and MP4 (an `https` file, played once). Push-source creation returns
 one random publisher secret exactly once. Only its salted scrypt hash and
 monotonic credential version are stored. Rotation revokes all prior versions,
 clears transient ingress/participant identity, and returns a replacement once.
 Deleting a source is a revocation: it retains audit identity while clearing
 runtime references and revoking credentials.
 
-HLS accepts only credential-free HTTPS URLs; SRT accepts only credential-free
+HLS and MP4 accept only credential-free HTTPS URLs; SRT accepts only credential-free
 `srt:` URLs. Initial configuration, redirect validation, and every reconciliation
 resolve the hostname again and reject loopback, private, link-local, carrier
-NAT, multicast, reserved, and metadata-address destinations. The future Ingress
-adapter must call `POST /external-sources/:id/redirects/validate` before following
-each redirect and must never log the URL.
+NAT, multicast, reserved, and metadata-address destinations. URLs are never logged.
 
 Transport configuration is AES-256-GCM ciphertext authenticated to team and
 stable source ID with a unique nonce. In addition to the private Palazzo and
@@ -39,6 +37,35 @@ the update/reconciliation path, verify inventory, then remove old versions only
 after the rollback window. Loss of a referenced root makes that configuration
 unrecoverable; restore the secret or reconfigure the source. Startup fails
 closed in production if the current key is absent or malformed.
+
+## Running a source
+
+Ingest runs in LiveKit Ingress (gaulatti/alcantara#896). A running source is the
+participant `source-<id>` in the room `alcantara-<programId>`; that identity is
+the stable input scenes and routing use. Starting never takes a source to
+Preview or Program.
+
+- `POST /external-sources/:id/start` `{ "programId": "…" }` creates the ingress
+  in one of the source's programs. A push source also answers
+  `publish: { url, streamKey }`: LiveKit generates that key and is what checks
+  it (the registry's own `credential` authenticates nothing at Ingress). Starting
+  again for the same program answers the running ingress; another program is
+  `409 SOURCE_IN_USE`.
+- `POST /external-sources/:id/stop` removes it. Revoking, rotating a credential,
+  changing a pull address, or removing the running program also removes it.
+- Reads answer `roomProgramId` and follow LiveKit: inactive is `waiting`,
+  buffering `provisioning`, publishing `connected`, error `degraded`, complete
+  `offline`. When LiveKit cannot be asked, the stored state stands.
+
+`EXTERNAL_SOURCE_INGRESS_TRANSPORTS` lists what may be started; the default is
+`whip,hls,mp4`. RTMP and SRT answer `409 SOURCE_TRANSPORT_NOT_ENABLED` until
+their gates in [the ADR](adr-001-livekit-external-source-ingress.md) are met.
+Without the Ingress service, `start` answers `503 INGRESS_UNAVAILABLE`.
+
+For HLS and MP4 the backend follows and checks every redirect, then gives
+Ingress the final address. Ingress fetches by itself, so a later redirect or an
+HLS segment address is not checked here: block the Ingress host's egress to
+private ranges before enabling pull sources in production.
 
 `EXTERNAL_SOURCE_TEAM_QUOTA` defaults to 16 and is bounded to 1-100. Registry
 operations expose `alcantara_external_source_operations_total{action,result}`;

@@ -38,6 +38,7 @@ function build() {
     get: answers(externalSource),
     list: answers([externalSource]),
     revoke: answers({ id: 'src-1', lifecycle: 'revoked' }),
+    stop: answers({ id: 'src-1', lifecycle: 'offline' }),
   };
   const webrtc = {
     listInvitations: answers([invitation]),
@@ -174,6 +175,40 @@ describe('external_source_revoke', () => {
     await expect(
       b.spec('external_source_revoke').run(args, ctx),
     ).rejects.toMatchObject({ code: 'not_found' });
+  });
+});
+
+describe('external_source_stop', () => {
+  const args = { source_id: 'src-1' };
+
+  it('is refused with on_air while a scene that points at it is on air', async () => {
+    const b = build();
+    b.programs.listPrograms.mockResolvedValue([program({ activeSceneId: 3 })]);
+    await refused(
+      b,
+      'external_source_stop',
+      args,
+      b.sources.stop,
+      /points at external source src-1 is on air or staged on program\(s\) main/,
+    );
+  });
+
+  it('stops, recoverably, while no such scene is live', async () => {
+    const b = build();
+    b.programs.listPrograms.mockResolvedValue([program({ activeSceneId: 9 })]);
+    const plan = await b.spec('external_source_stop').dryRun!(args, ctx);
+    expect(plan.recoverable).toBe(true);
+    expect(plan.summary).toMatch(/until it is started again/);
+    await expect(
+      b.spec('external_source_stop').run(args, ctx),
+    ).resolves.toMatchObject({ result: { lifecycle: 'offline' } });
+    expect(b.sources.stop).toHaveBeenCalledWith('src-1', {
+      teamId: 7,
+      permissions: [...ctx.principal.permissions],
+    });
+    await expect(
+      b.spec('external_source_stop').confirmTarget!(args, ctx),
+    ).resolves.toMatchObject({ id: 'src-1' });
   });
 });
 

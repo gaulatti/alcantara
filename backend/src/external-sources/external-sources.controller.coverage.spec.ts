@@ -15,6 +15,8 @@ describe('ExternalSourcesController coverage', () => {
     validateRedirect: jest.fn(),
     reconcile: jest.fn(),
     revoke: jest.fn(),
+    start: jest.fn(),
+    stop: jest.fn(),
   };
   const controller = new ExternalSourcesController(
     service as unknown as ExternalSourcesService,
@@ -36,6 +38,8 @@ describe('ExternalSourcesController coverage', () => {
       prototype.redirect,
       prototype.reconcile,
       prototype.revoke,
+      prototype.start,
+      prototype.stop,
     ]) {
       expect(Reflect.getMetadata(REQUIRED_PERMISSION_KEY, method)).toBe(
         ALCANTARA_PERMISSIONS.webrtc.operate,
@@ -47,6 +51,19 @@ describe('ExternalSourcesController coverage', () => {
     expect(
       Reflect.getMetadata('__interceptors__', ExternalSourcesController),
     ).toEqual([ExternalSourceMetricsInterceptor]);
+  });
+
+  it('starts a source in the named program and stops it', async () => {
+    service.start.mockResolvedValue({ id: 'a', lifecycle: 'waiting' });
+    service.stop.mockResolvedValue({ id: 'a', lifecycle: 'offline' });
+    await expect(
+      controller.start('a', { programId: 'main' }, request),
+    ).resolves.toMatchObject({ lifecycle: 'waiting' });
+    await expect(controller.stop('a', request)).resolves.toMatchObject({
+      lifecycle: 'offline',
+    });
+    expect(service.start).toHaveBeenCalledWith('a', 'main', authorization);
+    expect(service.stop).toHaveBeenCalledWith('a', authorization);
   });
 
   it('scopes reads to the caller authorization', async () => {

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ExternalSourceSecurity } from './external-source.security';
+import { ExternalSourceIngress } from './external-source.ingress';
 import { ExternalSourcesService } from './external-sources.service';
 
 const authorization = { teamId: 7, permissions: ['alcantara:webrtc:operate'] };
@@ -95,6 +96,7 @@ function fixture(transport = 'hls', quota: unknown = 16) {
       config,
       security,
       metrics as any,
+      new ExternalSourceIngress(config),
     ),
     security,
     prisma,

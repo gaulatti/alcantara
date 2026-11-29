@@ -66,6 +66,22 @@ export class ExternalSourcesController {
     return this.sources.rotateCredential(id, request.user.authorization);
   }
 
+  @Post(':id/start')
+  @RequirePermission(ALCANTARA_PERMISSIONS.webrtc.operate)
+  start(
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+    @Req() request: AuthorizedRequest,
+  ) {
+    return this.sources.start(id, body.programId, request.user.authorization);
+  }
+
+  @Post(':id/stop')
+  @RequirePermission(ALCANTARA_PERMISSIONS.webrtc.operate)
+  stop(@Param('id') id: string, @Req() request: AuthorizedRequest) {
+    return this.sources.stop(id, request.user.authorization);
+  }
+
   @Post(':id/redirects/validate')
   @RequirePermission(ALCANTARA_PERMISSIONS.webrtc.operate)
   redirect(

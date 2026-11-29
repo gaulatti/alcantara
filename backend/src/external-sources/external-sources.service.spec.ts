@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
 import { ExternalSourceSecurity } from './external-source.security';
+import { ExternalSourceIngress } from './external-source.ingress';
 import { ExternalSourcesService } from './external-sources.service';
 
 const keyring = '{"1":"YWxjYW50YXJhLWxvY2FsLXNvdXJjZS1rZXktMDAwMDA="}';
@@ -60,6 +61,7 @@ function harness() {
       config,
       new ExternalSourceSecurity(config),
       metrics,
+      new ExternalSourceIngress(config),
     ),
   };
 }
