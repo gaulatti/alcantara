@@ -316,7 +316,7 @@ jobs:
           CUMULUS_INSTANCE_ID="$(jq -r '.[0]' <<<"$INSTANCE_IDS")"
 
           BROADCAST_SECRET_ID="$ALCANTARA_CONFIG_SECRET_ID"
-          DATABASE_SECRET_ID='${{ vars.ARAUCO_SECRET_ARN }}'
+          DATABASE_SECRET_ID='${{ secrets.ARAUCO_SECRET_ARN }}'
           MEDIA_BUCKET='${{ vars.MEDIA_S3_BUCKET }}'
           for name in DATABASE_SECRET_ID MEDIA_BUCKET; do
             if [ -z "${!name:-}" ] || [ "${!name}" = None ]; then
