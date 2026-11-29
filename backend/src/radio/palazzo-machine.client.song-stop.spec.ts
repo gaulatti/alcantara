@@ -155,4 +155,24 @@ describe('PalazzoMachineClient song stop (gaulatti/palazzo#69)', () => {
     await expect(outcome).resolves.toBeInstanceOf(PalazzoMachineError);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
+
+  it('a scoped stop answered without `stopped` (a rolled-back Palazzo) is no longer retried after a timeout', async () => {
+    const timeouts = controlledTimeouts();
+    const { fetchImpl } = scripted([
+      answer({ ok: true, stopped: true }),
+      answer({ ok: true }),
+      'frozen',
+    ]);
+    const { client } = build(fetchImpl);
+    await client.stopSong(BASE, 'radio-1', 'p1');
+    await client.stopSong(BASE, 'radio-1', 'p2');
+    const outcome = client.stopSong(BASE, 'radio-1', 'p3').then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await flush();
+    timeouts.fire();
+    await expect(outcome).resolves.toBeInstanceOf(PalazzoMachineError);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
 });

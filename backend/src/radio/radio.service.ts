@@ -1097,14 +1097,17 @@ export class RadioService {
     return songs[0] ?? null;
   }
 
-  async stopSong(programId: string): Promise<void> {
+  /**
+   * Stops the song. `playbackId` is the newest playback the engine knows (gaulatti/palazzo#69); without one, Palazzo's
+   * song on air is named. Neither known: the stop is unscoped, as before.
+   */
+  async stopSong(programId: string, playbackId?: string): Promise<void> {
     const settings = await this.requireRadioSettings(programId);
     // Outside the try: a missing address is Alcántara's configuration, not a Palazzo failure.
     const url = this.palazzoUrl(settings);
-    // The song on air, so Palazzo stops only that playback (gaulatti/palazzo#69). Unknown: the stop is unscoped, as before.
-    const playbackId = await this.songOnAirId(programId);
+    const named = playbackId ?? (await this.songOnAirId(programId));
     try {
-      await this.palazzo.stopSong(url, programId, playbackId);
+      await this.palazzo.stopSong(url, programId, named);
     } catch (error) {
       this.logMachineFailure('stopSong', programId, error);
       throw palazzoCommandFailure('song stop', error);

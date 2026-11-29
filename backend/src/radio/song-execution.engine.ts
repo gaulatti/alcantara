@@ -1867,6 +1867,11 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
    * stop the flight itself drives passes `keepMode`: the rotation keeps its
    * mode and is cued past the stopped song, so it neither halts nor replays.
    */
+  /** The playback id of the song the engine knows as active (commanded, or an announced song on air), or null. */
+  activeSongPlaybackId(programId: string): string | null {
+    return this.states.get(programId)?.activeSong?.playbackRequestId ?? null;
+  }
+
   handleStopSong(
     programId: string,
     options: {

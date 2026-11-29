@@ -729,8 +729,12 @@ export class PalazzoMachineClient {
     const answer = await responseJson(response, operation, this.metrics);
     if (answer.ok !== true) this.failMalformed(operation);
     // Only a Palazzo that answers `stopped` has shown it scopes stops; until then its timed-out stops are not retried.
-    if (operation === 'song-stop' && typeof answer.stopped === 'boolean')
-      this.scopedStopUrls.add(palazzoUrl);
+    // A scoped stop answered without `stopped` is a Palazzo without scoping (rolled back): it is no longer trusted.
+    if (operation === 'song-stop' && body !== undefined) {
+      if (typeof answer.stopped === 'boolean')
+        this.scopedStopUrls.add(palazzoUrl);
+      else this.scopedStopUrls.delete(palazzoUrl);
+    }
     this.metrics.recordMachineRequest(operation, 'success');
   }
 
