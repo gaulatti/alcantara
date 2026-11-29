@@ -244,16 +244,19 @@ async function parity(
   controller: () => unknown,
   services: jest.Mock[],
   answer?: (controllerAnswer: unknown) => unknown,
+  comparedArgs = Number.POSITIVE_INFINITY,
 ) {
   const before = services.map((service) => service.mock.calls.length);
   const result = await b.run(name, args);
   const mid = services.map((service) => service.mock.calls.length);
   const consoleAnswer = await controller();
+  const compared = (calls: unknown[][]) =>
+    calls.map((call) => call.slice(0, comparedArgs));
   services.forEach((service, index) => {
     const viaCapability = service.mock.calls.slice(before[index], mid[index]);
     const viaController = service.mock.calls.slice(mid[index]);
     expect(viaCapability.length).toBeGreaterThan(0);
-    expect(viaCapability).toEqual(viaController);
+    expect(compared(viaCapability)).toEqual(compared(viaController));
   });
   expect(rebuilt(result)).toEqual(
     asRest(answer ? answer(consoleAnswer) : consoleAnswer),
@@ -734,6 +737,10 @@ describe('radio writes', () => {
           volume: 0.5,
         }),
       [b.s.radio.playInstant],
+      undefined,
+      // The console route names the instant, so Palazzo gets its content key (gaulatti/palazzo#64); the MCP tool
+      // plays by URL and carries none. Both must still send the same URL and volume.
+      3,
     );
     await parity(
       b,

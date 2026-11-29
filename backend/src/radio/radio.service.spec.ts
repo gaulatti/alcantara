@@ -242,6 +242,49 @@ describe('RadioService settings', () => {
     expect(palazzo.getPlaybackState).toHaveBeenCalled();
   });
 
+  it('keys an instant by its content key when its id is named (gaulatti/palazzo#64)', async () => {
+    const updatedAt = new Date('2026-11-28T10:00:00.000Z');
+    const prisma = {
+      programState: {
+        findUnique: jest.fn().mockResolvedValue({
+          radioSettings: { palazzoUrl: 'http://palazzo:3100' },
+        }),
+      },
+      instant: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ id: 7, assetId: 'asset-9', updatedAt }),
+      },
+    };
+    const palazzo = {
+      playInstant: jest.fn().mockResolvedValue({ playbackRequestId: 'r-7' }),
+    };
+    const service = new RadioService(
+      prisma as never,
+      palazzo as never,
+      {} as never,
+      new RadioMetricsService(),
+      { teamId: 0 } as never,
+    );
+
+    await service.playInstant(
+      'radio-1',
+      'https://media.example/i.mp3',
+      0.5,
+      'r-7',
+      7,
+    );
+
+    expect(palazzo.playInstant).toHaveBeenCalledWith(
+      'http://palazzo:3100',
+      'radio-1',
+      expect.objectContaining({
+        playbackId: 'r-7',
+        contentKey: 'asset:asset-9:2026-11-28T10:00:00.000Z',
+      }),
+    );
+  });
+
   it('rejects an invalid bumper interval', async () => {
     const prisma = {
       programState: { findUnique: jest.fn().mockResolvedValue({ id: 10 }) },
