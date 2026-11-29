@@ -131,7 +131,11 @@ function build() {
       getStatus: jest.fn(),
     },
     confidence: { get: jest.fn() },
-    engine: { handleManualSong: jest.fn(), handleStopSong: jest.fn() },
+    engine: {
+      handleManualSong: jest.fn(),
+      handleStopSong: jest.fn(),
+      activeSongPlaybackId: jest.fn().mockReturnValue('B'),
+    },
     programs: f.programs,
     preferences: {
       discover: answers([sharedLayout]),
@@ -742,6 +746,13 @@ describe('radio writes', () => {
       () => b.controllers.radio.stopAllInstants('main'),
       [b.s.radio.stopAllInstants],
     );
+  });
+
+  it("names the engine's active song when the MCP tool stops a song", async () => {
+    const b = build();
+    await b.spec('radio_stop_song').run({ program_id: 'main' }, ctx);
+    expect(b.s.engine.activeSongPlaybackId).toHaveBeenCalledWith('main');
+    expect(b.s.radio.stopSong).toHaveBeenLastCalledWith('main', 'B');
   });
 
   it("confirms a song or instant against the program's live stamp", async () => {

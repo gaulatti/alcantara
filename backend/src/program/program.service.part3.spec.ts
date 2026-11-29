@@ -109,6 +109,8 @@ function build(opts: { metrics?: boolean; state?: any } = {}) {
   const engine = {
     handleSequenceUpdated: jest.fn(),
     handleStopSong: jest.fn(),
+    // The newest playback the engine knows (gaulatti/palazzo#84): a scoped stop names it.
+    activeSongPlaybackId: jest.fn().mockReturnValue('B'),
     setBroadcastHandler: jest.fn(),
     trackEvents$: EMPTY,
   };
@@ -950,7 +952,8 @@ describe('ProgramService part 3 (scene/media/stinger/instant/stream)', () => {
         'main',
         expect.objectContaining({ mode: 'manual', activeItemId: null }),
       );
-      expect(radio.stopSong).toHaveBeenCalledWith('main');
+      expect(engine.activeSongPlaybackId).toHaveBeenCalledWith('main');
+      expect(radio.stopSong).toHaveBeenCalledWith('main', 'B');
       expect(engine.handleStopSong).toHaveBeenCalledWith('main');
       expect(result).toEqual({ ok: true, programId: 'main' });
       expect(events.map((e) => e.type)).toEqual([
