@@ -158,3 +158,27 @@ it("never activates Program when saving Preview fails, and makes the error visib
   expect(setTakeError).toHaveBeenLastCalledWith("Scene save failed");
   expect(takeInFlightRef.current).toBe(false);
 });
+it("saves the guest slot the editor shows before TAKE, though the operator never changed it", async () => {
+  const { guestSlotShownButUnsaved } = await import("../utils/sceneGuestSlot");
+  const shown = { "webrtc-guest": { slotNumber: 1, objectFit: "cover", showStatus: true } };
+  const run = async (saved: Record<string, unknown>, dirty: boolean) => {
+    const queue = vi.fn();
+    const flushQueuedSceneAttributeSaves = vi.fn(async () => undefined);
+    const flush = routeCallback("flushSceneAttributeAutosaveForScene", {
+      sceneEditorAutosaveTimerRef: { current: null },
+      selectedSceneRef: { current: 80 },
+      sceneEditorPropsRef: { current: shown },
+      sceneEditorDirtyRef: { current: dirty },
+      sceneMetadataCacheRef: { current: { 80: saved } },
+      guestSlotShownButUnsaved,
+      queueSceneAttributePersist: queue,
+      flushQueuedSceneAttributeSaves,
+    });
+    await flush(80);
+    expect(flushQueuedSceneAttributeSaves).toHaveBeenCalled();
+    return queue;
+  };
+  expect(await run({}, false)).toHaveBeenCalledWith(80, shown);
+  expect(await run({ "webrtc-guest": { slotNumber: 1 } }, false)).not.toHaveBeenCalled();
+  expect(await run({ "webrtc-guest": { slotNumber: 1 } }, true)).toHaveBeenCalledWith(80, shown);
+});

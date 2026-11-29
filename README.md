@@ -107,7 +107,12 @@ Program.
 Layouts use the `webrtc-guest` component with a generic slot number from 1-6,
 not a person or invitation identifier. Assigning a replacement invitation to
 the same slot therefore preserves reusable layouts. The normal Preview, CUT,
-and TAKE workflow remains the only way a guest reaches air.
+and TAKE workflow remains the only way a guest reaches air: a scene template
+with **WebRTC Guest Slot**, a scene on it assigned to the show (Shows → edit →
+Program Scenes), then on TV control stage that scene, pick the guest's slot under
+**Reusable guest slot** and TAKE. The slot the editor shows is saved before the
+TAKE even when it was left at its default; the `/calls` Routes panel only cuts a
+guest that such a scene already shows in or out (Preview, then **TAKE routes**).
 
 #### Screening before air
 

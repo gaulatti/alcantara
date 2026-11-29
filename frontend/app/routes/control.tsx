@@ -24,6 +24,7 @@ import {
 import { apiUrl } from "../utils/apiBaseUrl";
 import { authFetch } from "../services/api";
 import { runSceneSaveDrain } from "../utils/sceneSaveDrain";
+import { guestSlotShownButUnsaved } from "../utils/sceneGuestSlot";
 import { activateScene as requestSceneTake } from "../services/program";
 import { fetchAllMediaLabels } from "../services/mediaLabels";
 import { normalizeProgramSongQueue } from "../utils/songQueue";
@@ -2726,7 +2727,10 @@ export default function Control() {
 
       if (selectedSceneRef.current === sceneId) {
         const latestProps = sceneEditorPropsRef.current;
-        if (sceneEditorDirtyRef.current) {
+        if (
+          sceneEditorDirtyRef.current ||
+          guestSlotShownButUnsaved(sceneMetadataCacheRef.current[sceneId], latestProps)
+        ) {
           queueSceneAttributePersist(sceneId, latestProps);
         }
       }
