@@ -32,6 +32,10 @@ const lk = vi.hoisted(() => {
       this.handlers.set(event, handler);
       return this;
     }
+    off(event: string) {
+      this.handlers.delete(event);
+      return this;
+    }
     emit(event: string, ...args: unknown[]) {
       this.handlers.get(event)?.(...args);
     }
@@ -1108,5 +1112,34 @@ describe("while someone is on air", () => {
     await settle();
     expect(reaches(sourceOf("second-tab"), mixFor("guest-anna")!)).toBe(false);
     expect(reaches(sourceOf("second-tab"), mixFor("guest-cy")!)).toBe(false);
+  });
+});
+
+// gaulatti/alcantara#905: only the server-run router fills the public output.
+describe("the return router's public output forwarding", () => {
+  it.each([
+    ["?runner=1", true],
+    ["", false],
+  ])("is started for %j: %s", async (search, forwards) => {
+    const asked: string[] = [];
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      asked.push(url);
+      if (url.endsWith("/webrtc/public-output-state"))
+        return new Response(null, { status: 404 });
+      return Response.json({ serverUrl: "wss://livekit.example", token: "t", routes: [] });
+    });
+    window.history.replaceState(null, "", `/return-router/main${search}#key=fictional-renderer-key`);
+    const view = render(
+      <MemoryRouter initialEntries={["/return-router/main"]}>
+        <Routes>
+          <Route path="/return-router/:programId" element={<ReturnRouterRoute />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {});
+    await act(async () => {});
+    expect(asked.some((url) => url.endsWith("/webrtc/public-output-state"))).toBe(forwards);
+    view.unmount();
   });
 });

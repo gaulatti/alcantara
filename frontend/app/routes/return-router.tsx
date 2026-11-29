@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 import { apiUrl } from '../utils/apiBaseUrl';
 import { isProgramFeed, preferredProgramFeed } from '../utils/programFeed';
+import { startPublicForwarder } from '../utils/publicForwarder';
 
 type RouteState = {
   participantIdentity: string;
@@ -119,6 +120,7 @@ export default function ReturnRouterRoute() {
     // program feed is in the room. Without it a guest hears nothing unless the desktop Feed or Alana is publishing.
     let programAudio: { element: HTMLAudioElement; source: MediaElementAudioSourceNode; meter: AnalyserNode } | null = null;
     let levelsTimer = 0;
+    let stopPublicForwarder: (() => void) | null = null;
     let lastContextState = '';
     const meterBuffer = new Float32Array(2048);
     // An AudioContext created without a gesture can start suspended, and a suspended context makes every mix
@@ -394,6 +396,8 @@ export default function ReturnRouterRoute() {
         autoSubscribe: true
       });
       await context.resume();
+      // Only the one server-run router fills the public output (gaulatti/alcantara#905).
+      if (runner && !cancelled) stopPublicForwarder = startPublicForwarder({ programId, rendererKey, programRoom: room, report: diagnose });
       await loadRoutes();
       void startProgramAudio();
       keepContextRunning();
@@ -418,6 +422,7 @@ export default function ReturnRouterRoute() {
       window.clearTimeout(programAudioTimer);
       window.clearInterval(levelsTimer);
       stopProgramAudio();
+      stopPublicForwarder?.();
       void unpublishMixes();
       inputs.forEach(releaseInput);
       room.disconnect();
