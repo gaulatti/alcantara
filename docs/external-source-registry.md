@@ -77,3 +77,11 @@ Reconciliation accepts only bounded lifecycle and health enums and updates
 transient Ingress/participant references. A revoked source cannot reconcile.
 Cleanup is explicit and idempotent through revocation or credential rotation;
 neither path can auto-take a source to Preview or Program.
+
+## Multi-quality HLS
+
+Ingress fails when a pulled stream changes quality. When an HLS address is a playlist of several qualities, the backend
+pulls one: the best no taller than the source's profile (1080 for `1080p30`, else 720), or, if the playlist gives no
+heights, within 8 or 4 Mbit/s; the smallest if all are larger. That address is redirect-checked like the original. A
+playlist whose audio is a separate rendition is pulled whole, since one variant would have no sound; Ingress may still
+fail on it.

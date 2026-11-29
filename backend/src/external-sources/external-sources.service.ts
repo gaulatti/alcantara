@@ -395,6 +395,8 @@ export class ExternalSourcesService {
             source.configKeyVersion,
           ).url,
           transport,
+          {},
+          source.normalizationProfile === '1080p30' ? 1080 : 720,
         )
       : undefined;
     const created = await this.ingressCall('start', () =>

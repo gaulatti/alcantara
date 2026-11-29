@@ -16,6 +16,63 @@ import {
   type SafeFetchDeps,
 } from '../outbound/safe-fetch';
 
+const HLS_PLAYLIST_MAX_BYTES = 4 * 1024 * 1024;
+/** The most a variant may ask when its playlist gives no height. */
+const HLS_BANDWIDTH_FOR_HEIGHT = (height: number) =>
+  height >= 1080 ? 8_000_000 : 4_000_000;
+
+/**
+ * The one variant of a multi-quality HLS playlist to pull: the best that is no
+ * taller than `maxHeight` (or, without heights, within that quality's
+ * bandwidth), else the smallest. Null for a playlist of segments, one without a
+ * picture, or one whose audio is a separate rendition.
+ */
+export function chooseHlsVariant(
+  playlist: string,
+  base: string,
+  maxHeight: number,
+): string | null {
+  const lines = playlist.split(/\r?\n/).map((line) => line.trim());
+  if (!lines.some((line) => line.startsWith('#EXT-X-STREAM-INF:'))) return null;
+  if (
+    lines.some(
+      (line) =>
+        line.startsWith('#EXT-X-MEDIA:') &&
+        /TYPE=AUDIO/.test(line) &&
+        /[:,]URI=/.test(line),
+    )
+  )
+    return null;
+  const variants: { url: string; height: number; bandwidth: number }[] = [];
+  lines.forEach((line, index) => {
+    if (!line.startsWith('#EXT-X-STREAM-INF:')) return;
+    const height = Number(/RESOLUTION=\d+x(\d+)/.exec(line)?.[1] ?? 0);
+    const codecs = /CODECS="([^"]*)"/.exec(line)?.[1];
+    // An audio-only variant is not a picture to put on Program.
+    if (!height && codecs && !/avc|hvc|hev|vp0?9|av01/i.test(codecs)) return;
+    const uri = lines
+      .slice(index + 1)
+      .find((next) => next && !next.startsWith('#'));
+    if (!uri || !URL.canParse(uri, base)) return;
+    variants.push({
+      url: new URL(uri, base).toString(),
+      height,
+      bandwidth: Number(/[:,]BANDWIDTH=(\d+)/.exec(line)?.[1] ?? 0),
+    });
+  });
+  if (!variants.length) return null;
+  const fits = variants.filter((variant) =>
+    variant.height
+      ? variant.height <= maxHeight
+      : variant.bandwidth <= HLS_BANDWIDTH_FOR_HEIGHT(maxHeight),
+  );
+  const order = (
+    left: (typeof variants)[number],
+    right: (typeof variants)[number],
+  ) => left.height - right.height || left.bandwidth - right.bandwidth;
+  return (fits.length ? fits.sort(order).at(-1)! : variants.sort(order)[0]).url;
+}
+
 export type SourceTransport = 'rtmp' | 'whip' | 'hls' | 'srt' | 'mp4';
 export type PullTransport = Extract<SourceTransport, 'hls' | 'srt' | 'mp4'>;
 
@@ -143,37 +200,57 @@ export class ExternalSourceSecurity {
   /**
    * The address Ingress is to pull: the source's address with every redirect
    * followed and checked here, because Ingress follows redirects without
-   * asking. It reads one byte, never the media. SRT has no redirects.
+   * asking. SRT has no redirects. An MP4 is read one byte. An HLS playlist is
+   * read: Ingress fails when a stream changes quality, so of a playlist that
+   * offers several, one is chosen (at most `maxHeight`), and that address is
+   * followed and checked the same way. A playlist whose audio is a rendition of
+   * its own is left whole, or the sound would be lost.
    */
   async resolvePullUrl(
     value: unknown,
     transport: PullTransport,
     deps: SafeFetchDeps = {},
+    maxHeight = 720,
   ): Promise<string> {
     const url = await this.validatePullUrl(value, transport);
     if (transport === 'srt') return url;
+    const first = await this.follow(url, transport === 'hls', deps);
+    if (transport !== 'hls') return first.url;
+    const variant = chooseHlsVariant(first.body, first.url, maxHeight);
+    if (!variant) return first.url;
+    return (
+      await this.follow(
+        await this.validatePullUrl(variant, transport),
+        false,
+        deps,
+      )
+    ).url;
+  }
+
+  /** Where an address leads, and, when asked, what it answers. */
+  private async follow(url: string, read: boolean, deps: SafeFetchDeps) {
     let final = url;
     try {
-      await safeFetch(
+      const response = await safeFetch(
         url,
         {
           path: 'source_pull',
-          headers: { range: 'bytes=0-0' },
-          maxBytes: 1,
+          headers: read ? {} : { range: 'bytes=0-0' },
+          maxBytes: read ? HLS_PLAYLIST_MAX_BYTES : 1,
           timeoutMs: 10_000,
           maxRedirects: 3,
-          // Never asked: the body is not read.
-          allowContentType: Boolean,
-          readBody: false,
-          abandonBody: true,
+          // Any type: servers label playlists and media loosely.
+          allowContentType: () => true,
+          readBody: read,
+          abandonBody: !read,
           onFinalUrl: (resolved) => (final = resolved),
         },
         deps,
       );
+      return { url: final, body: read ? response.body.toString('utf8') : '' };
     } catch (error) {
       throw new BadRequestException((error as OutboundRefusal).message);
     }
-    return final;
   }
 
   private currentKey() {
