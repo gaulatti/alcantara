@@ -1,7 +1,8 @@
 # Program recording control
 
 > Television (Alana, Croccante) is not on air, so this has no live recorder behind it today. It records Alana's composed
-> Program only: guest calls are not recorded ([calls.md](calls.md)).
+> Program only: a call's sources are recorded separately
+> ([calls.md](calls.md#recording)).
 
 Alcantara is the authenticated operator control plane for Alana's composed
 Program recording. It does not capture, store, verify, serve, or delete media.

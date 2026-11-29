@@ -62,6 +62,7 @@ guest's strip is separate and unchanged. Not covered: attachments, editing or de
 | Component | Production | Local (`docker compose up`) |
 | --- | --- | --- |
 | LiveKit server 1.13.4 (with Redis in production) | Helix, started by `infra/helix/livekit-up.sh` | `livekit` |
+| LiveKit Egress: records call tracks to S3 ([Recording](#recording)) | Helix, started by `infra/helix/egress-up.sh` | `egress`, with `livekit-redis` |
 | Backend (`/webrtc/*` routes, tokens, guest state) | cumulus | `backend` |
 | Console (`/calls`), guest page (`/guest/:invitation`), return router (`/return-router/:programId`) | the frontend | `frontend` |
 | Return runner: keeps a headless return router open for each program with guests | Helix, `alcantara-return-runner` | `return-runner` |
@@ -95,6 +96,7 @@ The operator starts and stops it per program (gaulatti/alcantara#897):
   uploaded is lost.
 - Start is refused (503) when Egress cannot be asked. A recording whose room has had no source for 10 minutes stops
   by itself.
+- Over MCP: `webrtc_call_recording_status`, `_start` and `_stop` ([mcp-capabilities.md](mcp-capabilities.md)).
 - Storage: a private bucket, moved to Glacier Instant Retrieval after 30 days and deleted after 90
   ([infra/aws/README.md](../infra/aws/README.md)). Running Egress: [infra/README.md](../infra/README.md).
 
@@ -210,13 +212,13 @@ matching variables itself.
   (`:8091`, internal); `return_runner_*` on the runner (`:8090`, inside its container). Their meaning is in the
   [README](../README.md#call-telemetry) and [infra/README.md](../infra/README.md).
 - Logs: `docker logs alcantara-return-runner` (Helix), `docker logs alcantara-contribution` (cumulus),
-  `docker logs alcantara-livekit` (Helix).
+  `docker logs alcantara-livekit` and `docker logs alcantara-livekit-egress` (Helix).
 - [production-status.md](production-status.md): one read-only command for the calls claims.
 
 ## Deployment
 
-The backend and the frontend deploy from `main` through their workflows. The other three do not: LiveKit, the return
-runner and the contribution worker are started or updated by hand with `infra/helix/livekit-up.sh`,
+The backend and the frontend deploy from `main` through their workflows. The others do not: LiveKit, Egress
+(`infra/helix/egress-up.sh`), the return runner and the contribution worker are started or updated by hand with `infra/helix/livekit-up.sh`,
 `infra/helix/return-runner-up.sh` and `infra/cumulus/contribution-up.sh` ([infra/README.md](../infra/README.md)).
 Restarting LiveKit drops calls in progress.
 
