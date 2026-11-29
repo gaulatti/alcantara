@@ -6,6 +6,9 @@ rtc:
   use_external_ip: false
 redis:
   address: livekit-redis:6379
+# Where a WHIP publisher sends (gaulatti/alcantara#896).
+ingress:
+  whip_base_url: http://localhost:8085/w
 room:
   empty_timeout: 300
   departure_timeout: 60
