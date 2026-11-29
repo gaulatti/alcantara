@@ -14,7 +14,17 @@ import {
   UnauthorizedException,
   Optional,
   Logger,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
+import {
+  PUBLIC_OUTPUT_MAX_PARTICIPANTS,
+  PUBLIC_OUTPUT_TOKEN_LIMIT,
+  PUBLIC_OUTPUT_TOKEN_SECONDS,
+  PUBLIC_OUTPUT_TOKEN_WINDOW_MS,
+  publicOutputRoomName,
+  type PublicOutputTokenResult,
+} from './public-output';
 import { ConfigService } from '@nestjs/config';
 import type { GuestCommand, GuestInvitation, Prisma } from '@prisma/client';
 import {
@@ -152,6 +162,8 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
   /** Open on-air streams per program, and the programs that have had one on this instance (alcantara#877). */
   private readonly onAirStreamsOpen = new Map<string, number>();
   private readonly onAirStreamsSeen = new Set<string>();
+  /** When each program's recent public output tokens were issued. */
+  private readonly publicOutputIssued = new Map<string, number[]>();
   private livekitCheck: { at: number; state: Promise<'ok' | 'down'> } | null =
     null;
 
@@ -1296,6 +1308,76 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
         sourceDelayMs: invitation.sourceDelayMs,
         onAir: guestCueState(invitation) === 'live',
       })),
+    };
+  }
+
+  /**
+   * A view-only token for the program's public output, for the on-air page,
+   * which holds no credential (gaulatti/alcantara#905). Only a program with a
+   * registered template has a public output.
+   */
+  async createPublicOutputToken(programIdValue: unknown) {
+    this.requireConfiguration();
+    const programId = this.normalizeProgramId(programIdValue);
+    const refuse = (result: PublicOutputTokenResult, error: HttpException) => {
+      this.metrics.recordPublicOutputToken(result);
+      return error;
+    };
+    const program = await this.prisma.programState.findUnique({
+      where: { programId },
+      select: { templateUrl: true },
+    });
+    if (!program?.templateUrl)
+      throw refuse(
+        'not_found',
+        new NotFoundException('This program has no public output.'),
+      );
+    const now = Date.now();
+    const issued = (this.publicOutputIssued.get(programId) ?? []).filter(
+      (at) => now - at < PUBLIC_OUTPUT_TOKEN_WINDOW_MS,
+    );
+    if (issued.length >= PUBLIC_OUTPUT_TOKEN_LIMIT)
+      throw refuse(
+        'rate_limited',
+        new HttpException(
+          'Too many viewers just now; try again shortly.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        ),
+      );
+    this.publicOutputIssued.set(programId, [...issued, now]);
+    const roomName = publicOutputRoomName(programId);
+    try {
+      const rooms = await this.roomService.listRooms([roomName]);
+      if (!rooms.length)
+        await this.roomService.createRoom({
+          name: roomName,
+          maxParticipants: PUBLIC_OUTPUT_MAX_PARTICIPANTS,
+          emptyTimeout: 300,
+          departureTimeout: 60,
+        });
+    } catch (error) {
+      throw refuse('failure', this.livekitUnavailable(error));
+    }
+    const token = new AccessToken(this.apiKey, this.apiSecret, {
+      identity: `public-viewer-${randomUUID()}`,
+      ttl: PUBLIC_OUTPUT_TOKEN_SECONDS,
+    });
+    token.addGrant({
+      room: roomName,
+      roomJoin: true,
+      canPublish: false,
+      canSubscribe: true,
+      canPublishData: false,
+      canUpdateOwnMetadata: false,
+      hidden: true,
+    });
+    const jwt = await token.toJwt();
+    this.metrics.recordPublicOutputToken('issued');
+    return {
+      serverUrl: this.wsUrl,
+      token: jwt,
+      roomName,
+      expiresInSeconds: PUBLIC_OUTPUT_TOKEN_SECONDS,
     };
   }
 

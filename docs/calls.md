@@ -138,6 +138,16 @@ A source's Preview and Program route lives outside scenes ([#899](https://github
   - `alcantara_routes_changes_total{action}`, where action is `preview`, `program_off`, `take` or `take_refused`;
   - `alcantara_routes_take_gate_total{result}`, the gate's answer per source: `ready`, `not_ready` or `unchecked`.
 
+## Public output
+
+A program with a registered template has a public output: `POST /webrtc/public-output-token` `{ "programId" }`, with no
+credential, answers a five-minute token that can only watch the room `public-output-<programId>`
+(`serverUrl`, `token`, `roomName`, `expiresInSeconds`). It cannot publish or send data, it is hidden, and it never
+names the program room, which also carries off-air guests and talkback. 404 without a template, 429 over 30 tokens a
+minute per program, 503 without LiveKit; the room holds at most 24. Counted in
+`alcantara_webrtc_public_token_total{result}`. **Nothing publishes into the room yet**: forwarding the guests on air
+is the next slice (gaulatti/alcantara#905).
+
 ## Local development
 
 `docker compose up --build` starts everything in the table above with fixed local-only credentials; see
