@@ -14,30 +14,31 @@ export const PUBLIC_OUTPUT_POLL_MS = 1_000;
 /** How long to wait before asking again where there is no public output. */
 export const PUBLIC_OUTPUT_ABSENT_MS = 30_000;
 
-type Slot = { participantIdentity: string; slotNumber: number; video: boolean; audio: boolean };
+/** One source on Program: a guest's slot or an external source, and the name its tracks take in the public room. */
+type Slot = { participantIdentity: string; trackName: string; video: boolean; audio: boolean };
 type Wanted = { name: string; kind: 'video' | 'audio'; media: MediaStreamTrack };
 type Sent = { source: MediaStreamTrack; track: LocalVideoTrack | LocalAudioTrack };
 
 function parseSlots(payload: unknown): Slot[] {
   const slots = (payload as { slots?: unknown } | null)?.slots;
   if (!Array.isArray(slots)) throw new Error('public output state malformed');
-  return slots.filter(
-    (slot): slot is Slot =>
-      typeof slot?.participantIdentity === 'string' &&
-      Number.isInteger(slot.slotNumber) &&
-      typeof slot.video === 'boolean' &&
-      typeof slot.audio === 'boolean'
-  );
+  return slots.flatMap((slot) => {
+    if (typeof slot?.participantIdentity !== 'string' || typeof slot.video !== 'boolean' || typeof slot.audio !== 'boolean') return [];
+    // A backend that sends no name lists guests only, by their slot.
+    const trackName =
+      typeof slot.trackName === 'string' ? slot.trackName : Number.isInteger(slot.slotNumber) ? `guest-slot-${slot.slotNumber}` : '';
+    return trackName ? [{ participantIdentity: slot.participantIdentity, trackName, video: slot.video, audio: slot.audio }] : [];
+  });
 }
 
-/** The guest tracks the program room holds for what is on Program. */
+/** The tracks the program room holds for what is on Program. */
 function wantedTracks(programRoom: Room, slots: Slot[]): Wanted[] {
   return slots.flatMap((slot) => {
     const participant = Array.from(programRoom.remoteParticipants.values()).find((candidate) => candidate.identity === slot.participantIdentity);
     if (!participant) return [];
     const publications = Array.from(participant.trackPublications.values());
     const media = (source: Track.Source) => publications.find((publication) => publication.source === source)?.track?.mediaStreamTrack;
-    const name = `guest-slot-${slot.slotNumber}`;
+    const name = slot.trackName;
     const video = slot.video ? media(Track.Source.Camera) : undefined;
     const audio = slot.audio ? media(Track.Source.Microphone) : undefined;
     return [

@@ -181,6 +181,16 @@ describe('the public output forwarder', () => {
     expect(liveNames()).toEqual(['guest-slot-2:camera:guest-a-cam-copy']);
   });
 
+  it('publishes an external source under the name the backend gives it', async () => {
+    participants.set('source-x', participant('source-x'));
+    slots = [
+      { participantIdentity: 'source-x', trackName: 'source-x', slotNumber: null, video: true, audio: false },
+      { participantIdentity: 'guest-b', slotNumber: null, video: true, audio: true }
+    ];
+    await start();
+    expect(liveNames()).toEqual(['source-x:camera:source-x-cam-copy']);
+  });
+
   it('waits where there is no public output', async () => {
     stateStatus = 404;
     await start();
