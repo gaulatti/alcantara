@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { ManagedMetricsService } from '../src/observability/managed-metrics.service';
 import { PrismaService } from '../src/prisma.service';
 import { ExternalSourceSecurity } from '../src/external-sources/external-source.security';
+import { ExternalSourceIngress } from '../src/external-sources/external-source.ingress';
 import { ExternalSourcesService } from '../src/external-sources/external-sources.service';
 import { ScenesService } from '../src/scenes/scenes.service';
 import { noRecorder } from '../src/operator-change/operator-change-recorder.testing';
@@ -29,6 +30,7 @@ describe('external source registry with PostgreSQL (e2e)', () => {
       config,
       new ExternalSourceSecurity(config),
       new ManagedMetricsService(),
+      new ExternalSourceIngress(config),
     );
   });
 

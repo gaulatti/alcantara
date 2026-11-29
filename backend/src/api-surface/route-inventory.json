@@ -288,6 +288,18 @@
     "permission": "alcantara:webrtc:operate"
   },
   {
+    "method": "POST",
+    "path": "/external-sources/:id/start",
+    "public": false,
+    "permission": "alcantara:webrtc:operate"
+  },
+  {
+    "method": "POST",
+    "path": "/external-sources/:id/stop",
+    "public": false,
+    "permission": "alcantara:webrtc:operate"
+  },
+  {
     "method": "GET",
     "path": "/health/ready",
     "public": true,

@@ -286,6 +286,8 @@ const SOURCE_ACTIONS = new Set([
   'revoke',
   'reconcile',
   'redirect',
+  'start',
+  'stop',
 ]);
 const SOURCE_RESULTS = new Set(['success', 'rejected', 'not-found', 'failure']);
 const PROGRAM_SSE_SNAPSHOT_RESULTS = new Set(['success', 'failure']);
@@ -1188,7 +1190,7 @@ export class ManagedMetricsService {
         {
           transport: bounded(
             row.transport,
-            new Set(['rtmp', 'whip', 'hls', 'srt']),
+            new Set(['rtmp', 'whip', 'hls', 'srt', 'mp4']),
           ),
           lifecycle: bounded(
             row.lifecycle,

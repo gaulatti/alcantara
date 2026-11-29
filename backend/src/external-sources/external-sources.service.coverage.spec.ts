@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
 import { ExternalSourceSecurity } from './external-source.security';
+import { ExternalSourceIngress } from './external-source.ingress';
 import { ExternalSourcesService } from './external-sources.service';
 
 const KEYRING = '{"1":"YWxjYW50YXJhLWxvY2FsLXNvdXJjZS1rZXktMDAwMDA="}';
@@ -68,7 +69,13 @@ function harness(extraConfig: Record<string, unknown> = {}) {
     security,
     record,
     inventory,
-    service: new ExternalSourcesService(prisma, config, security, metrics),
+    service: new ExternalSourcesService(
+      prisma,
+      config,
+      security,
+      metrics,
+      new ExternalSourceIngress(config),
+    ),
   };
 }
 
@@ -152,6 +159,7 @@ describe('ExternalSourcesService coverage', () => {
         credentialVersion: 1,
         ingressId: null,
         participantIdentity: null,
+        roomProgramId: null,
         lastConnectedAt: null,
         revokedAt: null,
         programIds: ['main'],
@@ -652,6 +660,9 @@ describe('ExternalSourcesService coverage', () => {
       jest.doMock('../observability/managed-metrics.service', () => ({
         ManagedMetricsService: undefined,
       }));
+      jest.doMock('./external-source.ingress', () => ({
+        ExternalSourceIngress: undefined,
+      }));
       jest.doMock('./external-source.security', () => ({
         ExternalSourceSecurity: undefined,
       }));
@@ -660,6 +671,7 @@ describe('ExternalSourcesService coverage', () => {
           ExternalSourcesService: new (...args: never[]) => unknown;
         };
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
+        Object,
         Object,
         Object,
         Object,

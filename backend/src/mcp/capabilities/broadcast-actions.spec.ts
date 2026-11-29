@@ -167,6 +167,13 @@ function build() {
       validateRedirect: answers({ allowed: true, urlFingerprint: 'fp' }),
       reconcile: answers(externalSource),
       revoke: answers({ id: 'src-1', lifecycle: 'revoked' }),
+      start: answers({
+        ...externalSource,
+        publish: {
+          url: 'https://ingress.example/w',
+          streamKey: PLANTED_SECRET,
+        },
+      }),
     },
     webrtc: {
       listInvitations: answers([invitation]),
@@ -1023,6 +1030,35 @@ describe('external source actions', () => {
         ),
       [sc.reconcile],
     );
+  });
+
+  it('start reaches the console service and withholds the stream key', async () => {
+    const b = build();
+    const result = await b.run('external_source_start', {
+      source_id: 'src-1',
+      program_id: 'main',
+    });
+    expect(JSON.stringify(result)).not.toContain(PLANTED_SECRET);
+    expect(JSON.stringify(result)).toContain('streamKeyWithheld');
+    expect(b.s.sources.start).toHaveBeenCalledWith(
+      'src-1',
+      'main',
+      expect.objectContaining({ teamId: 7 }),
+    );
+    const plan = await b.spec('external_source_start').dryRun!(
+      { source_id: 'src-1', program_id: 'main' },
+      ctx,
+    );
+    expect(plan.summary).toMatch(/Nothing is taken to Preview or Program/);
+    b.s.sources.start.mockResolvedValue(externalSource);
+    expect(
+      JSON.stringify(
+        await b.run('external_source_start', {
+          source_id: 'src-1',
+          program_id: 'main',
+        }),
+      ),
+    ).not.toContain('streamKeyWithheld');
   });
 
   it('create answers without the credential it issued', async () => {

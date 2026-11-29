@@ -23,6 +23,8 @@ external-sources	PATCH	/external-sources/:id	webrtc.operate	update	external_sour
 external-sources	POST	/external-sources/:id/credentials/rotate	webrtc.operate	rotate	—	excluded: returns a credential
 external-sources	POST	/external-sources/:id/redirects/validate	webrtc.operate	redirect	external_source_redirect	A
 external-sources	POST	/external-sources/:id/reconcile	webrtc.operate	reconcile	external_source_reconcile	A
+external-sources	POST	/external-sources/:id/start	webrtc.operate	start	external_source_start	A
+external-sources	POST	/external-sources/:id/stop	webrtc.operate	stop	external_source_stop	D
 external-sources	DELETE	/external-sources/:id	webrtc.operate	revoke	external_source_revoke	D
 filler	GET	/broadcast/programs/:programId/fillers	broadcast.view	getState	filler_get_state	R
 filler	PUT	/broadcast/programs/:programId/fillers/television	broadcast.manage	prepareTelevision	filler_prepare_television	W

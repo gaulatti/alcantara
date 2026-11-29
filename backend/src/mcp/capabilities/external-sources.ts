@@ -20,9 +20,9 @@ const permissions = ALCANTARA_PERMISSIONS.webrtc;
 const sourceIdArg = z.string().trim().min(1).max(64);
 const nameArg = z.string().trim().min(1).max(120);
 const programIdsArg = z.array(z.string().trim().min(1).max(128)).min(1).max(16);
-const transportArg = z.enum(['rtmp', 'whip', 'hls', 'srt']);
+const transportArg = z.enum(['rtmp', 'whip', 'hls', 'srt', 'mp4']);
 const normalizationArg = z.enum(['720p30', '1080p30', 'passthrough']);
-/** HLS and SRT sources carry their address; push sources carry nothing. */
+/** Pull sources (HLS, SRT, MP4) carry their address; push sources carry nothing. */
 const transportConfigArg = z.object({ url: z.string().max(2048) }).strict();
 const LIFECYCLES = [
   'unconfigured',
@@ -79,9 +79,23 @@ function withoutCredential(raw: unknown): unknown {
     : source;
 }
 
+/** The answer of a start without the stream key, which only the console shows. */
+function withoutStreamKey(raw: unknown): unknown {
+  const { publish, ...source } = raw as {
+    publish?: { url: string; streamKey: string };
+  } & Record<string, unknown>;
+  return publish
+    ? {
+        ...source,
+        streamKeyWithheld:
+          'The publish address and stream key are shown in the console; they are not returned here.',
+      }
+    : source;
+}
+
 /**
  * gaulatti/alcantara#219: the external source capabilities (live feeds from
- * outside: RTMP, WHIP, HLS and SRT). A source answers with its state and
+ * outside: RTMP, WHIP, HLS, SRT and MP4). A source answers with its state and
  * programs, never its transport address or credential; the route that rotates
  * a credential is not a capability (appendix A: it returns a credential), and
  * creating a push source answers without the credential it issues.
@@ -107,6 +121,33 @@ export class ExternalSourcesMcpTools {
     return {
       teamId: this.pompeii.teamId,
       permissions: [...ctx.principal.permissions],
+    };
+  }
+
+  /** The source with the programs whose scenes point at it, live or not. */
+  private async usage(sourceId: string, ctx: McpContext) {
+    const source = (await this.sources.get(
+      sourceId,
+      this.authorization(ctx),
+    )) as Source;
+    const listed =
+      (await this.programs.listPrograms()) as unknown as ProgramWithScenes[];
+    const points = (program: ProgramWithScenes) =>
+      program.scenes
+        .filter((entry) => entry.scene.externalSourceId === source.id)
+        .map((entry) => entry.sceneId);
+    const live = (program: ProgramWithScenes) =>
+      points(program).some(
+        (sceneId) =>
+          sceneId === program.activeSceneId ||
+          sceneId === program.stagedSceneId,
+      );
+    return {
+      source,
+      usedBy: listed
+        .filter((program) => points(program).length > 0)
+        .map((program) => program.programId),
+      onAirIn: listed.filter(live).map((program) => program.programId),
     };
   }
 
@@ -144,7 +185,7 @@ export class ExternalSourcesMcpTools {
         name: 'external_source_create',
         title: 'Create an external source',
         description:
-          'Creates an external source of the team for one to 16 programs. HLS and SRT sources need transport_config {url}; push sources (RTMP, WHIP) take none and are issued a credential that is never returned here: the answer says credentialIssued and the credential is rotated and read in the console. The team has a quota of active sources.',
+          'Creates an external source of the team for one to 16 programs. HLS, SRT and MP4 sources need transport_config {url}; push sources (RTMP, WHIP) take none and are issued a credential that is never returned here: the answer says credentialIssued and the credential is rotated and read in the console. The team has a quota of active sources.',
         permission: permissions.operate,
         tier: 'A',
         shape: {
@@ -305,6 +346,72 @@ export class ExternalSourcesMcpTools {
           ),
       }),
       actionSpec({
+        name: 'external_source_start',
+        title: 'Start an external source',
+        description:
+          'Runs an external source in one of its programs: it is ingested into the program room as participant source-<id>. It is not put in Preview or on Program. A push source (WHIP, RTMP) answers without its stream key, which is read in the console. RTMP and SRT are refused unless enabled on this deployment.',
+        permission: permissions.operate,
+        tier: 'A',
+        shape: {
+          source_id: sourceIdArg,
+          program_id: z.string().trim().min(1).max(128),
+        },
+        load: (args, ctx) =>
+          this.sources.get(
+            args.source_id,
+            this.authorization(ctx),
+          ) as Promise<Source>,
+        id: (args) => args.source_id,
+        label: (_args, source) => stateOf(source),
+        plan: (args, source) => ({
+          summary: `Starts ${source.transport} source ${source.id} (${source.lifecycle}, ${source.health}) into program ${args.program_id}. Nothing is taken to Preview or Program.`,
+          affects: [
+            { kind: 'external_source', id: source.id, name: source.name },
+            {
+              kind: 'program',
+              id: args.program_id,
+              name: args.program_id,
+            },
+          ],
+          recoverable: true,
+        }),
+        run: (args, _source, ctx) =>
+          this.sources.start(
+            args.source_id,
+            args.program_id,
+            this.authorization(ctx),
+          ),
+        result: withoutStreamKey,
+      }),
+      actionSpec({
+        name: 'external_source_stop',
+        title: 'Stop an external source',
+        description:
+          'Stops a running external source: its ingest is removed and its participant leaves the program room. It can be started again. Refused with on_air while a scene that points at the source is on air or staged on a program.',
+        permission: permissions.operate,
+        tier: 'D',
+        shape: { source_id: sourceIdArg },
+        load: (args, ctx) => this.usage(args.source_id, ctx),
+        id: (args) => args.source_id,
+        label: (_args, { source }) => stateOf(source),
+        plan: (_args, { source, onAirIn }) => ({
+          summary: `Stops external source ${source.id} (${source.lifecycle}, ${source.health}): its video and audio leave the program room until it is started again. The console stops it even when a scene that points at it is on air; this capability refuses while one is on air or staged (${onAirIn.length} now).`,
+          affects: [
+            { kind: 'external_source', id: source.id, name: source.name },
+          ],
+          recoverable: true,
+        }),
+        refuse: (_args, { source, onAirIn }) =>
+          whyNot([
+            [
+              onAirIn.length > 0,
+              `a scene that points at external source ${source.id} is on air or staged on program(s) ${onAirIn.join(', ')}`,
+            ],
+          ]),
+        run: (args, _loaded, ctx) =>
+          this.sources.stop(args.source_id, this.authorization(ctx)),
+      }),
+      actionSpec({
         name: 'external_source_revoke',
         title: 'Revoke an external source',
         description:
@@ -312,31 +419,7 @@ export class ExternalSourcesMcpTools {
         permission: permissions.operate,
         tier: 'D',
         shape: { source_id: sourceIdArg },
-        load: async (args, ctx) => {
-          const source = (await this.sources.get(
-            args.source_id,
-            this.authorization(ctx),
-          )) as Source;
-          const listed =
-            (await this.programs.listPrograms()) as unknown as ProgramWithScenes[];
-          const points = (program: ProgramWithScenes) =>
-            program.scenes
-              .filter((entry) => entry.scene.externalSourceId === source.id)
-              .map((entry) => entry.sceneId);
-          const live = (program: ProgramWithScenes) =>
-            points(program).some(
-              (sceneId) =>
-                sceneId === program.activeSceneId ||
-                sceneId === program.stagedSceneId,
-            );
-          return {
-            source,
-            usedBy: listed
-              .filter((program) => points(program).length > 0)
-              .map((program) => program.programId),
-            onAirIn: listed.filter(live).map((program) => program.programId),
-          };
-        },
+        load: (args, ctx) => this.usage(args.source_id, ctx),
         id: (args) => args.source_id,
         label: (_args, { source }) => stateOf(source),
         plan: (_args, { source, usedBy, onAirIn }) => ({

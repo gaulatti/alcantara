@@ -3,7 +3,9 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ExternalSource, ExternalSourceProgram } from '@prisma/client';
@@ -11,7 +13,15 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
 import { PrismaService } from '../prisma.service';
 import {
+  ExternalSourceIngress,
+  programRoomName,
+  sourceParticipantIdentity,
+  type IngressPhase,
+  type RunningIngress,
+} from './external-source.ingress';
+import {
   ExternalSourceSecurity,
+  type PullTransport,
   type SourceTransport,
 } from './external-source.security';
 import { forTeam } from '../tenancy/scoped-prisma';
@@ -20,7 +30,21 @@ export type SourceAuthorization = { teamId: number; permissions: string[] };
 type SourceWithPrograms = ExternalSource & {
   programs: ExternalSourceProgram[];
 };
-const TRANSPORTS = new Set<SourceTransport>(['rtmp', 'whip', 'hls', 'srt']);
+const TRANSPORTS = new Set<SourceTransport>([
+  'rtmp',
+  'whip',
+  'hls',
+  'srt',
+  'mp4',
+]);
+/** What LiveKit's ingress state means for the registry's lifecycle and health. */
+const PHASE_STATE: Record<IngressPhase, [lifecycle: string, health: string]> = {
+  inactive: ['waiting', 'unknown'],
+  buffering: ['provisioning', 'unknown'],
+  publishing: ['connected', 'healthy'],
+  error: ['degraded', 'unavailable'],
+  complete: ['offline', 'unknown'],
+};
 const LIFECYCLES = new Set([
   'unconfigured',
   'provisioning',
@@ -35,11 +59,14 @@ const HEALTH = new Set(['unknown', 'healthy', 'degraded', 'unavailable']);
 
 @Injectable()
 export class ExternalSourcesService {
+  private readonly logger = new Logger(ExternalSourcesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly security: ExternalSourceSecurity,
     private readonly metrics: ManagedMetricsService,
+    private readonly ingress: ExternalSourceIngress,
   ) {}
 
   /**
@@ -59,14 +86,18 @@ export class ExternalSourcesService {
       include: { programs: true },
       orderBy: [{ revokedAt: 'asc' }, { name: 'asc' }],
     });
+    const running = rows.some((row) => row.ingressId)
+      ? await this.runningIngresses()
+      : null;
     this.metrics.recordExternalSource('read', 'success');
-    return rows.map((row) => this.present(row));
+    return rows.map((row) => this.observed(row, running));
   }
 
   async get(id: string, auth: SourceAuthorization) {
     const row = await this.requireSource(id, auth.teamId);
+    const running = row.ingressId ? await this.runningIngresses() : null;
     this.metrics.recordExternalSource('read', 'success');
-    return this.present(row);
+    return this.observed(row, running);
   }
 
   async create(
@@ -164,9 +195,23 @@ export class ExternalSourcesService {
       body.programIds === undefined
         ? null
         : await this.programIds(body.programIds);
+    const stopped =
+      existing.ingressId &&
+      (body.transportConfig !== undefined ||
+        (programIds !== null &&
+          !(await this.roomStays(existing.ingressId, programIds))));
+    if (stopped) await this.deleteIngress(existing);
     const updated = await this.db(auth.teamId).externalSource.update({
       where: { id },
       data: {
+        ...(stopped
+          ? {
+              lifecycle: 'offline',
+              health: 'unknown',
+              ingressId: null,
+              participantIdentity: null,
+            }
+          : {}),
         ...(body.name === undefined
           ? {}
           : { name: bounded(body.name, 'name', 120) }),
@@ -200,6 +245,7 @@ export class ExternalSourcesService {
     const source = await this.requireSource(id, auth.teamId);
     if (source.revokedAt || !['rtmp', 'whip'].includes(source.transport))
       throw new ConflictException('SOURCE_CREDENTIAL_NOT_AVAILABLE');
+    await this.deleteIngress(source);
     const secret = this.issueCredential();
     const version = source.credentialVersion + 1;
     await this.prisma.$transaction([
@@ -230,7 +276,8 @@ export class ExternalSourcesService {
   }
 
   async revoke(id: string, auth: SourceAuthorization) {
-    await this.requireSource(id, auth.teamId);
+    const source = await this.requireSource(id, auth.teamId);
+    await this.deleteIngress(source);
     const now = new Date();
     await this.prisma.$transaction([
       this.prisma.externalSourceCredential.updateMany({
@@ -259,7 +306,7 @@ export class ExternalSourcesService {
     auth: SourceAuthorization,
   ) {
     const source = await this.requireSource(id, auth.teamId);
-    if (source.transport !== 'hls' && source.transport !== 'srt')
+    if (!isPull(source.transport))
       throw new BadRequestException('Push source has no redirects');
     const url = await this.security.validatePullUrl(value, source.transport);
     this.metrics.recordExternalSource('redirect', 'success');
@@ -273,7 +320,7 @@ export class ExternalSourcesService {
   ) {
     const source = await this.requireSource(id, auth.teamId);
     if (source.revokedAt) throw new ConflictException('SOURCE_REVOKED');
-    if (source.transport === 'hls' || source.transport === 'srt') {
+    if (isPull(source.transport)) {
       const config = this.security.decrypt(
         source.teamId,
         source.id,
@@ -303,6 +350,203 @@ export class ExternalSourcesService {
     this.metrics.recordExternalSource('reconcile', 'success');
     await this.refreshInventory();
     return this.present(updated);
+  }
+
+  /**
+   * Runs the source in one of its programs' rooms, as participant
+   * `source-<id>`. Starting never puts it in Preview or on Program. A push
+   * source answers where to publish and the stream key LiveKit checks.
+   */
+  async start(id: string, programValue: unknown, auth: SourceAuthorization) {
+    const source = await this.requireSource(id, auth.teamId);
+    if (source.revokedAt) throw this.refused('start', 'SOURCE_REVOKED');
+    const transport = parseTransport(source.transport);
+    if (!this.ingress.enabled(transport))
+      throw this.refused('start', 'SOURCE_TRANSPORT_NOT_ENABLED');
+    const programId = bounded(programValue, 'programId', 128);
+    if (!source.programs.some((item) => item.programId === programId))
+      throw new BadRequestException('Source is not assigned to that program');
+    if (!this.ingress.configured()) throw this.unavailable('start');
+
+    if (source.ingressId) {
+      const current = (
+        await this.ingressCall('start', () => this.ingress.list())
+      ).get(source.ingressId);
+      if (
+        current &&
+        current.phase !== 'error' &&
+        current.phase !== 'complete'
+      ) {
+        if (current.roomName !== programRoomName(programId))
+          throw this.refused('start', 'SOURCE_IN_USE');
+        this.metrics.recordExternalSource('start', 'success');
+        return this.started(source, current);
+      }
+      await this.deleteIngress(source);
+    }
+
+    const pullUrl = isPull(transport)
+      ? await this.security.resolvePullUrl(
+          this.security.decrypt(
+            source.teamId,
+            source.id,
+            source.transportConfigCiphertext,
+            source.transportConfigNonce,
+            source.configKeyVersion,
+          ).url,
+          transport,
+        )
+      : undefined;
+    const created = await this.ingressCall('start', () =>
+      this.ingress.create({
+        sourceId: source.id,
+        name: source.name,
+        programId,
+        transport,
+        normalizationProfile: source.normalizationProfile,
+        pullUrl,
+      }),
+    );
+    const [lifecycle, health] = PHASE_STATE[created.phase];
+    const data = {
+      lifecycle,
+      health,
+      ingressId: created.ingressId,
+      participantIdentity: sourceParticipantIdentity(source.id),
+    };
+    // Written only if nothing started or revoked the source meanwhile.
+    const claimed = await this.db(auth.teamId).externalSource.updateMany({
+      where: {
+        id,
+        teamId: auth.teamId,
+        revokedAt: null,
+        ingressId: source.ingressId,
+      },
+      data: { ...data },
+    });
+    if (claimed.count !== 1) {
+      await this.ingressCall('start', () =>
+        this.ingress.delete(created.ingressId),
+      );
+      throw this.refused('start', 'SOURCE_CHANGED');
+    }
+    this.metrics.recordExternalSource('start', 'success');
+    await this.refreshInventory();
+    return this.started({ ...source, ...data }, created);
+  }
+
+  async stop(id: string, auth: SourceAuthorization) {
+    const source = await this.requireSource(id, auth.teamId);
+    if (source.revokedAt) throw this.refused('stop', 'SOURCE_REVOKED');
+    if (!source.ingressId) {
+      this.metrics.recordExternalSource('stop', 'success');
+      return this.observed(source, null);
+    }
+    await this.deleteIngress(source);
+    const updated = await this.db(auth.teamId).externalSource.update({
+      where: { id },
+      data: {
+        lifecycle: 'offline',
+        health: 'unknown',
+        ingressId: null,
+        participantIdentity: null,
+      },
+      include: { programs: true },
+    });
+    this.metrics.recordExternalSource('stop', 'success');
+    await this.refreshInventory();
+    return this.observed(updated, null);
+  }
+
+  private started(source: SourceWithPrograms, current: RunningIngress) {
+    const push = source.transport === 'rtmp' || source.transport === 'whip';
+    return {
+      ...this.observed(source, new Map([[current.ingressId, current]])),
+      ...(push
+        ? { publish: { url: current.url, streamKey: current.streamKey } }
+        : {}),
+    };
+  }
+
+  /**
+   * A row as LiveKit sees it now. When LiveKit cannot be asked, the stored
+   * state stands; an ingress LiveKit no longer holds reads as offline.
+   */
+  private observed(
+    row: SourceWithPrograms,
+    running: Map<string, RunningIngress> | null,
+  ) {
+    const source = this.present(row);
+    if (!row.ingressId || !running) return { ...source, roomProgramId: null };
+    const current = running.get(row.ingressId);
+    if (!current)
+      return {
+        ...source,
+        lifecycle: 'offline',
+        health: 'unknown',
+        ingressId: null,
+        participantIdentity: null,
+        roomProgramId: null,
+      };
+    const [lifecycle, health] = PHASE_STATE[current.phase];
+    return {
+      ...source,
+      lifecycle,
+      health,
+      roomProgramId:
+        source.programIds.find(
+          (programId) => programRoomName(programId) === current.roomName,
+        ) ?? null,
+    };
+  }
+
+  private async runningIngresses() {
+    if (!this.ingress.configured()) return null;
+    try {
+      return await this.ingress.list();
+    } catch (error) {
+      this.logger.warn(`ingress state unavailable: ${reason(error)}`);
+      return null;
+    }
+  }
+
+  private async roomStays(ingressId: string, programIds: string[]) {
+    const current = (await this.runningIngresses())?.get(ingressId);
+    return Boolean(
+      current &&
+      programIds.some(
+        (programId) => programRoomName(programId) === current.roomName,
+      ),
+    );
+  }
+
+  /** Removes a source's ingress, if it has one, before the row forgets it. */
+  private async deleteIngress(source: ExternalSource) {
+    const { ingressId } = source;
+    if (!ingressId || !this.ingress.configured()) return;
+    await this.ingressCall('stop', () => this.ingress.delete(ingressId));
+  }
+
+  private async ingressCall<T>(
+    action: 'start' | 'stop',
+    call: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await call();
+    } catch (error) {
+      this.logger.warn(`ingress ${action} failed: ${reason(error)}`);
+      throw this.unavailable(action);
+    }
+  }
+
+  private unavailable(action: string) {
+    this.metrics.recordExternalSource(action, 'failure');
+    return new ServiceUnavailableException('INGRESS_UNAVAILABLE');
+  }
+
+  private refused(action: string, code: string) {
+    this.metrics.recordExternalSource(action, 'rejected');
+    return new ConflictException(code);
   }
 
   private async requireSource(
@@ -379,6 +623,16 @@ export class ExternalSourcesService {
   }
 }
 
+function isPull(transport: string): transport is PullTransport {
+  return transport === 'hls' || transport === 'srt' || transport === 'mp4';
+}
+/** An error's message without any address it may quote. */
+function reason(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).replace(
+    /[a-z][a-z0-9+.-]*:\/\/\S+/gi,
+    '[address]',
+  );
+}
 function parseTransport(value: unknown): SourceTransport {
   if (typeof value !== 'string' || !TRANSPORTS.has(value as SourceTransport))
     throw new BadRequestException('transport is invalid');

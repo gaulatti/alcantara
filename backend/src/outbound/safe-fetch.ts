@@ -30,6 +30,7 @@ export const OUTBOUND_FETCH_PATHS = [
   'now_playing',
   'media_analysis',
   'media_import',
+  'source_pull',
 ] as const;
 export type OutboundFetchPath = (typeof OUTBOUND_FETCH_PATHS)[number];
 
@@ -93,6 +94,13 @@ export interface SafeFetchOptions {
   allowContentType: (mediaType: string) => boolean;
   /** Read the response body (false for a webhook that ignores it). */
   readBody?: boolean;
+  /**
+   * With readBody false, close the answer instead of draining it: the caller
+   * only wants to know where the address leads.
+   */
+  abandonBody?: boolean;
+  /** Told the address the answer came from, after any redirects. */
+  onFinalUrl?: (url: string) => void;
   /** A recorded consumer that predates https-only (still address-checked). */
   allowLegacyHttp?: boolean;
   /**
@@ -267,8 +275,10 @@ export async function safeFetch(
     }
     let body: Buffer = Buffer.alloc(0);
     let contentLength: number | null = null;
+    options.onFinalUrl?.(url.toString());
     if (options.readBody === false) {
-      response.resume();
+      if (options.abandonBody) response.destroy();
+      else response.resume();
     } else if (options.bodySink) {
       contentLength = await withDeadline(
         streamCapped(response, options.maxBytes, options.bodySink),
