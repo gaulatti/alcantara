@@ -5944,8 +5944,16 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
     // passed it is not "Status delayed" (the radio desk's walk 4, a flash at a gapless handoff).
     const heardAt =
       s.authoritativeUpdatedAt ?? (s.promoted ? s.startedAt : null);
+    // A TV program has no Palazzo: its output page plays a Manual playlist item itself, under
+    // `manual:<item>:<url>`. The same song has to be reported under the same token, or the page takes the two for
+    // different songs and starts it from the beginning at every poll.
+    const playedByThePage =
+      !this.isRadioCapable(programId) &&
+      this.states.get(programId)?.sequence?.mode === 'manual' &&
+      !!s.itemId &&
+      !s.queueEntryId;
     return {
-      token: s.token,
+      token: playedByThePage ? `manual:${s.itemId}:${s.audioUrl}` : s.token,
       audioUrl: s.audioUrl,
       title: s.title,
       artist: s.artist,

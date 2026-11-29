@@ -351,6 +351,10 @@ outbound-request policy in [outbound-requests.md](outbound-requests.md).
 For a `both` program, the TV control adds a radio-leg status rail. Scene actions
 remain TV-only while Songs and Audio clips flow through the shared program mix.
 
+On a program with no radio, the Program output page plays a Manual playlist item
+itself, under the token `manual:<item>:<url>`. The song feedback for that item
+carries the same token, so the page keeps playing it instead of starting it again.
+
 The playback bar's Shuffle action persists a newly randomized playlist order,
 anchors the authoritative current track at the front, and remains in the
 visible `shuffle` mode while advancing through every remaining item once before

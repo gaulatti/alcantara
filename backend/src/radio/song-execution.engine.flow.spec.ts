@@ -1414,6 +1414,31 @@ describe('SongExecutionEngine playback reporting', () => {
     expect(ctx.engine.getPlaybackState('tv-1')?.telemetryStale).toBe(false);
   });
 
+  it('reports a TV playlist song under the token the output page plays it with', () => {
+    const ctx = setup();
+    ctx.engine.handleSequenceUpdated('tv-1', sequenceOf([SONG_A], 'manual'));
+    ctx.engine.handleManualSong('tv-1', SONG_A.audioUrl, 'T', 'A', 1000);
+    const token = `manual:${SONG_A.id}:${SONG_A.audioUrl}`;
+    expect(ctx.engine.getPlaybackState('tv-1')?.token).toBe(token);
+    jest.advanceTimersByTime(250);
+    expect(ctx.events.at(-1)).toMatchObject({
+      type: 'playback_update',
+      playback: { token },
+    });
+  });
+
+  it.each([
+    ['a radio program', 'radio-1', 'manual'],
+    ['an automatic TV playlist', 'tv-1', 'autoplay'],
+  ])('keeps its own token for %s', (_, programId, mode) => {
+    const ctx = setup();
+    ctx.engine.handleSequenceUpdated(programId, sequenceOf([SONG_A], mode));
+    ctx.engine.handleManualSong(programId, SONG_A.audioUrl, 'T', 'A', 1000);
+    expect(ctx.engine.getPlaybackState(programId)?.token).not.toMatch(
+      /^manual:/,
+    );
+  });
+
   it('reports playlist metadata for a manual song that is in the playlist', () => {
     const ctx = setup();
     ctx.engine.handleSequenceUpdated('radio-1', FAVORITES_FOR_MANUAL);
