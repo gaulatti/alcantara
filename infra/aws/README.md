@@ -9,7 +9,13 @@ shared Cumulus host, network, and Arauco database. This stack owns:
 - the host grants for Alcántara media storage;
 - `api.alcantara.gaulatti.com` pointing to the Cumulus Elastic IP; and
 - `livekit.alcantara.gaulatti.com`, a CNAME to `helix.gaulatti.com`, where
-  production LiveKit runs (gaulatti/alcantara#354; see `infra/README.md`).
+  production LiveKit runs (gaulatti/alcantara#354; see `infra/README.md`); and
+- call recording storage (gaulatti/alcantara#897): the private bucket
+  `alcantara-call-recordings-<account>`, the IAM user `alcantara-call-egress`,
+  which may only add objects under `calls/`, and its access key in the secret
+  `alcantara/call-recording/egress`, read by whoever runs
+  `infra/helix/egress-up.sh`. Recordings move to Glacier Instant Retrieval after
+  30 days and are deleted after 90; the bucket survives deleting the stack.
 
 The media-storage grant also supports the production backend's hourly logical
 database backups under `postgres-backups/alcantara/`. This stack does not own

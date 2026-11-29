@@ -15,6 +15,7 @@ import {
 } from "aws-cdk-lib/aws-route53";
 import { Bucket } from "aws-cdk-lib/aws-s3";
 import { Construct } from "constructs";
+import { createCallRecordingStorage } from "./call-recording";
 import { AlcantaraInfrastructureConfig } from "./config";
 import { createGitHubDeployRole } from "./github-deploy";
 
@@ -87,6 +88,8 @@ export class AlcantaraInfrastructureStack extends Stack {
       ],
     });
     hostPolicy.attachToRole(hostRole);
+
+    createCallRecordingStorage(this);
 
     const zone = HostedZone.fromHostedZoneAttributes(this, "HostedZone", {
       hostedZoneId: config.hostedZoneId,
