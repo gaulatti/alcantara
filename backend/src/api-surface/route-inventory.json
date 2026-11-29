@@ -817,6 +817,18 @@
   },
   {
     "method": "GET",
+    "path": "/program/:programId/pan",
+    "public": false,
+    "permission": "alcantara:program:read"
+  },
+  {
+    "method": "PUT",
+    "path": "/program/:programId/pan/:sourceKey",
+    "public": false,
+    "permission": "alcantara:program:operate"
+  },
+  {
+    "method": "GET",
     "path": "/program/:programId/radio-clocks",
     "public": false,
     "permission": "alcantara:flight:read"
