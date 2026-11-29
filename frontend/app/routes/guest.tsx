@@ -7,6 +7,7 @@ import { useParams } from 'react-router';
 import { isDrop, reportJoinFailure, roomIcePath } from '../utils/callTelemetry';
 import { isProgramFeed, preferredProgramFeed } from '../utils/programFeed';
 import { apiUrl } from '../utils/apiBaseUrl';
+import { GuestChat } from '../components/call-chat/GuestChat';
 import { mediaErrorHelp, type MediaHelp } from '../utils/guestMediaHelp';
 import { GUEST_RETURN_COPY, RETURN_STALL_MS, guestReturnState, returnFeedHealthFor } from '../components/guest/guestReturnCopy';
 import { GuestOnAirState, guestOnAirBannerVisible, type GuestCue } from '../components/guest/GuestOnAirState';
@@ -769,6 +770,9 @@ export default function GuestRoute() {
               )}
             </div>
           </div>
+        ) : null}
+        {(status === 'waiting' || status === 'live' || status === 'reconnecting') && sessionTokenRef.current ? (
+          <GuestChat sessionToken={sessionTokenRef.current} />
         ) : null}
         {mediaHelp && status === 'error' ? (
           <div role='alert' className='mt-4 rounded-xl border border-amber-300/40 bg-amber-300/10 p-4 text-sm text-amber-100'>
