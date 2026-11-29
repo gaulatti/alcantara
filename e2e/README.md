@@ -119,6 +119,34 @@ runs `docker compose` and needs `ffmpeg`.
 cd e2e && COMPOSE_PROJECT_NAME=<the stack's project> pnpm recording-proof
 ```
 
+## Audio buses (`bus-proof.mjs`, alcantara#903)
+
+This proof measures the Program and Preview buses by tone, where a listener hears them. On the program `main` (the operator's default on `/calls`), two guests call in with a tone each (A 520 Hz, B 990 Hz). The proof opens the return router as the runner does, the operator's `/calls` with the Routes panel's Monitor, and the contribution worker pushing to the stack's RTMP receiver (read back with ffmpeg):
+
+1. **Preview only.** A with Preview audio is heard on Preview, not on Program, and not on air.
+2. **TAKE.** A routes TAKE puts A on Program, heard within about a second (`heardWithinMs`), and on air.
+3. **Off Program.** Off takes A off Program and off air, and keeps it on Preview.
+4. **No route.** B is off air until cued live, then on Program and on air as before routing, never on Preview.
+5. **Negative control.** The same verdict, asked to find B on Preview, fails.
+
+```sh
+docker compose up -d air-sink                  # the RTMP receiver, beside the running stack
+(cd infra/cumulus/contribution && npm install --omit=dev --no-audit --no-fund)   # the worker the proof starts, as its image installs it
+cd e2e && pnpm bus-proof
+```
+
+Settings: `ALCANTARA_API_URL`, `ALCANTARA_APP_URL`, `BUS_PROGRAM` (default `main`), `BUS_RENDERER_KEY` (default the program's fictional Compose key), `AIR_SINK_PORT` (default 1935), `BUS_WORKER_HEALTH_PORT` (default 18091), `ALCANTARA_OPERATOR_TOKEN`, `WEBRTC_TIMEOUT_MS`, `WEBRTC_HEADED=1`. It needs ffmpeg on `PATH`.
+
+**macOS with Colima:** LiveKit advertises its container address for media, which a browser on the Mac cannot reach, so the pages join but carry no sound. For a proof run, have LiveKit advertise the loopback address in a `compose.override.yml` (do not commit it):
+
+```yaml
+services:
+  livekit:
+    command: ["--config", "/etc/livekit.yaml", "--bind", "0.0.0.0", "--node-ip", "127.0.0.1"]
+```
+
+Measured on a Compose stack (2026-11-29, macOS with Colima and the override above): 6 runs. The first two passed; the third failed because the router of the run before was still in the room (the proof opened it by hand then). With the router opened as the runner does, and the Monitor taking the newest router, the next 3 runs passed. A TAKE was heard on Program after 530 to 557 ms. `three-guest-proof.mjs` stayed green beside it (mix-minus off air and cued live).
+
 ## Per-source routes (`source-routes-proof.mjs`, alcantara#899)
 
 This proof checks a guest's own Preview and Program route, outside scenes, on program `tv-demo`. It makes a scene with one `webrtc-guest` slot, joins one synthetic guest into that slot, puts the scene on air and opens the output page with the program's renderer key:
