@@ -54,6 +54,22 @@ export interface PalazzoTrackState {
   startedAt: string;
 }
 
+/** Palazzo's live RTMP input (gaulatti/palazzo#48). */
+export interface PalazzoLiveInput {
+  onAir: boolean;
+  /**
+   * Present while Palazzo has lately refused a publisher whose audio did not
+   * arrive when it connected (gaulatti/palazzo#73). Absent from an older
+   * Palazzo; a value this reader does not know is left out.
+   */
+  rejected?: 'no-audio';
+}
+
+/** A live input reading from its two fields. */
+export function liveInput(onAir: boolean, rejected: unknown): PalazzoLiveInput {
+  return rejected === 'no-audio' ? { onAir, rejected } : { onAir };
+}
+
 export interface PalazzoPlaybackState {
   schemaVersion: number;
   instanceId: string;
@@ -78,7 +94,7 @@ export interface PalazzoPlaybackState {
    * Absent from a Palazzo older than that field: the reader cannot tell a live
    * show from silence then, since `status` stays 'idle' during one.
    */
-  live?: { onAir: boolean };
+  live?: PalazzoLiveInput;
   /**
    * What this Palazzo supports beyond the base contract (gaulatti/palazzo#50),
    * for example `next.bumper`. Absent from an older Palazzo, and read as empty
@@ -175,7 +191,7 @@ export interface PalazzoProgramStatus {
    * Palazzo's live RTMP input, from its snapshot's `live.onAir` (gaulatti/palazzo#48). Absent until a snapshot from
    * a Palazzo that reports it; a consumer that does not know the field ignores it.
    */
-  live?: { onAir: boolean };
+  live?: PalazzoLiveInput;
 }
 
 /**
@@ -306,7 +322,7 @@ export function parsePalazzoState(
     positionSeconds: record.positionSeconds as number,
     remainingSeconds: record.remainingSeconds as number | null,
     levels,
-    ...(live ? { live: { onAir: live.onAir as boolean } } : {}),
+    ...(live ? { live: liveInput(live.onAir as boolean, live.rejected) } : {}),
     ...(record.capabilities !== undefined
       ? { capabilities: parseCapabilities(record.capabilities) }
       : {}),

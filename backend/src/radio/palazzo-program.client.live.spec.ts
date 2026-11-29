@@ -21,7 +21,7 @@ const INSTANCE = 'palazzo-a';
 function state(
   sequence: number,
   liquidsoapConnected: boolean,
-  live?: { onAir: boolean },
+  live?: PalazzoPlaybackState['live'],
 ): PalazzoPlaybackState {
   return {
     ...(live ? { live } : {}),
@@ -292,6 +292,82 @@ describe('PalazzoProgramClient live input from events (gaulatti/palazzo#70)', ()
     await settle();
     expect(h.statuses.length).toBe(before);
     expect(h.client.getStatus()).toMatchObject({ live: { onAir: true } });
+    h.client.stop();
+  });
+});
+
+// gaulatti/palazzo#73: a publisher Palazzo refused for sending no audio is carried in `live.rejected`.
+describe('PalazzoProgramClient refused live input (gaulatti/palazzo#73)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('carries it from live.changed, keeps it through a heartbeat, and drops it when Palazzo does', async () => {
+    const h = harness(true);
+    h.client.start();
+    await settle();
+    h.push(event(1, 'snapshot', { state: state(1, true, { onAir: false }) }));
+    await settle();
+
+    h.push(event(2, 'live.changed', { onAir: false, rejected: 'no-audio' }));
+    await settle();
+    expect(h.statuses.at(-1)).toMatchObject({
+      live: { onAir: false, rejected: 'no-audio' },
+    });
+
+    h.push(event(3, 'heartbeat', { liquidsoapSequence: 3, liveOnAir: false }));
+    await settle();
+    expect(h.client.getStatus().live).toEqual({
+      onAir: false,
+      rejected: 'no-audio',
+    });
+
+    const before = h.statuses.length;
+    h.push(event(4, 'live.changed', { onAir: false }));
+    await settle();
+    expect(h.statuses.length).toBe(before + 1);
+    expect(h.client.getStatus().live).toEqual({ onAir: false });
+    h.client.stop();
+  });
+
+  it('drops it when a heartbeat says the input is on air', async () => {
+    const h = harness(true);
+    h.client.start();
+    await settle();
+    h.push(
+      event(1, 'snapshot', {
+        state: state(1, true, { onAir: false, rejected: 'no-audio' }),
+      }),
+    );
+    await settle();
+    expect(h.client.getStatus().live).toEqual({
+      onAir: false,
+      rejected: 'no-audio',
+    });
+
+    h.push(event(2, 'heartbeat', { liquidsoapSequence: 2, liveOnAir: true }));
+    await settle();
+    expect(h.client.getStatus().live).toEqual({ onAir: true });
+    h.client.stop();
+  });
+
+  it('reads a reason it does not know as no refusal', async () => {
+    const h = harness(true);
+    h.client.start();
+    await settle();
+    h.push(
+      event(1, 'snapshot', {
+        state: {
+          ...state(1, true),
+          live: { onAir: false, rejected: 'something-else' },
+        },
+      }),
+    );
+    await settle();
+    expect(h.client.getStatus().live).toEqual({ onAir: false });
+    h.push(
+      event(2, 'live.changed', { onAir: false, rejected: 'something-else' }),
+    );
+    await settle();
+    expect(h.client.getStatus().live).toEqual({ onAir: false });
     h.client.stop();
   });
 });

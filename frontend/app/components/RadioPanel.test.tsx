@@ -2712,7 +2712,7 @@ it("keeps the desk up for a playing song with no token and for sounders that end
 describe("the fallback label and the live input", () => {
   const strip = () => screen.getByRole("region", { name: "On air" });
 
-  function withLive(programType: string, live?: { onAir: boolean }) {
+  function withLive(programType: string, live?: { onAir: boolean; rejected?: string }) {
     const p = props();
     p.programSongPlayback = null;
     p.fixtureData!.logs = [];
@@ -2741,6 +2741,20 @@ describe("the fallback label and the live input", () => {
     const region = withLive("both", { onAir: false });
     expect(region).not.toHaveAttribute("data-state", "fallback");
     expect(within(region).queryByText("Fallback playlist on air")).toBeNull();
+  });
+
+  it("says a refused live input in words, only while Palazzo reports it", () => {
+    withLive("radio", { onAir: false, rejected: "no-audio" });
+    expect(screen.getByText("Live input rejected: no usable audio")).toHaveAttribute("role", "status");
+  });
+
+  it.each([
+    ["an older Palazzo", { onAir: false }],
+    ["a reason this desk does not know", { onAir: false, rejected: "something-else" }],
+    ["no reading", undefined],
+  ])("shows no refusal line for %s", (_name, live) => {
+    withLive("radio", live);
+    expect(screen.queryByText(/Live input rejected/)).toBeNull();
   });
 
   it("never names the fallback from a reading the backend left out", () => {
