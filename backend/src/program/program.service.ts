@@ -4425,7 +4425,11 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     console.log(
       `[ProgramService] forwardStopSongToRadio → calling radioService.stopSong for ${programId}`,
     );
-    await this.radioService.stopSong(programId);
+    // The newest playback the engine knows, so the stop is not a no-op right after a command (gaulatti/palazzo#84).
+    await this.radioService.stopSong(
+      programId,
+      this.songExecutionEngine.activeSongPlaybackId(programId) ?? undefined,
+    );
   }
 
   /**
