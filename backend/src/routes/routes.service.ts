@@ -3,7 +3,9 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  type OnModuleInit,
 } from '@nestjs/common';
 import type { SourceRoute as SourceRouteRow } from '@prisma/client';
 import { PrismaService } from '../prisma.service';
@@ -82,7 +84,9 @@ function requireVersion(body: unknown): number {
  * turned on only by `take`, which asks `TAKE_GATE` first and changes every source or none.
  */
 @Injectable()
-export class RoutesService {
+export class RoutesService implements OnModuleInit {
+  private readonly logger = new Logger(RoutesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly programs: ProgramService,
@@ -285,7 +289,15 @@ export class RoutesService {
     return result.value;
   }
 
-  /** Tells every stream what changed, and answers with the routes as they are now. */
+  /** The bus gauge from the stored routes, once the process starts (gaulatti/alcantara#903). */
+  async onModuleInit(): Promise<void> {
+    await this.countBuses();
+  }
+
+  /**
+   * Tells every stream what changed, and answers with the routes as they are now. The on-air list follows Program audio
+   * (gaulatti/alcantara#903), so its streams send it again too.
+   */
   private async changed(programId: string, rows: SourceRouteRow[]) {
     const current = await this.get(programId);
     this.programs.broadcastUpdate(programId, {
@@ -294,7 +306,25 @@ export class RoutesService {
       version: current.version,
       routes: rows.map(toRoute),
     });
+    this.webrtc.onAirChanged(programId);
+    await this.countBuses();
     return current;
+  }
+
+  /** Counts the routed sources on each bus across all programs. A failed count keeps the last values: it never fails a change. */
+  private async countBuses(): Promise<void> {
+    try {
+      const [program, preview] = await Promise.all([
+        this.prisma.sourceRoute.count({ where: { programAudio: true } }),
+        this.prisma.sourceRoute.count({ where: { previewAudio: true } }),
+      ]);
+      this.metrics.setAudioBusSources('program', program);
+      this.metrics.setAudioBusSources('preview', preview);
+    } catch {
+      this.logger.warn(
+        'The audio bus count could not be read; the gauge keeps its last values.',
+      );
+    }
   }
 
   /** Each guest slot's connection, from the call room; unknown when the room can't be read. */

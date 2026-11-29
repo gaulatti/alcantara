@@ -114,8 +114,10 @@ A source's Preview and Program route lives outside scenes ([#899](https://github
   - on the Program output, a slotted guest whose route has its Program picture off is hidden in place (kept warm, so
     a TAKE shows it at once);
   - the Preview monitor is not routed;
-  - the audio fields are stored and served; the Preview and Program buses that make them heard are
-    [#903](https://github.com/gaulatti/alcantara/issues/903);
+  - on the radio, a guest whose slot has a route is on air while its Program audio is on, cued or not; a guest with
+    no route is on air by its cue, as before ([#903](https://github.com/gaulatti/alcantara/issues/903)). The on-air
+    list (`GET /webrtc/on-air` and its stream) applies the rule, so the contribution worker and the dead-air watchdog
+    follow it, and a routes change sends the list again within moments;
   - `audioFollowsVideo` is stored; its effect is [#904](https://github.com/gaulatti/alcantara/issues/904).
   - A source still needs a slot in the active scene to appear: routing does not place it.
 - **API** (`program.operate` to change, `program.read` to read; program-scoped like `stage`):
@@ -131,7 +133,8 @@ A source's Preview and Program route lives outside scenes ([#899](https://github
   for each source. One source not ready refuses the whole TAKE (409, with the answers) and nothing changes. What
   ready means is in "Readiness for TAKE" above ([#900](https://github.com/gaulatti/alcantara/issues/900)).
 - **Realtime:** every change emits `routes_changed` (`{ programId, version, routes }`) on the program's streams. The
-  public stream carries the Program fields only. `POST /webrtc/renderer-state` carries `programRoutes` for renderers.
+  public stream carries the Program fields only. `POST /webrtc/renderer-state` carries `programRoutes` for renderers:
+  each routed source's Program video and audio, and its Preview audio for the return router's Preview bus.
 - **On `/calls`:** the Routes panel lists each source with Preview video and audio, its Program state, Off Program,
   AFV and TAKE routes. The scene TAKE is separate, and the two never change each other.
 - **Audio buses** ([#903](https://github.com/gaulatti/alcantara/issues/903)): the return router publishes two more
@@ -151,6 +154,9 @@ A source's Preview and Program route lives outside scenes ([#899](https://github
 - **Metrics:**
   - `alcantara_routes_changes_total{action}`, where action is `preview`, `program_off`, `take` or `take_refused`;
   - `alcantara_routes_take_gate_total{result}`, the gate's answer per source: `ready`, `not_ready` or `unchecked`.
+  - `alcantara_audio_bus_sources{bus}`, a gauge of the routed sources on each bus across all programs: `program`
+    (Program audio on) or `preview` (Preview audio on). It is recounted on every routes change and at start; an
+    unrouted guest cued live is on air too and is counted by `alcantara_webrtc_on_air_guests`.
 
 ## Public output
 

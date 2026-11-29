@@ -68,6 +68,7 @@ const broadcasts: Array<{ programId: string; data: any }> = [];
       useValue: {
         // No call room here: guests read as unknown.
         listParticipants: () => Promise.reject(new Error('LiveKit off')),
+        onAirChanged: () => undefined,
       },
     },
     {

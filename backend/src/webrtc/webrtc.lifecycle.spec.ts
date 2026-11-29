@@ -897,7 +897,12 @@ describe('WebrtcService invitation/session and LiveKit boundary', () => {
     ]);
     expect(f.prisma.sourceRoute.findMany).toHaveBeenCalledWith({
       where: { programId: 'news' },
-      select: { sourceKey: true, programVideo: true, programAudio: true },
+      select: {
+        sourceKey: true,
+        previewAudio: true,
+        programVideo: true,
+        programAudio: true,
+      },
       orderBy: { sourceKey: 'asc' },
     });
   });

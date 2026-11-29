@@ -2,6 +2,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { RoutesService, externalOnline, guestOnline } from './routes.service';
 import { NoReadinessTakeGate } from './take-gate';
+import { ManagedMetricsService } from '../observability/managed-metrics.service';
 
 // gaulatti/alcantara#899: the parts the HTTP spec can't reach (no call room there, and a program that exists).
 function service(
@@ -21,6 +22,7 @@ function service(
     sourceRoute: {
       findMany: jest.fn().mockResolvedValue([]),
       upsert: jest.fn(),
+      count: jest.fn().mockResolvedValue(0),
     },
     guestInvitation: {
       findMany: jest
@@ -31,6 +33,7 @@ function service(
     $transaction: jest.fn((run: (tx: unknown) => unknown) => run(prisma)),
   };
   const webrtc = {
+    onAirChanged: jest.fn(),
     listParticipants: jest.fn().mockResolvedValue(
       overrides.participants ?? {
         participants: [
@@ -41,15 +44,20 @@ function service(
       },
     ),
   };
+  const metrics = new ManagedMetricsService();
   const routes = new RoutesService(
     prisma as never,
     { broadcastUpdate: jest.fn() } as never,
     webrtc as never,
-    { recordRoutesChange: jest.fn(), recordRoutesTakeGate: jest.fn() } as never,
+    metrics,
     new NoReadinessTakeGate(),
   );
-  return { routes, prisma };
+  return { routes, prisma, webrtc, metrics };
 }
+const gauge = async (metrics: ManagedMetricsService) =>
+  (await metrics.render(''))
+    .split('\n')
+    .filter((line) => line.startsWith('alcantara_audio_bus_sources{'));
 
 describe('RoutesService (gaulatti/alcantara#899)', () => {
   it("reads each guest's connection from the call room", async () => {
@@ -164,5 +172,54 @@ describe('RoutesService design metadata under unresolved imports', () => {
         Object,
       ]);
     });
+  });
+});
+
+describe('RoutesService audio buses (gaulatti/alcantara#903)', () => {
+  it('counts the routed sources on each bus at start, from 0', async () => {
+    const { routes, prisma, metrics } = service();
+    expect(await gauge(metrics)).toEqual([
+      'alcantara_audio_bus_sources{bus="program"} 0',
+      'alcantara_audio_bus_sources{bus="preview"} 0',
+    ]);
+    prisma.sourceRoute.count.mockResolvedValueOnce(2).mockResolvedValueOnce(5);
+    await routes.onModuleInit();
+    expect(prisma.sourceRoute.count).toHaveBeenCalledWith({
+      where: { programAudio: true },
+    });
+    expect(prisma.sourceRoute.count).toHaveBeenCalledWith({
+      where: { previewAudio: true },
+    });
+    expect(await gauge(metrics)).toEqual([
+      'alcantara_audio_bus_sources{bus="program"} 2',
+      'alcantara_audio_bus_sources{bus="preview"} 5',
+    ]);
+  });
+
+  it('recounts and tells the on-air streams on every change, and keeps the last count when it cannot read', async () => {
+    const { routes, prisma, webrtc, metrics } = service();
+    prisma.sourceRoute.upsert.mockImplementation(
+      ({ create }: { create: Record<string, unknown> }) => ({
+        ...create,
+        previewVideo: false,
+        previewAudio: false,
+        audioFollowsVideo: false,
+        updatedAt: new Date('2026-11-29T00:00:00Z'),
+      }),
+    );
+    prisma.sourceRoute.count.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+    await routes.take('p', { version: 3, sourceKeys: ['guest:4'] });
+    expect(webrtc.onAirChanged).toHaveBeenCalledWith('p');
+    expect(await gauge(metrics)).toContain(
+      'alcantara_audio_bus_sources{bus="program"} 1',
+    );
+
+    prisma.sourceRoute.count.mockRejectedValue(new Error('database away'));
+    await expect(
+      routes.take('p', { version: 3, sourceKeys: ['guest:4'] }),
+    ).resolves.toMatchObject({ programId: 'p' });
+    expect(await gauge(metrics)).toContain(
+      'alcantara_audio_bus_sources{bus="program"} 1',
+    );
   });
 });

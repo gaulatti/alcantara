@@ -46,6 +46,8 @@ function row(overrides: Record<string, unknown>) {
 
 function serviceWith(invitation: ReturnType<typeof row>) {
   const prisma = {
+    // No guest slot has a route here (gaulatti/alcantara#903): the cue alone decides.
+    sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
     guestInvitation: {
       findFirst: jest.fn(() => Promise.resolve(invitation)),
       update: jest.fn(() => Promise.resolve(invitation)),
@@ -92,6 +94,8 @@ describe('the guest heartbeat carries the guest own cue state', () => {
   it('agrees with the on-air list for the same stored row', async () => {
     const stored = row({});
     const prisma = {
+      // No guest slot has a route here (gaulatti/alcantara#903): the cue alone decides.
+      sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
       guestInvitation: {
         findFirst: jest.fn(() => Promise.resolve(stored)),
         // The on-air list's query: the row qualifies only when its cue is live for the session it is in.
@@ -197,6 +201,8 @@ describe('a rejoin after a lapse answers standby', () => {
       activeSessionUntil: null,
     });
     const prisma = {
+      // No guest slot has a route here (gaulatti/alcantara#903): the cue alone decides.
+      sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
       guestInvitation: {
         findFirst: jest.fn(() => Promise.resolve(store)),
         findUnique: jest.fn(() => Promise.resolve(store)),
@@ -252,6 +258,8 @@ describe('a rejoin after a lapse answers standby', () => {
       activeSessionId: 'session-b',
     });
     const prisma = {
+      // No guest slot has a route here (gaulatti/alcantara#903): the cue alone decides.
+      sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
       guestInvitation: {
         findFirst: jest.fn(
           ({ where }: { where: { id: string; activeSessionId: string } }) =>
