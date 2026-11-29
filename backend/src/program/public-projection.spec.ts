@@ -39,6 +39,21 @@ describe('public projection', () => {
     ).toEqual([{ stingerId: 2, stinger: null }]);
   });
 
+  it("sends a scene's external source, and nothing for a scene without one", () => {
+    expect(
+      projectPublicScene({ id: 1, externalSourceId: 'abc', teamId: 7 }),
+    ).toEqual({
+      id: 1,
+      layout: { componentType: undefined },
+      chyronText: null,
+      metadata: null,
+      externalSourceId: 'abc',
+    });
+    expect(
+      projectPublicScene({ id: 1, externalSourceId: null }),
+    ).not.toHaveProperty('externalSourceId');
+  });
+
   it('cuts a sequence with no items, drops items that are not records, and stops at the deepest nesting', () => {
     expect(projectPublicSongSequence({ mode: 'manual' })).toEqual({
       mode: 'manual',

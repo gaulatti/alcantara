@@ -531,6 +531,33 @@ describe("the layouts that stack several components", () => {
     expect(stub("StreamWall").suspended).toBe(true);
   });
 
+  const sourceScene = () => ({
+    ...sceneOf(["video-stream"], {
+      "video-stream": {
+        sourceUrl: "https://x.example/v.m3u8",
+        objectFit: "contain",
+      },
+    }),
+    externalSourceId: "abc",
+  });
+
+  it("shows a scene's external source instead of its URL, with its sound even as a renderer", async () => {
+    await show(sourceScene(), { search: "?renderer=1" });
+    expect(stub("WebrtcGuestSource")).toMatchObject({
+      programId: "main",
+      participantIdentity: "source-abc",
+      objectFit: "contain",
+      channelGain: 1,
+    });
+    expect(stub("WebrtcGuestSource").suppressAudio).toBeUndefined();
+    expect(view.container.querySelector('[data-stub="VideoStream"]')).toBeNull();
+  });
+
+  it("mutes the external source on a confidence monitor", async () => {
+    await show(sourceScene(), { search: "?confidence=program" });
+    expect(stub("WebrtcGuestSource").channelGain).toBe(0);
+  });
+
   it("keeps the guest's own sound off when the page is a renderer", async () => {
     await show(sceneOf(["webrtc-guest"]), { search: "?renderer=1" });
     expect(stub("WebrtcGuestSource").suppressAudio).toBe(true);
@@ -1226,6 +1253,24 @@ describe("per-source routes on the Program output", () => {
   afterEach(() => {
     window.location.hash = "";
     window.sessionStorage.clear();
+  });
+
+  it("hides and mutes a scene's external source whose Program picture is off", async () => {
+    const id = "2b1f6c1e-8a52-4a53-9d3e-0c9a1f4b7d10";
+    serveRoutes(() =>
+      Response.json({
+        programId: "main",
+        routes: [],
+        programRoutes: [
+          { sourceKey: `external:${id}`, programVideo: false, programAudio: false },
+        ],
+      }),
+    );
+    await show({ ...sceneOf(["video-stream"]), externalSourceId: id });
+    await advance(10);
+    expect(wrapper().getAttribute("data-route-hidden")).toBe("true");
+    expect(wrapper().style.visibility).toBe("hidden");
+    expect(stub("WebrtcGuestSource").channelGain).toBe(0);
   });
 
   it("hides a routed guest whose Program picture is off, in place, and shows it when a routes change turns it on", async () => {

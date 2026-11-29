@@ -34,7 +34,10 @@ function pick(source: Value, fields: readonly string[]): Value {
   return picked;
 }
 
-/** A scene as the on-air pages read it: its id, its component, its chyron and its whole metadata. */
+/**
+ * A scene as the on-air pages read it: its id, its component, its chyron, its whole metadata, and its external
+ * source when it has one (a scene without one is sent as before).
+ */
 export function projectPublicScene(value: unknown): Value | null {
   if (!isRecord(value)) return null;
   return {
@@ -46,6 +49,9 @@ export function projectPublicScene(value: unknown): Value | null {
     },
     chyronText: value.chyronText ?? null,
     metadata: value.metadata ?? null,
+    ...(value.externalSourceId
+      ? { externalSourceId: value.externalSourceId }
+      : {}),
   };
 }
 

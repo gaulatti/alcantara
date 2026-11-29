@@ -5,6 +5,19 @@ import { CreateSourceForm } from './CreateSourceForm';
 import { authFetch } from '../../services/api';
 
 vi.mock('../../services/api', () => ({ authFetch: vi.fn() }));
+// Bleecker's Select is a popover jsdom cannot open; the form only needs its value and change.
+vi.mock('@gaulatti/bleecker', async (original) => ({
+  ...(await original<typeof import('@gaulatti/bleecker')>()),
+  Select: ({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) => (
+    <select aria-label="Type" value={value} onChange={(event) => onChange(event.target.value)}>
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  ),
+}));
 
 const programs = () => new Response(JSON.stringify([{ programId: 'main' }, { programId: 'second' }]));
 const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
@@ -48,6 +61,20 @@ describe('adding a source', () => {
     });
     expect(onCreated).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('status')).toHaveTextContent('Added Pool feed to main, second.');
+  });
+
+  it('registers an MP4 when that type is chosen, and can untick a program again', async () => {
+    render(<CreateSourceForm currentProgramId="main" onCreated={onCreated} />);
+    await press('Add source');
+    fill();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Type' }), { target: { value: 'mp4' } });
+    fireEvent.click(screen.getByLabelText('second'));
+    fireEvent.click(screen.getByLabelText('second'));
+    await press('Add');
+    expect(JSON.parse(vi.mocked(authFetch).mock.calls[0][1]?.body as string)).toMatchObject({
+      transport: 'mp4',
+      programIds: ['main'],
+    });
   });
 
   it('needs at least one program', async () => {

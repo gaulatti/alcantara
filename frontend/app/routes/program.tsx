@@ -5,7 +5,7 @@ import { useSSE } from '../hooks/useSSE';
 import { useTransparentDocument } from '../hooks/useTransparentDocument';
 import { apiUrl } from '../utils/apiBaseUrl';
 import { pageRendererKey } from '../utils/rendererKey';
-import { applyRoutesChanged, guestShownOnProgram, parseProgramRoutes, type ProgramRouteMap } from '../components/routes/programRoutes';
+import { applyRoutesChanged, externalShownOnProgram, guestShownOnProgram, parseProgramRoutes, type ProgramRouteMap } from '../components/routes/programRoutes';
 import {
   BroadcastLayout,
   Ticker,
@@ -1729,7 +1729,27 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                     kenBurns={props.kenBurns}
                   />
                 );
-              case 'video-stream':
+              case 'video-stream': {
+                // A scene bound to an external source shows its participant in the program's room, not the URL.
+                if (scene.externalSourceId) {
+                  const routedOff = Boolean(options?.routeGuests) && !externalShownOnProgram(programRoutes, scene.externalSourceId);
+                  return (
+                    <div
+                      key={componentType}
+                      className='h-full w-full'
+                      data-route-hidden={routedOff ? 'true' : undefined}
+                      style={routedOff ? { visibility: 'hidden' } : undefined}
+                    >
+                      <WebrtcGuestSource
+                        programId={programId}
+                        participantIdentity={`source-${scene.externalSourceId}`}
+                        objectFit={props.objectFit}
+                        showStatus={props.showStatus}
+                        channelGain={options?.forceStreamMuted || routedOff ? 0 : resolvedStreamMasterVolume}
+                      />
+                    </div>
+                  );
+                }
                 return (
                   <VideoStream
                     key={componentType}
@@ -1742,6 +1762,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                     objectFit={props.objectFit}
                   />
                 );
+              }
               case 'stream-wall':
                 return (
                   <StreamWall
