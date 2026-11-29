@@ -80,6 +80,23 @@ services:
         max-size: '10m'
         max-file: '3'
 
+  # gaulatti/alcantara#896: the network Ingress runs in. It restricts Ingress egress to public addresses, apart from
+  # this project's own network; Ingress has no right to change the rules. Nothing is published.
+  ingress-net:
+    build: ./ingress-net
+    image: alcantara-ingress-net:local
+    container_name: alcantara-livekit-ingress-net
+    profiles: ['ingress']
+    cap_add: ['NET_ADMIN']
+    healthcheck:
+      test: ['CMD-SHELL', 'test -f /tmp/restricted && iptables -C OUTPUT -d 10.0.0.0/8 -j REJECT']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    cpus: 0.1
+    mem_limit: 64m
+    restart: always
+
   ingress:
     image: livekit/ingress:v1.5.0
     container_name: alcantara-livekit-ingress
@@ -89,12 +106,11 @@ services:
       INGRESS_CONFIG_FILE: /etc/ingress.yaml
     volumes:
       - ${ALCANTARA_SERVICE_DIR:-/services/alcantara}/ingress.yaml:/etc/ingress.yaml:ro
-    ports:
-      - '8080:8080/tcp'
-      - '7885:7885/udp'
-      - '127.0.0.1:8081:8081/tcp'
-      - '127.0.0.1:8082:8082/tcp'
+    # Ingress's network is ingress-net's. WHIP from outside is not set up: nothing is published.
+    network_mode: 'service:ingress-net'
     depends_on:
+      ingress-net:
+        condition: service_healthy
       livekit:
         condition: service_healthy
       redis:

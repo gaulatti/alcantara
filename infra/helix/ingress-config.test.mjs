@@ -60,6 +60,20 @@ test("production starts Ingress only by hand, with limits", () => {
   assert.doesNotMatch(read("livekit-up.sh"), /ingress/);
 });
 
+test("Ingress runs in a network that restricts its egress, and publishes nothing", () => {
+  const compose = read("compose.livekit.yml");
+  const block = (name) => new RegExp(`\\n {2}${name}:\\n((?: {4}.*\\n|\\s*\\n)+)`).exec(compose)[1];
+  assert.match(block("ingress"), /network_mode: 'service:ingress-net'/);
+  assert.doesNotMatch(block("ingress"), /\n {4}ports:|cap_add/);
+  assert.match(block("ingress-net"), /cap_add: \['NET_ADMIN'\]/);
+  assert.doesNotMatch(block("ingress-net"), /\n {4}ports:/);
+  const rules = read("ingress-net/restrict-egress.sh");
+  for (const range of ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7"])
+    assert.ok(rules.includes(range), range);
+  // The gateway is refused before the local network is allowed.
+  assert.ok(rules.indexOf('-d "$gateway" -j REJECT') < rules.indexOf('-d "$subnet" -j ACCEPT'));
+});
+
 test("the local stack runs Ingress against its own LiveKit and Redis", () => {
   const compose = read("../../compose.yml");
   const block = /\n {2}ingress:\n((?: {4}.*\n|\s*\n)+)/.exec(compose)[1];
