@@ -180,9 +180,9 @@ describeWithDatabase('deploy candidate (PostgreSQL e2e)', () => {
 
   it('loads a mid-song radio program without writing to it', async () => {
     // The engine read the program at start-up (its state is in memory)...
-    const engine = app.get(SongExecutionEngine) as unknown as {
-      radioProgramIds: Set<string>;
-    };
+    const engine = app.get<{ radioProgramIds: Set<string> }>(
+      SongExecutionEngine,
+    );
     expect(engine.radioProgramIds.has(programId)).toBe(true);
     await request(app.getHttpServer()).get('/').expect(200);
     // ...and nothing about the program, its settings or the as-run log moved.

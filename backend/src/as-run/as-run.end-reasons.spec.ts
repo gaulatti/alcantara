@@ -1267,7 +1267,9 @@ describe('a song Palazzo could not load', () => {
         reason: 'timeout',
       }),
     );
-    expect(s.metrics.recordSongRequestFailure).toHaveBeenCalledWith('timeout');
+    expect(
+      Reflect.get(s.metrics, 'recordSongRequestFailure'),
+    ).toHaveBeenCalledWith('timeout');
     s.asRun.onModuleDestroy();
   });
 
@@ -1284,7 +1286,9 @@ describe('a song Palazzo could not load', () => {
     requestFailed(s, command.requestId);
     await settle();
     expect(s.radioService.playSong.mock.calls.length).toBe(sent);
-    expect(s.metrics.recordSongRequestFailure).not.toHaveBeenCalled();
+    expect(
+      Reflect.get(s.metrics, 'recordSongRequestFailure'),
+    ).not.toHaveBeenCalled();
     s.asRun.onModuleDestroy();
   });
 });

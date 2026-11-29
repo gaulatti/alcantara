@@ -263,7 +263,7 @@ describe('NowPlayingPublisherService coverage', () => {
       const { service, prisma, transport } = build();
       await service.publishPlayback('main', basePlayback());
       expect(transport.sent).toEqual([]);
-      expect(service['logger'].warn).toHaveBeenCalledWith(
+      expect(Reflect.get(service['logger'], 'warn')).toHaveBeenCalledWith(
         'Now-playing publish skipped for main: no enabled consumers',
       );
       expect(prisma.nowPlayingConsumer.findMany).toHaveBeenCalledWith({
@@ -356,7 +356,7 @@ describe('NowPlayingPublisherService coverage', () => {
         'main',
         basePlayback({ audioUrl: 'https://a.test/s.mp3', title: 'Named' }),
       );
-      expect(service['logger'].warn).toHaveBeenCalledWith(
+      expect(Reflect.get(service['logger'], 'warn')).toHaveBeenCalledWith(
         'Now-playing artwork lookup failed for Named: Error: db down',
       );
     });
@@ -369,7 +369,7 @@ describe('NowPlayingPublisherService coverage', () => {
         'main',
         basePlayback({ audioUrl: 'https://a.test/s.mp3' }),
       );
-      expect(service['logger'].warn).toHaveBeenCalledWith(
+      expect(Reflect.get(service['logger'], 'warn')).toHaveBeenCalledWith(
         'Now-playing artwork lookup failed for unknown track: Error: db down',
       );
     });
@@ -380,7 +380,7 @@ describe('NowPlayingPublisherService coverage', () => {
       const { service, transport } = build();
       await service.publishStopped('main');
       expect(transport.sent).toEqual([]);
-      expect(service['logger'].warn).toHaveBeenCalledWith(
+      expect(Reflect.get(service['logger'], 'warn')).toHaveBeenCalledWith(
         'Now-playing publish skipped for main: no enabled consumers',
       );
     });
@@ -433,7 +433,7 @@ describe('NowPlayingPublisherService coverage', () => {
         'now_playing',
         'ok',
       );
-      expect(service['logger'].log).toHaveBeenCalledWith(
+      expect(Reflect.get(service['logger'], 'log')).toHaveBeenCalledWith(
         'Now-playing publish succeeded for main/c1: 200',
       );
     });
@@ -451,7 +451,7 @@ describe('NowPlayingPublisherService coverage', () => {
         'now_playing',
         'network',
       );
-      expect(service['logger'].error).toHaveBeenCalledWith(
+      expect(Reflect.get(service['logger'], 'error')).toHaveBeenCalledWith(
         'Now-playing publish failed for main/c1: network',
       );
     });
@@ -472,14 +472,14 @@ describe('NowPlayingPublisherService coverage', () => {
         'now_playing',
         'http_status',
       );
-      expect(service['logger'].error).toHaveBeenCalledWith(
+      expect(Reflect.get(service['logger'], 'error')).toHaveBeenCalledWith(
         'Now-playing publish failed for main/c1: http_status 500',
       );
     });
 
     it('delivers without metrics configured', async () => {
       const service = await run({ status: 204 });
-      expect(service['logger'].log).toHaveBeenCalledWith(
+      expect(Reflect.get(service['logger'], 'log')).toHaveBeenCalledWith(
         'Now-playing publish succeeded for main/c1: 204',
       );
     });

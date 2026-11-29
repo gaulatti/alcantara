@@ -53,13 +53,13 @@ describe('AuthController', () => {
     expect(
       Reflect.getMetadata(
         REQUIRED_PERMISSION_KEY,
-        AuthController.prototype.getMe,
+        Reflect.get(AuthController.prototype, 'getMe'),
       ),
     ).toBe(ALCANTARA_PERMISSIONS.access);
     expect(
       Reflect.getMetadata(
         REQUIRED_PERMISSION_KEY,
-        AuthController.prototype.issueRealtimeTicket,
+        Reflect.get(AuthController.prototype, 'issueRealtimeTicket'),
       ),
     ).toBe(ALCANTARA_PERMISSIONS.program.read);
   });

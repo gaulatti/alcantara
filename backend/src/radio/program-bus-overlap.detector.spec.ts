@@ -274,7 +274,7 @@ describe('ProgramBusOverlapDetector', () => {
     );
     jest.restoreAllMocks();
 
-    const odd = setup(jest.fn(() => Promise.reject('not an error')));
+    const odd = setup(jest.fn().mockRejectedValue('not an error'));
     odd.detector.observe(P, started('a'));
     odd.detector.observe(P, started('b'));
     await advance(PROGRAM_BUS_OVERLAP_ALLOWANCE_MS);
@@ -296,7 +296,7 @@ describe('ProgramBusOverlapDetector', () => {
     const thrower = {
       type: 'track.ended',
       get data(): never {
-        throw 'not an error';
+        throw 'not an error' as unknown;
       },
     };
     detector.observe(P, thrower as never);

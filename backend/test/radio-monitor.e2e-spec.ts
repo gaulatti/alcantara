@@ -92,9 +92,9 @@ describe('authenticated Program audio relay (e2e)', () => {
     );
     await app.listen(0, '127.0.0.1');
     origin = await app.getUrl();
-    const session = await (
+    const session = (await (
       await fetch(`${origin}/__test/session?identity=operator-a`)
-    ).json();
+    ).json()) as { accessToken: string };
     headers = { Authorization: `Bearer ${session.accessToken}` };
   });
   afterAll(async () => {
@@ -107,7 +107,10 @@ describe('authenticated Program audio relay (e2e)', () => {
       headers,
     });
     expect(response.status).toBe(201);
-    return response.json();
+    return (await response.json()) as {
+      streamPath: string;
+      expiresInMs: number;
+    };
   };
 
   it('requires a real local session with radio.read and a station-bound unexpired media grant', async () => {
@@ -118,9 +121,9 @@ describe('authenticated Program audio relay (e2e)', () => {
         })
       ).status,
     ).toBe(401);
-    const viewer = await (
+    const viewer = (await (
       await fetch(`${origin}/__test/session?identity=viewer`)
-    ).json();
+    ).json()) as { accessToken: string };
     expect(
       (
         await fetch(`${origin}/radio/station/monitor-ticket`, {

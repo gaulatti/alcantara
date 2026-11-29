@@ -239,16 +239,19 @@ describe('the rundown shadow', () => {
     return f;
   };
   const flush = () => jest.advanceTimersByTimeAsync(0);
-  const shadow = async (metrics: RadioMetricsService) =>
-    Object.fromEntries(
-      (await metrics.render())
-        .split('\n')
-        .filter((line) => line.startsWith('alcantara_rundown_shadow_total{'))
-        .map((line) => {
-          const [, field, result, count] =
-            /field="(\w+)",result="(\w+)"\} (\d+)/.exec(line)!;
-          return [`${field}:${result}`, Number(count)];
-        }),
+  const shadow = (metrics: RadioMetricsService) =>
+    Promise.resolve(
+      Object.fromEntries(
+        metrics
+          .render()
+          .split('\n')
+          .filter((line) => line.startsWith('alcantara_rundown_shadow_total{'))
+          .map((line) => {
+            const [, field, result, count] =
+              /field="(\w+)",result="(\w+)"\} (\d+)/.exec(line)!;
+            return [`${field}:${result}`, Number(count)];
+          }),
+      ),
     );
   let warn: jest.SpyInstance;
 
@@ -484,7 +487,9 @@ describe('the rundown shadow', () => {
     f.prisma.programState.findUnique.mockImplementation(
       async (args: ShadowArgs) =>
         args?.select?.activeSceneId
-          ? Promise.reject('not an error')
+          ? Promise.resolve().then(() => {
+              throw 'not an error' as unknown;
+            })
           : read(args),
     );
     await f.service.start('news');

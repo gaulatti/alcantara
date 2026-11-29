@@ -60,8 +60,11 @@ function build(testAuthEnabled = false) {
   return { guard, pompeii, testAuth };
 }
 
-const realtimeTicket = AuthController.prototype.issueRealtimeTicket;
-const me = AuthController.prototype.getMe;
+const realtimeTicket = Reflect.get(
+  AuthController.prototype,
+  'issueRealtimeTicket',
+);
+const me = Reflect.get(AuthController.prototype, 'getMe');
 
 describe('PompeiiAuthorizationGuard session tokens', () => {
   it.each([
@@ -162,7 +165,7 @@ describe('PompeiiAuthorizationGuard session tokens', () => {
 
   it('keeps public routes public whatever the header carries', async () => {
     const { guard, pompeii } = build();
-    const events = ProgramController.prototype.events;
+    const events = Reflect.get(ProgramController.prototype, 'events');
     for (const authorization of [undefined, `Bearer ${accessTokenShaped}`]) {
       const { context } = contextFor(events, ProgramController, authorization);
       await expect(guard.canActivate(context)).resolves.toBe(true);

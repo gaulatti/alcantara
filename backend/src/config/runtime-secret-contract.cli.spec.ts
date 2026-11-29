@@ -87,7 +87,7 @@ describe('runtime secret contract command', () => {
     Object.defineProperty(process, 'stdin', {
       configurable: true,
       get() {
-        throw 'not an error';
+        throw 'not an error' as unknown;
       },
     });
     // eslint-disable-next-line @typescript-eslint/no-require-imports

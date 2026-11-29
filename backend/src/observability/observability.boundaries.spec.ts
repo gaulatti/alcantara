@@ -21,7 +21,7 @@ describe('observability public failure and redaction boundaries', () => {
       expect(() => guard.canActivate(context)).toThrow(
         ServiceUnavailableException,
       );
-      expect(context.switchToHttp).not.toHaveBeenCalled();
+      expect(Reflect.get(context, 'switchToHttp')).not.toHaveBeenCalled();
       expect(read).toHaveBeenCalledWith(
         '/run/secrets/alcantara-metrics-token',
         'utf8',

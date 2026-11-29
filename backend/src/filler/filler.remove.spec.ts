@@ -74,7 +74,7 @@ describe('removing the radio filler', () => {
     expect(
       Reflect.getMetadata(
         REQUIRED_PERMISSION_KEY,
-        FillerController.prototype.removeRadio,
+        Reflect.get(FillerController.prototype, 'removeRadio'),
       ),
     ).toBe(ALCANTARA_PERMISSIONS.broadcast.manage);
   });
@@ -119,7 +119,7 @@ describe('removing the television filler', () => {
     expect(
       Reflect.getMetadata(
         REQUIRED_PERMISSION_KEY,
-        FillerController.prototype.removeTelevision,
+        Reflect.get(FillerController.prototype, 'removeTelevision'),
       ),
     ).toBe(ALCANTARA_PERMISSIONS.broadcast.manage);
   });

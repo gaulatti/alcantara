@@ -29,7 +29,7 @@ describe('SongReanalysisController (gaulatti/alcantara#235)', () => {
     expect(
       Reflect.getMetadata(
         REQUIRED_PERMISSION_KEY,
-        SongReanalysisController.prototype.requestReanalysis,
+        Reflect.get(SongReanalysisController.prototype, 'requestReanalysis'),
       ),
     ).toBe(ALCANTARA_PERMISSIONS.song.manage);
   });

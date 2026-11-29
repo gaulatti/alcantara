@@ -701,7 +701,7 @@ describe('ProgramService part 3 (scene/media/stinger/instant/stream)', () => {
       jest.spyOn(service, 'stopProgramSceneInstant').mockImplementation(((
         ...args: unknown[]
       ) => {
-        order.push(`stop:${args[1]}`);
+        order.push(`stop:${String(args[1])}`);
         return Promise.resolve({});
       }) as any);
       jest.spyOn(service, 'takeProgramSceneInstant').mockImplementation((() => {

@@ -17,7 +17,10 @@ describe('TestAuthController', () => {
 
   it('is a public route', () => {
     expect(
-      Reflect.getMetadata(IS_PUBLIC_KEY, TestAuthController.prototype.session),
+      Reflect.getMetadata(
+        IS_PUBLIC_KEY,
+        Reflect.get(TestAuthController.prototype, 'session'),
+      ),
     ).toBe(true);
   });
 

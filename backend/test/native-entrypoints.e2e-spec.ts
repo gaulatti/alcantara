@@ -24,7 +24,14 @@ describe('native command entry points and real local migration transactions', ()
       join(__dirname, 'fixtures/production-runtime-secret.json'),
       'utf8',
     ),
-  );
+  ) as Record<
+    | 'palazzoAllowedUrls'
+    | 'alanaControlToken'
+    | 'alanaControlUrl'
+    | 'externalSourceConfigCurrentVersion'
+    | 'externalSourceConfigKeys',
+    string
+  >;
 
   beforeAll(async () => {
     const database = new URL(
@@ -103,8 +110,10 @@ describe('native command entry points and real local migration transactions', ()
         __coverage__?: Record<string, unknown>;
       };
       const coverage = createCoverageMap(instrumented.__coverage__ ?? {});
-      coverage.merge(JSON.parse(readFileSync(coverageFile, 'utf8')));
-      instrumented.__coverage__ = JSON.parse(JSON.stringify(coverage));
+      coverage.merge(JSON.parse(readFileSync(coverageFile, 'utf8')) as unknown);
+      instrumented.__coverage__ = JSON.parse(
+        JSON.stringify(coverage),
+      ) as Record<string, unknown>;
     }
     return result;
   }

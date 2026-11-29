@@ -3001,7 +3001,9 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
           ?.audioUrl !== stored.audioUrl)
     )
       return false;
-    const { bootId: _bootId, songId, ...queued } = stored;
+    const { songId, ...queued } = stored;
+    // The boot id belongs to the stored copy, not to the announcement.
+    delete (queued as { bootId?: unknown }).bootId;
     state.announcement = {
       ...queued,
       status: 'accepted',

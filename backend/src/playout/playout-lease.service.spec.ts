@@ -125,7 +125,7 @@ describe('PlayoutLease', () => {
       throw new Error('boom');
     });
     lease.whenActive(() => {
-      throw 'plain';
+      throw 'plain' as unknown;
     });
     lease.whenActive(() => order.push('after'));
     lease.start();
@@ -346,8 +346,8 @@ describe('PlayoutLease closing a broken connection', () => {
     });
     lease.start();
     await jest.advanceTimersByTimeAsync(LEASE_ATTEMPT_MS);
-    expect(broken.end).toHaveBeenCalledTimes(1);
+    expect(Reflect.get(broken, 'end')).toHaveBeenCalledTimes(1);
     await expect(lease.beforeApplicationShutdown()).resolves.toBeUndefined();
-    expect(broken.end).toHaveBeenCalledTimes(2);
+    expect(Reflect.get(broken, 'end')).toHaveBeenCalledTimes(2);
   });
 });

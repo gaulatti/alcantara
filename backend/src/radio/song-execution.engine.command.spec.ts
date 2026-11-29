@@ -432,7 +432,7 @@ describe('SongExecutionEngine voice track commands', () => {
       Promise.resolve({
         ok: true,
         playbackRequestId: args[4],
-        introPlaybackId: `${args[4]}:intro`,
+        introPlaybackId: `${String(args[4])}:intro`,
       }),
     );
     manual(ctx, { voice: VOICE });
