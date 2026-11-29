@@ -13,20 +13,28 @@ describe('source pan contract', () => {
     expect(parseSourceKey(value)).toBe(expected);
   });
 
-  it.each(['guest:0', 'guest:7', 'guest:01', 'guest-lucia', `external:${UUID.toUpperCase()}`, 42, null])(
-    'refuses %p',
-    (value) => {
-      expect(parseSourceKey(value)).toBeNull();
-    },
-  );
+  it.each([
+    'guest:0',
+    'guest:7',
+    'guest:01',
+    'guest-lucia',
+    `external:${UUID.toUpperCase()}`,
+    42,
+    null,
+  ])('refuses %p', (value) => {
+    expect(parseSourceKey(value)).toBeNull();
+  });
 
   it.each([-1, 0, 0.25, 1])('accepts pan %p', (value) => {
     expect(parsePan(value)).toBe(value);
   });
 
-  it.each([-1.01, 1.01, Number.NaN, Infinity, '0', null])('refuses pan %p rather than clamping', (value) => {
-    expect(parsePan(value)).toBeNull();
-  });
+  it.each([-1.01, 1.01, Number.NaN, Infinity, '0', null])(
+    'refuses pan %p rather than clamping',
+    (value) => {
+      expect(parsePan(value)).toBeNull();
+    },
+  );
 });
 
 describe('SourcePanService', () => {
@@ -34,7 +42,11 @@ describe('SourcePanService', () => {
     const prisma = {
       sourcePan: {
         findMany: jest.fn(async () => [
-          { sourceKey: 'guest:2', pan: -0.5, updatedAt: new Date('2026-11-28T10:00:00Z') },
+          {
+            sourceKey: 'guest:2',
+            pan: -0.5,
+            updatedAt: new Date('2026-11-28T10:00:00Z'),
+          },
         ]),
         upsert: jest.fn(async ({ create }: { create: { pan: number } }) => ({
           pan: create.pan,
@@ -48,10 +60,18 @@ describe('SourcePanService', () => {
   it('lists stored pans for one program, scoped by programId', async () => {
     const { service, prisma } = build();
     const result = await service.list('show-1');
-    expect(prisma.sourcePan.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { programId: 'show-1' } }));
+    expect(prisma.sourcePan.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { programId: 'show-1' } }),
+    );
     expect(result).toEqual({
       programId: 'show-1',
-      pans: [{ sourceKey: 'guest:2', pan: -0.5, updatedAt: '2026-11-28T10:00:00.000Z' }],
+      pans: [
+        {
+          sourceKey: 'guest:2',
+          pan: -0.5,
+          updatedAt: '2026-11-28T10:00:00.000Z',
+        },
+      ],
     });
   });
 
@@ -59,22 +79,32 @@ describe('SourcePanService', () => {
     const { service, prisma } = build();
     const saved = await service.set('show-1', 'guest:3', 0.75);
     expect(prisma.sourcePan.upsert).toHaveBeenCalledWith({
-      where: { programId_sourceKey: { programId: 'show-1', sourceKey: 'guest:3' } },
+      where: {
+        programId_sourceKey: { programId: 'show-1', sourceKey: 'guest:3' },
+      },
       create: { programId: 'show-1', sourceKey: 'guest:3', pan: 0.75 },
       update: { pan: 0.75 },
     });
-    expect(saved).toEqual({ sourceKey: 'guest:3', pan: 0.75, updatedAt: '2026-11-28T10:01:00.000Z' });
+    expect(saved).toEqual({
+      sourceKey: 'guest:3',
+      pan: 0.75,
+      updatedAt: '2026-11-28T10:01:00.000Z',
+    });
   });
 
   it('refuses an unknown source key without writing', async () => {
     const { service, prisma } = build();
-    await expect(service.set('show-1', 'guest:9', 0)).rejects.toThrow(BadRequestException);
+    await expect(service.set('show-1', 'guest:9', 0)).rejects.toThrow(
+      BadRequestException,
+    );
     expect(prisma.sourcePan.upsert).not.toHaveBeenCalled();
   });
 
   it('refuses an out-of-range pan without writing', async () => {
     const { service, prisma } = build();
-    await expect(service.set('show-1', 'guest:1', 1.5)).rejects.toThrow(BadRequestException);
+    await expect(service.set('show-1', 'guest:1', 1.5)).rejects.toThrow(
+      BadRequestException,
+    );
     expect(prisma.sourcePan.upsert).not.toHaveBeenCalled();
   });
 });
