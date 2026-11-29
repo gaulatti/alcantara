@@ -4,6 +4,7 @@ import { authFetch } from '../../services/api';
 import type { ProgramRoutes, SourceKey, SourceOnline, SourceRoute } from '../../models/routes';
 import { panOf } from '../../models/pan';
 import { useGuestPan } from '../calls/useGuestPan';
+import { BusMonitorControl } from './BusMonitorControl';
 
 /**
  * A program's per-source routes on /calls (gaulatti/alcantara#899): Preview video and audio set freely, Program shown
@@ -145,6 +146,7 @@ export function RoutesPanel({ programId, canOperate }: { programId: string; canO
           TAKE routes
         </Button>
       </header>
+      {canOperate ? <BusMonitorControl programId={programId} /> : null}
       {notice ? <p role='status'>{notice}</p> : null}
       {refusals.length ? (
         <ul aria-label='Not ready'>

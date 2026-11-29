@@ -5,7 +5,7 @@ import { useSSE } from '../hooks/useSSE';
 import { useTransparentDocument } from '../hooks/useTransparentDocument';
 import { apiUrl } from '../utils/apiBaseUrl';
 import { pageRendererKey } from '../utils/rendererKey';
-import { applyRoutesChanged, externalShownOnProgram, guestShownOnProgram, parseProgramRoutes, type ProgramRouteMap } from '../components/routes/programRoutes';
+import { applyRoutesChanged, externalShownOnProgram, guestHeardOnProgram, guestShownOnProgram, parseProgramRoutes, type ProgramRouteMap } from '../components/routes/programRoutes';
 import {
   BroadcastLayout,
   Ticker,
@@ -1775,6 +1775,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                 );
               case 'webrtc-guest': {
                 const routedOff = Boolean(options?.routeGuests) && !guestShownOnProgram(programRoutes, props.slotNumber);
+                const silenced = Boolean(options?.routeGuests) && !guestHeardOnProgram(programRoutes, props.slotNumber);
                 return (
                   <div
                     key={componentType}
@@ -1788,7 +1789,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                       objectFit={props.objectFit}
                       showStatus={props.showStatus}
                       suppressAudio={suppressGuestAudio}
-                      channelGain={options?.forceStreamMuted || routedOff ? 0 : resolvedStreamMasterVolume}
+                      channelGain={options?.forceStreamMuted || silenced ? 0 : resolvedStreamMasterVolume}
                     />
                   </div>
                 );

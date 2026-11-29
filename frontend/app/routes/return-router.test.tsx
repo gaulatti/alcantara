@@ -190,6 +190,8 @@ const emit = (event: string, ...args: unknown[]) =>
   act(() => {
     room().emit(event, ...args);
   });
+/** The guests' published returns, leaving out the two bus tracks (gaulatti/alcantara#903). */
+const guestMixes = () => room().published.filter((p) => p.name.startsWith("mixminus:"));
 const sourceOf = (label: string) =>
   nodes.find((n) => n.label === `source:${label}`)!;
 /** The guests' mixes, each as the list of what reaches its destination. */
@@ -239,6 +241,7 @@ const guestRoute = (
 });
 
 let routes: RouteState[] = [];
+let programRoutes: unknown[] = [];
 let tokenStatus = 200;
 let stateStatus = 200;
 let fetchCalls: { url: string; init: RequestInit }[] = [];
@@ -253,6 +256,7 @@ beforeEach(() => {
   resumes = 0;
   lk.FakeRoom.last = null;
   routes = [];
+  programRoutes = [];
   tokenStatus = 200;
   stateStatus = 200;
   fetchCalls = [];
@@ -279,7 +283,7 @@ beforeEach(() => {
       if (url.endsWith("/webrtc/return-audio-ticket")) return audioTicket();
       if (url.endsWith("/webrtc/renderer-state"))
         return stateStatus === 200
-          ? Response.json({ routes })
+          ? Response.json({ routes, programRoutes })
           : new Response(null, { status: stateStatus });
       throw new Error(`unexpected ${url}`);
     }),
@@ -511,8 +515,8 @@ it("publishes one N-1 mix per connected guest with each guest's own level and de
     screen.getByText("2 synchronized N-1 return mixes active"),
   ).toBeVisible();
   expect(
-    room()
-      .published.map((p) => p.name)
+    guestMixes()
+      .map((p) => p.name)
       .sort(),
   ).toEqual(["mixminus:guest-anna:program", "mixminus:guest-bo:master"]);
 
@@ -560,7 +564,7 @@ it("rebuilds the mixes as tracks, guests and routes change", async () => {
   expect(
     screen.getByText("1 synchronized N-1 return mix active"),
   ).toBeVisible();
-  const first = room().published[0].track as InstanceType<
+  const first = guestMixes()[0].track as InstanceType<
     typeof lk.FakeLocalAudioTrack
   >;
 
@@ -570,7 +574,7 @@ it("rebuilds the mixes as tracks, guests and routes change", async () => {
   // A track that comes and goes rewires the mix behind the guest's return; the return itself is never replaced.
   expect(room().unpublished).not.toContain(first);
   expect(first.stopped).toBe(false);
-  expect(room().published).toHaveLength(1);
+  expect(guestMixes()).toHaveLength(1);
   expect(sourceOf("anna-mic").disconnected).toBeGreaterThan(0);
   // The guest leaves: their return goes with them.
   room().remoteParticipants.delete("guest-anna");
@@ -650,7 +654,7 @@ it("does not mix while the room is disconnected, and reports a failed rebuild", 
   };
   emit("participantConnected");
   await settle();
-  expect(room().published.map((p) => p.name)).toEqual(["mixminus:guest-anna:program"]);
+  expect(guestMixes().map((p) => p.name)).toEqual(["mixminus:guest-anna:program"]);
 });
 
 it("keeps each guest's published return through rebuilds, and replaces it only when the guest changes bus", async () => {
@@ -682,7 +686,7 @@ it("leaves the room and releases audio when the page closes", async () => {
   room().remoteParticipants.set("guest-anna", { identity: "guest-anna" });
   emit("trackSubscribed", ...audioTrack("anna-mic", "t2", "mic", "guest-anna"));
   await settle();
-  const published = room().published[0].track;
+  const published = guestMixes()[0].track;
   view.unmount();
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0);
@@ -695,7 +699,7 @@ it("leaves the room and releases audio when the page closes", async () => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(200);
   });
-  expect(room().published).toHaveLength(1);
+  expect(guestMixes()).toHaveLength(1);
 });
 
 it("stops before publishing when the page closes during a rebuild", async () => {
@@ -989,7 +993,7 @@ describe("the router's diagnostics", () => {
       expect(said).toContain("[return-router] context suspended");
       expect(said).toContain("[return-router] program-audio requested");
       expect(said).toContain("[return-router] program-audio playing");
-      expect(said).toContain("[return-router] levels program=0.25 mixes=1 mixpeak=0.25");
+      expect(said).toContain("[return-router] levels program=0.25 mixes=1 mixpeak=0.25 busprogram=0.25 buspreview=0.25");
       expect(said.every((line) => line.startsWith("[return-router] ") && !/key|ticket|http/.test(line))).toBe(true);
     } finally {
       info.mockRestore();
@@ -1006,7 +1010,7 @@ describe("the router's diagnostics", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(10_000);
       });
-      expect(lines(info)).toContain("[return-router] levels program=none mixes=0 mixpeak=0");
+      expect(lines(info)).toContain("[return-router] levels program=none mixes=0 mixpeak=0 busprogram=0 buspreview=0");
       cleanup();
       info.mockClear();
 
@@ -1141,5 +1145,162 @@ describe("the return router's public output forwarding", () => {
     await act(async () => {});
     expect(asked.some((url) => url.endsWith("/webrtc/public-output-state"))).toBe(forwards);
     view.unmount();
+  });
+});
+
+describe("the Program and Preview buses (gaulatti/alcantara#903)", () => {
+  /** The destination of a published bus track, as mixFor finds a guest's. */
+  const busFor = (name: string) => {
+    const published = room().published.find((p) => p.name === name)!;
+    return nodes.find(
+      (n) =>
+        n.label === "destination" &&
+        (published.track as InstanceType<typeof lk.FakeLocalAudioTrack>).mediaTrack ===
+          (n as unknown as { stream: { getAudioTracks: () => unknown[] } }).stream.getAudioTracks()[0],
+    )!;
+  };
+  /** The level each input reaches a bus at, by its track label; absent when it does not reach it. */
+  const levelsOn = (name: string, labels: string[]) => {
+    const bus = busFor(name);
+    return Object.fromEntries(
+      labels.flatMap((label) => {
+        const gain = sourceOf(label).feeds.find(
+          (n) => n.label === "gain" && n.feeds.includes(bus),
+        ) as unknown as { gain: { value: number } } | undefined;
+        return gain ? [[label, gain.gain.value]] : [];
+      }),
+    );
+  };
+  const join = async () => {
+    for (const identity of ["guest-anna", "guest-bo", "guest-cy"])
+      room().remoteParticipants.set(identity, { identity });
+    emit("trackSubscribed", ...audioTrack("anna-mic", "t1", "mic", "guest-anna"));
+    emit("trackSubscribed", ...audioTrack("bo-mic", "t2", "mic", "guest-bo"));
+    emit("trackSubscribed", ...audioTrack("cy-mic", "t3", "mic", "guest-cy"));
+    emit("trackSubscribed", ...audioTrack("ext", "t4", "audio", "source-ext-1"));
+    emit("trackSubscribed", ...audioTrack("talk", "t5", "talkback:all", "operator-1"));
+    await settle();
+  };
+
+  it("publishes one track per bus and puts each source on the bus its route says, at its level", async () => {
+    routes = [
+      guestRoute("guest-anna", { slotNumber: 1, sourceGain: 0.5 }),
+      guestRoute("guest-bo", { slotNumber: 2 }),
+      guestRoute("guest-cy", { slotNumber: 3, onAir: true }),
+    ];
+    programRoutes = [
+      { sourceKey: "guest:1", programAudio: true, previewAudio: false },
+      { sourceKey: "guest:2", programAudio: false, previewAudio: true },
+      { sourceKey: "external:ext-1", programAudio: true, previewAudio: true },
+    ];
+    await openRouter();
+    await join();
+    expect(room().published.filter((p) => p.name.startsWith("bus:")).map((p) => p.name)).toEqual([
+      "bus:program",
+      "bus:preview",
+    ]);
+    const all = ["anna-mic", "bo-mic", "cy-mic", "ext", "talk"];
+    // Cy has no route and is cued live: on Program as before routing, never on Preview.
+    expect(levelsOn("bus:program", all)).toEqual({ "anna-mic": 0.5, "cy-mic": 1, ext: 1 });
+    expect(levelsOn("bus:preview", all)).toEqual({ "bo-mic": 1, ext: 1 });
+    // No guest's return carries a bus: a bus is never an input.
+    expect(busFor("bus:program").feeds.filter((n) => n.label !== "meter" && !n.label.startsWith("source:"))).toEqual([]);
+    expect(screen.getByText("3 synchronized N-1 return mixes active")).toBeVisible();
+  });
+
+  it("follows a routes change on the next read, and keeps its tracks through rebuilds", async () => {
+    routes = [guestRoute("guest-anna", { slotNumber: 1 })];
+    programRoutes = [{ sourceKey: "guest:1", programAudio: false, previewAudio: true }];
+    await openRouter();
+    await join();
+    expect(levelsOn("bus:program", ["anna-mic"])).toEqual({});
+    expect(levelsOn("bus:preview", ["anna-mic"])).toEqual({ "anna-mic": 1 });
+    const tracks = room().published.length;
+    programRoutes = [{ sourceKey: "guest:1", programAudio: true, previewAudio: true }];
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    await settle();
+    expect(levelsOn("bus:program", ["anna-mic"])).toEqual({ "anna-mic": 1 });
+    expect(room().published).toHaveLength(tracks);
+    expect(room().unpublished).toHaveLength(0);
+  });
+
+  it("reads the routes at once on a routes_changed event, and ignores other events", async () => {
+    class FakeEventSource {
+      static last: FakeEventSource | null = null;
+      closed = false;
+      onmessage: ((event: { data: string }) => void) | null = null;
+      constructor(readonly url: string) {
+        FakeEventSource.last = this;
+      }
+      close() {
+        this.closed = true;
+      }
+    }
+    vi.stubGlobal("EventSource", FakeEventSource);
+    const view = await openRouter("#key=fictional-renderer-key", "/return-router/news.fm");
+    await settle();
+    const source = FakeEventSource.last!;
+    expect(source.url).toMatch(/\/program\/news\.fm\/events$/);
+    const reads = () => fetchCalls.filter((call) => call.url.endsWith("/webrtc/renderer-state")).length;
+    const before = reads();
+    await act(async () => {
+      source.onmessage!({ data: "not json" });
+      source.onmessage!({ data: JSON.stringify({ type: "scene_staged" }) });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(reads()).toBe(before);
+    await act(async () => {
+      source.onmessage!({ data: JSON.stringify({ type: "routes_changed", programId: "news.fm" }) });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(reads()).toBe(before + 1);
+    stateStatus = 500;
+    await act(async () => {
+      source.onmessage!({ data: JSON.stringify({ type: "routes_changed" }) });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText("Route refresh failed; the last routes still apply. (route_refresh)")).toBeVisible();
+    view.unmount();
+    expect(source.closed).toBe(true);
+  });
+
+  it("works with a backend that serves no programRoutes: every guest is as before routing", async () => {
+    programRoutes = undefined as unknown as unknown[];
+    routes = [guestRoute("guest-anna", { slotNumber: 1, onAir: true })];
+    await openRouter();
+    await join();
+    expect(levelsOn("bus:program", ["anna-mic"])).toEqual({ "anna-mic": 1 });
+    expect(levelsOn("bus:preview", ["anna-mic"])).toEqual({});
+  });
+
+  it("logs no bus level while no bus could be published", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    try {
+      await openRouter();
+      room().localParticipant.publishTrack = async () => {
+        throw new Error("Publish refused");
+      };
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      const said = info.mock.calls.map((call) => String(call[0]));
+      expect(said.some((line) => line.endsWith("busprogram=none buspreview=none"))).toBe(true);
+    } finally {
+      info.mockRestore();
+    }
+  });
+
+  it("unpublishes both buses when the page closes", async () => {
+    const view = await openRouter();
+    await settle();
+    const buses = room().published.filter((p) => p.name.startsWith("bus:")).map((p) => p.track);
+    expect(buses).toHaveLength(2);
+    view.unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    for (const track of buses) expect(room().unpublished).toContain(track);
   });
 });

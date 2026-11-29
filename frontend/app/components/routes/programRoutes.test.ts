@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyRoutesChanged, externalShownOnProgram, guestShownOnProgram, parseProgramRoutes } from './programRoutes';
+import { applyRoutesChanged, externalShownOnProgram, guestHeardOnProgram, guestShownOnProgram, parseProgramRoutes } from './programRoutes';
 
 describe('program routes on the output page (gaulatti/alcantara#899)', () => {
   it('shows a slotted guest with no route, as before routing', () => {
@@ -16,6 +16,17 @@ describe('program routes on the output page (gaulatti/alcantara#899)', () => {
     ]);
     expect(guestShownOnProgram(routes, 2)).toBe(false);
     expect(guestShownOnProgram(routes, 3)).toBe(true);
+  });
+
+  it('hears a guest by its Program audio, apart from its picture (#903), and as before with no route', () => {
+    const routes = parseProgramRoutes([
+      { sourceKey: 'guest:2', programVideo: false, programAudio: true },
+      { sourceKey: 'guest:3', programVideo: true, programAudio: false },
+    ]);
+    expect(guestHeardOnProgram(routes, 2)).toBe(true);
+    expect(guestHeardOnProgram(routes, 3)).toBe(false);
+    expect(guestHeardOnProgram(routes, 4)).toBe(true);
+    expect(guestHeardOnProgram(routes, undefined)).toBe(true);
   });
 
   it('leaves out malformed routes', () => {

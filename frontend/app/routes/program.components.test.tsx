@@ -1313,6 +1313,30 @@ describe("per-source routes on the Program output", () => {
     expect(wrapper().getAttribute("data-route-hidden")).toBe("true");
   });
 
+  it("silences a routed guest by its Program audio and hides it by its Program video, each on its own (#903)", async () => {
+    serveRoutes(() =>
+      Response.json({
+        programId: "main",
+        routes: [],
+        programRoutes: [
+          { sourceKey: "guest:3", programVideo: true, programAudio: false },
+        ],
+      }),
+    );
+    await show(guestScene());
+    await advance(10);
+    expect(wrapper().getAttribute("data-route-hidden")).toBeNull();
+    expect(stub("WebrtcGuestSource").channelGain).toBe(0);
+
+    await emit({
+      type: "routes_changed",
+      programId: "main",
+      routes: [{ sourceKey: "guest:3", programVideo: false, programAudio: true }],
+    });
+    expect(wrapper().getAttribute("data-route-hidden")).toBe("true");
+    expect(stub("WebrtcGuestSource").channelGain).toBeGreaterThan(0);
+  });
+
   it("shows every slotted guest when the routes can't be read", async () => {
     serveRoutes(() => new Response("refused", { status: 401 }));
     await show(guestScene());

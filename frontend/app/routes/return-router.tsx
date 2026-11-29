@@ -4,6 +4,7 @@ import { useParams } from 'react-router';
 import { apiUrl } from '../utils/apiBaseUrl';
 import { isProgramFeed, preferredProgramFeed } from '../utils/programFeed';
 import { startPublicForwarder } from '../utils/publicForwarder';
+import { AUDIO_BUSES, BUS_TRACK_NAMES, busLevel, busRoutesOf, type AudioBus, type BusRoute } from '../components/routes/audioBuses';
 
 type RouteState = {
   participantIdentity: string;
@@ -111,7 +112,13 @@ export default function ReturnRouterRoute() {
     const context = new AudioContext({ latencyHint: 'interactive' });
     const inputs = new Map<string, InputTrack>();
     const mixes = new Map<string, PublishedMix>();
+    // gaulatti/alcantara#903: the Program and Preview buses, one track each for the program (`bus:program`,
+    // `bus:preview`), heard by the operator's monitor. Never part of a guest's return.
+    const buses = new Map<AudioBus, PublishedMix>();
     let routes: RouteState[] = [];
+    let busRoutes: Map<string, BusRoute> = new Map();
+    let programRoutesJson = '[]';
+    let events: EventSource | null = null;
     let rebuildTimer = 0;
     let stateTimer = 0;
     let programAudioTimer = 0;
@@ -138,6 +145,10 @@ export default function ReturnRouterRoute() {
 
     const releaseMix = async (key: string, mix: PublishedMix) => {
       mixes.delete(key);
+      await releaseTrack(mix);
+    };
+
+    const releaseTrack = async (mix: PublishedMix) => {
       mix.stages.forEach((stage) => stage.disconnect());
       await room.localParticipant.unpublishTrack(mix.track);
       mix.track.stop();
@@ -146,7 +157,31 @@ export default function ReturnRouterRoute() {
     };
 
     const unpublishMixes = async () => {
-      await Promise.all(Array.from(mixes.entries()).map(([key, mix]) => releaseMix(key, mix)));
+      await Promise.all([
+        ...Array.from(mixes.entries()).map(([key, mix]) => releaseMix(key, mix)),
+        ...Array.from(buses.values()).map((bus) => releaseTrack(bus))
+      ]);
+      buses.clear();
+    };
+
+    /** A new published mix: a destination, the meter on it, and its track under `name`. */
+    const publishMix = async (name: string): Promise<PublishedMix> => {
+      const created = context.createMediaStreamDestination();
+      const meter = context.createAnalyser();
+      meter.fftSize = 2048;
+      const metered = context.createMediaStreamSource(created.stream);
+      metered.connect(meter);
+      const track = new LocalAudioTrack(created.stream.getAudioTracks()[0]);
+      try {
+        await room.localParticipant.publishTrack(track, { name, source: Track.Source.Microphone });
+      } catch (error) {
+        // Not kept: the next rebuild publishes it again.
+        track.stop();
+        metered.disconnect();
+        created.disconnect();
+        throw error;
+      }
+      return { name, stages: [], track, destination: created, meter, metered };
     };
 
     const rebuild = async () => {
@@ -159,7 +194,7 @@ export default function ReturnRouterRoute() {
         programAudio.source.disconnect();
         programAudio.source.connect(programAudio.meter);
       }
-      for (const mix of mixes.values()) {
+      for (const mix of [...mixes.values(), ...buses.values()]) {
         mix.stages.forEach((stage) => stage.disconnect());
         mix.stages = [];
       }
@@ -189,22 +224,7 @@ export default function ReturnRouterRoute() {
         const name = wantedNames.get(route.participantIdentity)!;
         let mix = mixes.get(route.participantIdentity);
         if (!mix) {
-          const created = context.createMediaStreamDestination();
-          const meter = context.createAnalyser();
-          meter.fftSize = 2048;
-          const metered = context.createMediaStreamSource(created.stream);
-          metered.connect(meter);
-          const track = new LocalAudioTrack(created.stream.getAudioTracks()[0]);
-          try {
-            await room.localParticipant.publishTrack(track, { name, source: Track.Source.Microphone });
-          } catch (error) {
-            // Not kept: the next rebuild publishes it again.
-            track.stop();
-            metered.disconnect();
-            created.disconnect();
-            throw error;
-          }
-          mix = { name, stages: [], track, destination: created, meter, metered };
+          mix = await publishMix(name);
           mixes.set(route.participantIdentity, mix);
         }
         const { destination } = mix;
@@ -237,6 +257,22 @@ export default function ReturnRouterRoute() {
         // No program feed carries audio: the program bus is the program's own audio, when the program has it.
         const programBus = route.returnAudioBus === 'master' || route.returnAudioBus === 'program';
         if (programBus && !anyoneOnAir && programFeedsWithAudio.size === 0 && programAudio) programAudio.source.connect(destination);
+      }
+      // Each bus: every source its route puts on it, at its gain (the same per-source gain and mute as the returns).
+      for (const name of AUDIO_BUSES) {
+        let bus = buses.get(name);
+        if (!bus) {
+          bus = await publishMix(BUS_TRACK_NAMES[name]);
+          buses.set(name, bus);
+        }
+        for (const input of inputs.values()) {
+          const level = busLevel(name, input, routes, busRoutes);
+          if (level === null) continue;
+          const gain = context.createGain();
+          gain.gain.value = level;
+          input.source.connect(gain).connect(bus.destination);
+          bus.stages.push(gain);
+        }
       }
       if (!cancelled) {
         setMixCount(mixes.size);
@@ -355,9 +391,12 @@ export default function ReturnRouterRoute() {
         body: JSON.stringify({ programId })
       });
       if (!response.ok) throw new Error(`Return routing state failed (${response.status}).`);
-      const payload = (await response.json()) as { routes: RouteState[] };
-      const changed = JSON.stringify(routes) !== JSON.stringify(payload.routes);
+      const payload = (await response.json()) as { routes: RouteState[]; programRoutes?: unknown };
+      const nextProgramRoutes = JSON.stringify(payload.programRoutes ?? []);
+      const changed = JSON.stringify(routes) !== JSON.stringify(payload.routes) || nextProgramRoutes !== programRoutesJson;
       routes = payload.routes;
+      programRoutesJson = nextProgramRoutes;
+      busRoutes = busRoutesOf(payload.programRoutes);
       if (changed) scheduleRebuild();
     };
 
@@ -405,9 +444,27 @@ export default function ReturnRouterRoute() {
         keepContextRunning();
         const program = programAudio ? String(peakOf(programAudio.meter, meterBuffer)) : 'none';
         const mixPeak = Array.from(mixes.values()).reduce((peak, mix) => Math.max(peak, peakOf(mix.meter, meterBuffer)), 0);
-        diagnose(`levels program=${program} mixes=${mixes.size} mixpeak=${mixPeak}`);
+        const busPeak = (name: AudioBus) => {
+          const bus = buses.get(name);
+          return bus ? String(peakOf(bus.meter, meterBuffer)) : 'none';
+        };
+        diagnose(`levels program=${program} mixes=${mixes.size} mixpeak=${mixPeak} busprogram=${busPeak('program')} buspreview=${busPeak('preview')}`);
       }, LEVELS_EVERY_MS);
       stateTimer = window.setInterval(() => void loadRoutes().catch(() => setProblem(boundedProblem('route_refresh', 'Route refresh failed; the last routes still apply.'))), 3000);
+      // A routes change (a TAKE, Off Program, a Preview change) is read at once from the program's public stream, so
+      // the buses follow it within about a second; the poll above still catches anything the stream misses.
+      if (typeof EventSource !== 'undefined') {
+        events = new EventSource(apiUrl(`/program/${encodeURIComponent(programId)}/events`));
+        events.onmessage = (event: MessageEvent<string>) => {
+          let type: unknown = null;
+          try {
+            type = (JSON.parse(event.data) as { type?: unknown }).type;
+          } catch {
+            return;
+          }
+          if (type === 'routes_changed') void loadRoutes().catch(() => setProblem(boundedProblem('route_refresh', 'Route refresh failed; the last routes still apply.')));
+        };
+      }
       scheduleRebuild();
     };
 
@@ -421,6 +478,7 @@ export default function ReturnRouterRoute() {
       window.clearInterval(stateTimer);
       window.clearTimeout(programAudioTimer);
       window.clearInterval(levelsTimer);
+      events?.close();
       stopProgramAudio();
       stopPublicForwarder?.();
       void unpublishMixes();
@@ -442,7 +500,7 @@ export default function ReturnRouterRoute() {
           </p>
         ) : null}
         <p className='mt-6 text-xs text-white/35'>
-          This machine-only page produces a distinct Program/Monitor/Aux N-1 mix for every connected guest. The return runner opens it for every program with a guest on a call; nobody needs to open it by hand.
+          This machine-only page produces a distinct Program/Monitor/Aux N-1 mix for every connected guest, and the program's Program and Preview buses for the operator's monitor. The return runner opens it for every program with a guest on a call; nobody needs to open it by hand.
         </p>
       </div>
     </main>

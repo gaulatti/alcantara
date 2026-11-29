@@ -134,6 +134,20 @@ A source's Preview and Program route lives outside scenes ([#899](https://github
   public stream carries the Program fields only. `POST /webrtc/renderer-state` carries `programRoutes` for renderers.
 - **On `/calls`:** the Routes panel lists each source with Preview video and audio, its Program state, Off Program,
   AFV and TAKE routes. The scene TAKE is separate, and the two never change each other.
+- **Audio buses** ([#903](https://github.com/gaulatti/alcantara/issues/903)): the return router publishes two more
+  tracks per program, `bus:program` and `bus:preview`, the mix of every source its route puts on that bus, at the
+  source's own gain and mute (the same fields as the returns).
+  - A routed source is on a bus by its `programAudio` or `previewAudio`. A guest with no route is on Program while
+    cued live and never on Preview, as before routing; an external source with no route is on neither.
+  - Talkback, the host microphone and the program feeds are never on a bus, and no guest's return carries a bus, so
+    mix-minus is unchanged.
+  - The router reads a `routes_changed` from the program's public stream at once, so a TAKE is heard within about a
+    second (about 0.5 s measured locally); its 3 s poll still applies.
+  - The Routes panel's **Monitor** (Off, Program, Preview or Both) plays the chosen buses in the operator's browser.
+    It joins the call room receive-only, with the operator token, and only while a bus is chosen. It takes the
+    buses from the program's router: `return-router-<programId>`, else the newest page opened by hand.
+  - The output page's guest sound follows the source's Program audio, apart from its picture.
+  - The router's levels line adds `busprogram=` and `buspreview=`, each bus's peak (`none` before it is published).
 - **Metrics:**
   - `alcantara_routes_changes_total{action}`, where action is `preview`, `program_off`, `take` or `take_refused`;
   - `alcantara_routes_take_gate_total{result}`, the gate's answer per source: `ready`, `not_ready` or `unchecked`.

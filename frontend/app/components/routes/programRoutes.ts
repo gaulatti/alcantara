@@ -30,12 +30,23 @@ export function applyRoutesChanged(current: ProgramRouteMap, routes: unknown): P
   return next;
 }
 
+function routeOfSlot(routes: ProgramRouteMap, slotNumber: unknown) {
+  if (typeof slotNumber !== 'number') return undefined;
+  const key = `guest:${slotNumber}`;
+  return isSourceKey(key) ? routes.get(key) : undefined;
+}
+
 /** Whether a guest slot's picture shows on Program: yes with no route, else its `programVideo`. */
 export function guestShownOnProgram(routes: ProgramRouteMap, slotNumber: unknown): boolean {
-  if (typeof slotNumber !== 'number') return true;
-  const key = `guest:${slotNumber}`;
-  if (!isSourceKey(key)) return true;
-  return routes.get(key)?.programVideo ?? true;
+  return routeOfSlot(routes, slotNumber)?.programVideo ?? true;
+}
+
+/**
+ * Whether a guest slot's sound is heard on Program: yes with no route, else its `programAudio`, so the output's guest
+ * audio follows the Program bus (gaulatti/alcantara#903), apart from the picture.
+ */
+export function guestHeardOnProgram(routes: ProgramRouteMap, slotNumber: unknown): boolean {
+  return routeOfSlot(routes, slotNumber)?.programAudio ?? true;
 }
 
 /** The same rule for an external source's picture, by its id. */
