@@ -21,9 +21,12 @@ describe('source pan decorator metadata', () => {
     jest.isolateModules(() => {
       jest.doMock(mocked, () => ({}));
       const loaded = require(path) as Record<string, object>;
-      expect(Reflect.getMetadata('design:paramtypes', loaded[name])).toEqual([
-        Object,
-      ]);
+      // The service takes two collaborators; only the mocked one falls back.
+      expect(
+        (
+          Reflect.getMetadata('design:paramtypes', loaded[name]) as unknown[]
+        )[0],
+      ).toBe(Object);
     });
   });
 });

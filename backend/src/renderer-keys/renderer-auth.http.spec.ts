@@ -57,6 +57,7 @@ describe('renderer credential on every calls endpoint (HTTP)', () => {
           useValue: {
             guestInvitation: { findMany: jest.fn(() => Promise.resolve([])) },
             sourceRoute: { findMany: jest.fn(() => Promise.resolve([])) },
+            sourcePan: { findMany: jest.fn(() => Promise.resolve([])) },
           },
         },
         {

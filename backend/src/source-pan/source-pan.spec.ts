@@ -193,7 +193,7 @@ describe('source pan routes', () => {
   it('refuses a request with no body, writing nothing', async () => {
     const upsert = jest.fn();
     const controller = new SourcePanController(
-      new SourcePanService({ sourcePan: { upsert } } as never),
+      new SourcePanService({ sourcePan: { upsert } } as never, {} as never),
     );
     await expect(
       controller.set('show-1', 'guest:1', undefined as never),

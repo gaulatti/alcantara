@@ -837,8 +837,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
         }
         setProgramRoutes((current) => applyRoutesChanged(current, data.routes));
       } else if (data.type === 'pans_changed') {
-        const eventProgramId = typeof data.programId === 'string' ? data.programId : '';
-        if (eventProgramId && eventProgramId !== programId) {
+        if (data.programId !== programId) {
           return;
         }
         setProgramPans(parseProgramPans(data.pans));
