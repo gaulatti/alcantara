@@ -603,7 +603,11 @@ export class RadioMcpTools {
           `Stops the song playing on program ${programId} (${live.liveText}). The radio will be silent and the filler covers until someone resumes the rotation; automatic rotation turns manual.`,
         recoverable: true,
         run: async (args) => {
-          await this.radio.stopSong(args.program_id);
+          // The newest playback the engine knows, so the stop is not a no-op right after a command (gaulatti/palazzo#84).
+          await this.radio.stopSong(
+            args.program_id,
+            this.engine.activeSongPlaybackId(args.program_id) ?? undefined,
+          );
           this.engine.handleStopSong(args.program_id);
           return { ok: true };
         },

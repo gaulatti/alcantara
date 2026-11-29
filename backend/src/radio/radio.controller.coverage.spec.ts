@@ -14,7 +14,11 @@ function build() {
     stopAllInstants: jest.fn(),
     getPalazzoStatus: jest.fn(),
   };
-  const engine = { handleManualSong: jest.fn(), handleStopSong: jest.fn() };
+  const engine = {
+    handleManualSong: jest.fn(),
+    handleStopSong: jest.fn(),
+    activeSongPlaybackId: jest.fn().mockReturnValue(null),
+  };
   const nowPlaying = { listConsumers: jest.fn(), replaceConsumers: jest.fn() };
   const telemetry = {
     handleRadioSettingsChanged: jest.fn(),
@@ -259,7 +263,7 @@ describe('RadioController coverage', () => {
   it('stops the song on the radio and the engine', async () => {
     const { controller, radio, engine } = build();
     await expect(controller.stopSong('p')).resolves.toEqual({ ok: true });
-    expect(radio.stopSong).toHaveBeenCalledWith('p');
+    expect(radio.stopSong).toHaveBeenCalledWith('p', undefined);
     expect(engine.handleStopSong).toHaveBeenCalledWith('p');
   });
 
