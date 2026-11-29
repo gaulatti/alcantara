@@ -1611,6 +1611,17 @@ describe('RadioService coverage', () => {
       );
     });
 
+    it('names the playback the engine gave without reading Palazzo (gaulatti/palazzo#69)', async () => {
+      const { service, palazzo } = build();
+      await service.stopSong('p', 'engine-B');
+      expect(palazzo.getPlaybackState).not.toHaveBeenCalled();
+      expect(palazzo.stopSong).toHaveBeenCalledWith(
+        'http://palazzo:3100',
+        'p',
+        'engine-B',
+      );
+    });
+
     it('stops unscoped when the song on air cannot be read or nothing is on air', async () => {
       const { service, palazzo } = build();
       palazzo.getPlaybackState.mockRejectedValueOnce(new Error('down'));
