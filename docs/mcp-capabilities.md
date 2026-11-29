@@ -929,6 +929,17 @@ on the operator's own device and has no capability; Cue next and Clear cue arm o
 
 Parity with the desk, as of the MCP parity audit: cue a guest live and wrap them is `webrtc_control_participant` with type `cue` (live, wrap, standby). The on-air list is `get_on_air` `webrtc_health` is the desk's call-chain health line, and `webrtc_list_participants` gives each guest's cue (`cueState`), studio-sound state (`returnReaching`) and whether they are waiting (`screening`). Host "Mic on air" can be taken off by `webrtc_host_mic_off`, which mutes the published track on the server. Turning it on remotely has no capability: the microphone is published from the browser, and that stays a separate decision.
 
+## Call recording (gaulatti/alcantara#897)
+
+Parity with the calls desk's **Record sources** and **Stop recording** ([calls.md](calls.md#recording)). These record
+the sources in a program's call room; the `recording_*` capabilities are the program recording, a different thing.
+
+| Capability | Permission | Tier | What it does |
+|---|---|---|---|
+| `webrtc_call_recording_status` | `alcantara:webrtc:read` | R | The latest call recording of a program and each of its files with participant, source, status and object key. No media or links. |
+| `webrtc_call_recording_start` | `alcantara:webrtc:operate` | A | Starts recording every source in the call room, including later ones (dry run, then confirm). |
+| `webrtc_call_recording_stop` | `alcantara:webrtc:operate` | A | Stops the open recording (dry run, then confirm). |
+
 ## A program's source routes (gaulatti/alcantara#899)
 
 File: `backend/src/mcp/capabilities/routes.ts`, registered in `RoutesModule`. Each row is the `/calls` page's Routing
