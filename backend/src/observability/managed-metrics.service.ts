@@ -470,6 +470,7 @@ export class ManagedMetricsService {
   private readonly webrtcJoins: Counter<'client' | 'result'>;
   private readonly webrtcIcePaths: Counter<'client' | 'path'>;
   private readonly webrtcDrops: Counter;
+  private readonly callChatMessages: Counter;
   private readonly webrtcRoomAdmissionRemovals: Counter;
   private readonly returnRouterPolls: Counter;
   private readonly returnRoutersWanted: Gauge;
@@ -739,6 +740,12 @@ export class ManagedMetricsService {
     this.webrtcDrops = new Counter({
       name: 'alcantara_webrtc_drops_total',
       help: 'Guest calls lost after connecting, not ended by the guest or the studio.',
+      registers: [this.registry],
+    });
+    this.callChatMessages = new Counter({
+      name: 'alcantara_webrtc_chat_messages_total',
+      help: 'Call chat messages by bounded author, thread and result.',
+      labelNames: ['author', 'thread', 'result'],
       registers: [this.registry],
     });
     this.webrtcRoomAdmissionRemovals = new Counter({
@@ -1256,6 +1263,14 @@ export class ManagedMetricsService {
 
   recordWebrtcIcePath(client: WebrtcClient, path: WebrtcIcePath): void {
     this.webrtcIcePaths.inc({ client, path });
+  }
+
+  recordCallChatMessage(
+    author: 'studio' | 'guest',
+    thread: 'general' | 'direct',
+    result: 'sent' | 'rejected',
+  ): void {
+    this.callChatMessages.labels(author, thread, result).inc();
   }
 
   recordWebrtcDrops(count: number): void {

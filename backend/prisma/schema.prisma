@@ -878,6 +878,22 @@ model GuestInvitation {
   @@index([programId, expiresAt])
 }
 
+/// The call chat (gaulatti/alcantara#895): one row per message. No `invitationId` is the program's general chat;
+/// with one it is the one-to-one thread between the studio and that guest.
+model CallChatMessage {
+  id           Int      @id @default(autoincrement())
+  programId    String
+  invitationId String?
+  /// The guest who wrote it; null when the studio did.
+  authorId     String?
+  authorName   String
+  body         String
+  createdAt    DateTime @default(now())
+
+  @@index([programId, id])
+  @@index([authorId, createdAt])
+}
+
 model GuestCommand {
   id             String          @id @default(uuid())
   invitationId   String

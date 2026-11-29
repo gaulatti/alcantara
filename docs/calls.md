@@ -5,7 +5,6 @@ production on 2026-11-28.
 
 ## Not built
 
-- **Chat**, general or producer one-to-one. The studio can send a guest a private message; a guest cannot write back.
 - **Guest screen share.** A guest sends a camera and a microphone only.
 - **Recording of calls.** Nothing records the call room, a guest or a source: no LiveKit Egress runs, and no part of
   Alcántara writes call media. The console's Program recording controls drive Alana's recorder
@@ -14,6 +13,26 @@ production on 2026-11-28.
 - **External sources through LiveKit Ingress** (RTMP, WHIP, HLS, SRT). The registry exists
   ([external-source-registry.md](external-source-registry.md)); the Ingress service is defined but not run
   ([infra/README.md](../infra/README.md)).
+
+## Chat
+
+The studio and guests can write to each other during a production (gaulatti/alcantara#895). It is kept in the database,
+so it is still there after a reload or a reconnect. The console shows it on `/calls`, the guest on their call page.
+
+- **Everyone** is the program's general chat: the studio and every admitted guest. A guest sees what was said since
+  they were admitted.
+- **One-to-one:** each guest has a thread with the studio (the guest's tab is "Studio"). A guest still waiting to be
+  admitted has this thread only.
+- Guests appear by their invitation's name and the studio as "Studio"; no operator identity reaches a guest page.
+- A message is one line of 1 to 500 characters, shown as plain text. A guest sends at most 20 a minute.
+- Reading needs the calls read permission, writing the calls operate permission. A guest's routes are authorized by
+  their call session alone, and what they see is decided from that session, never from the request.
+
+Routes: `GET`/`POST /webrtc/chat` (studio), `POST /webrtc/session/chat` and `/webrtc/session/chat/send` (guest). A list
+is the newest 100 messages the caller may see; the pages poll every 3 s. Against a backend without these routes the
+pages show no chat. Metric: `alcantara_webrtc_chat_messages_total{author,thread,result}`, with `author`
+`studio`/`guest`, `thread` `general`/`direct`, `result` `sent`/`rejected`. The private direction a studio sends from a
+guest's strip is separate and unchanged. Not covered: attachments, editing or deleting, retention.
 
 ## Architecture
 
