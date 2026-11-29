@@ -2,11 +2,12 @@ import { ALCANTARA_PERMISSIONS } from '../../auth/permissions';
 import { SongReanalysisMcpTools } from './song-reanalysis';
 
 const reanalysis = {
-  onAir: jest.fn(
-    async (ids: number[]) =>
+  onAir: jest.fn((ids: number[]) =>
+    Promise.resolve(
       new Map(ids.map((id) => [id, id === 9 ? ['radio-1'] : []])),
+    ),
   ),
-  request: jest.fn(async () => ({ requested: 2, skipped: [] })),
+  request: jest.fn(() => Promise.resolve({ requested: 2, skipped: [] })),
 };
 const tools = new SongReanalysisMcpTools(
   reanalysis as never,

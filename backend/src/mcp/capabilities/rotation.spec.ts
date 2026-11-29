@@ -21,10 +21,12 @@ const song = (n: number) => ({
 const ctx = {} as McpContext;
 
 jest.mock('./on-air', () => ({
-  loadProgramLive: jest.fn(async () => ({
-    stamp: 'radio-1',
-    liveText: 'nothing',
-  })),
+  loadProgramLive: jest.fn(() =>
+    Promise.resolve({
+      stamp: 'radio-1',
+      liveText: 'nothing',
+    }),
+  ),
 }));
 
 const unlisted = {
@@ -60,12 +62,16 @@ function setup(sequence: Record<string, unknown> | null = {}, playing = false) {
           ...sequence,
         };
   const programs = {
-    getProgramAudioBus: jest.fn(async () => ({
-      songSequence: stored,
-      sequenceVersion: 'v1',
-    })),
+    getProgramAudioBus: jest.fn(() =>
+      Promise.resolve({
+        songSequence: stored,
+        sequenceVersion: 'v1',
+      }),
+    ),
     refuseOperatorStartWhileEngineUnavailable: jest.fn(),
-    updateProgramAudioBus: jest.fn(async () => ({ sequenceVersion: 'v2' })),
+    updateProgramAudioBus: jest.fn(() =>
+      Promise.resolve({ sequenceVersion: 'v2' }),
+    ),
   };
   const radio = { refuseStartWhileEngineUnavailable: jest.fn() };
   const engine = {
@@ -73,15 +79,17 @@ function setup(sequence: Record<string, unknown> | null = {}, playing = false) {
     handleManualSong: jest.fn(),
   };
   const songs = {
-    findOne: jest.fn(async (id: number) => ({
-      id,
-      enabled: id !== 99,
-      title: 'Added',
-      artist: 'New',
-      coverUrl: null,
-      audioUrl: 'https://example.test/added.mp3',
-      durationMs: id === 8 ? null : 2000,
-    })),
+    findOne: jest.fn((id: number) =>
+      Promise.resolve({
+        id,
+        enabled: id !== 99,
+        title: 'Added',
+        artist: 'New',
+        coverUrl: null,
+        audioUrl: 'https://example.test/added.mp3',
+        durationMs: id === 8 ? null : 2000,
+      }),
+    ),
   };
   const tools = new RotationMcpTools(
     programs as never,

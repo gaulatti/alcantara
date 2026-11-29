@@ -68,50 +68,54 @@ function fixture(overrides: Record<string, unknown> = {}) {
   const prisma = {
     sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
     guestInvitation: {
-      findUnique: jest.fn<Promise<Record<string, unknown> | null>, []>(
-        async () => invitation,
+      findUnique: jest.fn<Promise<Record<string, unknown> | null>, []>(() =>
+        Promise.resolve(invitation),
       ),
-      findFirst: jest.fn<Promise<Record<string, unknown> | null>, []>(
-        async () => invitation,
+      findFirst: jest.fn<Promise<Record<string, unknown> | null>, []>(() =>
+        Promise.resolve(invitation),
       ),
       findMany: jest.fn().mockResolvedValue([]),
-      create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
-        ...invitation,
-        ...data,
-      })),
-      update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      create: jest.fn(({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          ...invitation,
+          ...data,
+        }),
+      ),
+      update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         invitation = { ...invitation, ...data };
-        return invitation;
+        return Promise.resolve(invitation);
       }),
       updateMany: jest.fn(
-        async ({
+        ({
           data,
         }: {
           data: Record<string, unknown>;
           where?: Record<string, unknown>;
         }) => {
           invitation = { ...invitation, ...data };
-          return { count: 1 };
+          return Promise.resolve({ count: 1 });
         },
       ),
     },
     guestCommand: {
-      create: jest.fn(async ({ data }: { data: CommandData }) => ({
-        id: 'command-1',
-        createdAt: new Date(),
-        ...data,
-      })),
+      create: jest.fn(({ data }: { data: CommandData }) =>
+        Promise.resolve({
+          id: 'command-1',
+          createdAt: new Date(),
+          ...data,
+        }),
+      ),
       findFirst: jest
         .fn()
         .mockResolvedValue({ id: 'command-1', invitationId: id }),
       update: jest.fn(
-        async ({
+        ({
           where,
           data,
         }: {
           where: Record<string, unknown>;
           data: Record<string, unknown>;
-        }) => ({ ...where, ...data }),
+        }) => Promise.resolve({ ...where, ...data }),
       ),
     },
     guestEvent: { create: jest.fn() },

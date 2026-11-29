@@ -158,9 +158,9 @@ describe('media assets take the team of the row they mirror, against Postgres', 
     const statements: Prisma.Sql[] = [];
     const counts = [500, 12, 0];
     const total = await fillMediaAssetTeams({
-      $executeRaw: (async (sql: Prisma.Sql) => {
+      $executeRaw: ((sql: Prisma.Sql) => {
         statements.push(sql);
-        return counts.shift() ?? 0;
+        return Promise.resolve(counts.shift() ?? 0);
       }) as never,
     });
     expect(total).toBe(512);

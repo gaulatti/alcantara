@@ -58,8 +58,8 @@ function fixture(recorder: RecorderStub) {
     },
     media: { findMany: jest.fn().mockResolvedValue([{ id: 3 }, { id: 4 }]) },
     mediaGroupItem: { count: jest.fn().mockResolvedValue(5) },
-    $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) =>
-      callback(tx),
+    $transaction: jest.fn((callback: (client: typeof tx) => unknown) =>
+      Promise.resolve(callback(tx)),
     ),
   };
   return {

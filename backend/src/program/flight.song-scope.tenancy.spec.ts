@@ -198,8 +198,8 @@ describe("log, cue, recipe and recovery songs scoped to the program's team, agai
         metrics,
         pompeii: { teamId: team },
         logger: { warn: jest.fn() },
-        programRadioFillerVersion: async () => null,
-        requireRadioSettings: async () => ({}),
+        programRadioFillerVersion: () => Promise.resolve(null),
+        requireRadioSettings: () => Promise.resolve({}),
       },
     ) as unknown as RadioService;
     await expect(
@@ -210,7 +210,7 @@ describe("log, cue, recipe and recovery songs scoped to the program's team, agai
     ).rejects.toThrow('every recovery song must be enabled');
   });
 
-  it('counts every refusal and ignores a path it does not know', async () => {
+  it('counts every refusal and ignores a path it does not know', () => {
     metrics.recordLogSongScopeRefusal('nonsense' as never);
     const rendered = metrics.render();
     for (const path of ['generate', 'validate', 'recipe', 'recovery']) {

@@ -204,11 +204,10 @@ describe('PalazzoProgramClient coverage', () => {
       client['reconnectDelayMs'] = 8000;
       client['pollTimer'] = setInterval(() => undefined, 1000);
       jest.spyOn(client as any, 'connectOnce').mockResolvedValue(true);
-      jest
-        .spyOn(client as any, 'waitForReconnect')
-        .mockImplementation(async () => {
-          client['stopped'] = true;
-        });
+      jest.spyOn(client as any, 'waitForReconnect').mockImplementation(() => {
+        client['stopped'] = true;
+        return Promise.resolve();
+      });
       await client['runSseLoop']();
       expect(metrics.recordReconnectAttempt).toHaveBeenCalledTimes(1);
       expect(client['pollTimer']).toBeNull();
@@ -219,9 +218,9 @@ describe('PalazzoProgramClient coverage', () => {
 
     it('exits when stopped while connecting', async () => {
       const { client, metrics } = build();
-      jest.spyOn(client as any, 'connectOnce').mockImplementation(async () => {
+      jest.spyOn(client as any, 'connectOnce').mockImplementation(() => {
         client['stopped'] = true;
-        return true;
+        return Promise.resolve(true);
       });
       await client['runSseLoop']();
       expect(client.getStatus().connection).toBe('connecting');
@@ -234,11 +233,10 @@ describe('PalazzoProgramClient coverage', () => {
       const polling = jest
         .spyOn(client as any, 'startPolling')
         .mockImplementation(() => undefined);
-      jest
-        .spyOn(client as any, 'waitForReconnect')
-        .mockImplementation(async () => {
-          client['stopped'] = true;
-        });
+      jest.spyOn(client as any, 'waitForReconnect').mockImplementation(() => {
+        client['stopped'] = true;
+        return Promise.resolve();
+      });
       await client['runSseLoop']();
       expect(metrics.recordReconnectFailure).toHaveBeenCalledTimes(1);
       expect(client.getStatus()).toMatchObject({
@@ -255,11 +253,10 @@ describe('PalazzoProgramClient coverage', () => {
       jest
         .spyOn(client as any, 'startPolling')
         .mockImplementation(() => undefined);
-      jest
-        .spyOn(client as any, 'waitForReconnect')
-        .mockImplementation(async () => {
-          client['stopped'] = true;
-        });
+      jest.spyOn(client as any, 'waitForReconnect').mockImplementation(() => {
+        client['stopped'] = true;
+        return Promise.resolve();
+      });
       await client['runSseLoop']();
       expect(client.getStatus().connection).toBe('unavailable');
     });
@@ -339,8 +336,9 @@ describe('PalazzoProgramClient coverage', () => {
     it('handles frames split across chunks, CRLF separators and multiple frames', async () => {
       const { client } = build();
       const handled: string[] = [];
-      jest.spyOn(client as any, 'handleFrame').mockImplementation(async (f) => {
+      jest.spyOn(client as any, 'handleFrame').mockImplementation((f) => {
         handled.push(f as string);
+        return Promise.resolve();
       });
       const encoder = new TextEncoder();
       const body = new ReadableStream<Uint8Array>({
@@ -356,8 +354,9 @@ describe('PalazzoProgramClient coverage', () => {
 
     it('cancels the reader when stopped while handling a frame', async () => {
       const { client } = build();
-      jest.spyOn(client as any, 'handleFrame').mockImplementation(async () => {
+      jest.spyOn(client as any, 'handleFrame').mockImplementation(() => {
         client['stopped'] = true;
+        return Promise.resolve();
       });
       const cancelSpy = jest.fn();
       const body = new ReadableStream<Uint8Array>({

@@ -189,7 +189,7 @@ describe("as-run scoped to the program's team, against Postgres", () => {
     expect(none.export).toEqual([false, false]);
   });
 
-  it('counts every refusal and ignores a path it does not know', async () => {
+  it('counts every refusal and ignores a path it does not know', () => {
     metrics.recordAsRunScopeRefusal('nonsense' as never);
     const rendered = metrics.render();
     for (const path of ['attribute', 'export', 'summary', 'list']) {

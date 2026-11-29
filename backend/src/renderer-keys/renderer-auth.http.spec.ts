@@ -26,12 +26,14 @@ describe('renderer credential on every calls endpoint (HTTP)', () => {
   let origin: string;
   let metrics: ManagedMetricsService;
   const keys = {
-    match: jest.fn(async (presented: string | undefined, programId: string) =>
-      presented === KEY_A
-        ? programId === 'station-a'
-          ? 'program'
-          : 'other-program'
-        : 'none',
+    match: jest.fn((presented: string | undefined, programId: string) =>
+      Promise.resolve(
+        presented === KEY_A
+          ? programId === 'station-a'
+            ? 'program'
+            : 'other-program'
+          : 'none',
+      ),
     ),
   };
 
@@ -53,13 +55,15 @@ describe('renderer credential on every calls endpoint (HTTP)', () => {
         {
           provide: PrismaService,
           useValue: {
-            guestInvitation: { findMany: jest.fn(async () => []) },
+            guestInvitation: { findMany: jest.fn(() => Promise.resolve([])) },
             sourceRoute: { findMany: jest.fn(() => Promise.resolve([])) },
           },
         },
         {
           provide: RadioMonitorService,
-          useValue: { issue: jest.fn(async () => ({ ticket: 'fictional' })) },
+          useValue: {
+            issue: jest.fn(() => Promise.resolve({ ticket: 'fictional' })),
+          },
         },
         { provide: RendererKeyService, useValue: keys },
         RendererAuthService,

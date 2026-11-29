@@ -109,37 +109,37 @@ function fixture() {
   const prisma = {
     asRunRecord: { findMany: jest.fn().mockResolvedValue([]) },
     programState: {
-      findUnique: jest.fn(async ({ where }: ShadowArgs) =>
-        where.programId === 'news' ? state : null,
+      findUnique: jest.fn(({ where }: ShadowArgs) =>
+        Promise.resolve(where.programId === 'news' ? state : null),
       ),
-      update: jest.fn(async ({ data }: { data: Record<string, unknown> }) =>
-        Object.assign(state, data),
+      update: jest.fn(({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve(Object.assign(state, data)),
       ),
     },
     flightSequence: {
       findMany: jest.fn<
         Promise<Array<Partial<ShadowSequence>>>,
         [Partial<ShadowArgs>?]
-      >(async ({ where }: Partial<ShadowArgs> = {}) =>
-        where?.scheduledAt ? [] : [sequence],
+      >(({ where }: Partial<ShadowArgs> = {}) =>
+        Promise.resolve(where?.scheduledAt ? [] : [sequence]),
       ),
-      findFirst: jest.fn(async ({ where }: ShadowArgs) =>
-        where.id === sequence.id ? sequence : null,
+      findFirst: jest.fn(({ where }: ShadowArgs) =>
+        Promise.resolve(where.id === sequence.id ? sequence : null),
       ),
-      findUnique: jest.fn(async ({ where }: ShadowArgs) =>
-        where.id === sequence.id ? sequence : null,
+      findUnique: jest.fn(({ where }: ShadowArgs) =>
+        Promise.resolve(where.id === sequence.id ? sequence : null),
       ),
-      findUniqueOrThrow: jest.fn(async () => sequence),
-      create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      findUniqueOrThrow: jest.fn(() => Promise.resolve(sequence)),
+      create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         sequence = { ...sequence, ...data };
-        return sequence;
+        return Promise.resolve(sequence);
       }),
-      update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         sequence = { ...sequence, ...data };
-        return sequence;
+        return Promise.resolve(sequence);
       }),
       updateMany: jest.fn(
-        async ({
+        ({
           where,
           data,
         }: {
@@ -150,16 +150,16 @@ function fixture() {
             where?.isRunning !== undefined &&
             where.isRunning !== sequence.isRunning
           )
-            return { count: 0 };
+            return Promise.resolve({ count: 0 });
           if (where?.scheduledAt?.not === null && !sequence.scheduledAt)
-            return { count: 0 };
+            return Promise.resolve({ count: 0 });
           if (
             where?.revision !== undefined &&
             where.revision !== sequence.revision
           )
-            return { count: 0 };
+            return Promise.resolve({ count: 0 });
           if (where?.lastStartedAt === null && sequence.lastStartedAt)
-            return { count: 0 };
+            return Promise.resolve({ count: 0 });
           sequence = {
             ...sequence,
             ...data,
@@ -167,17 +167,17 @@ function fixture() {
               ? { revision: sequence.revision + data.revision.increment }
               : {}),
           };
-          return { count: 1 };
+          return Promise.resolve({ count: 1 });
         },
       ),
       delete: jest.fn(),
     },
     song: {
-      findUnique: jest.fn<Promise<ShadowSong | null>, [ShadowArgs?]>(
-        async () => song,
+      findUnique: jest.fn<Promise<ShadowSong | null>, [ShadowArgs?]>(() =>
+        Promise.resolve(song),
       ),
-      findMany: jest.fn<Promise<Array<Partial<ShadowSong>>>, [unknown?]>(
-        async () => [song],
+      findMany: jest.fn<Promise<Array<Partial<ShadowSong>>>, [unknown?]>(() =>
+        Promise.resolve([song]),
       ),
     },
     instant: {
@@ -190,12 +190,12 @@ function fixture() {
       ]),
     },
     scene: {
-      findUnique: jest.fn<Promise<ShadowScene | null>, [ShadowArgs?]>(
-        async () => scene,
+      findUnique: jest.fn<Promise<ShadowScene | null>, [ShadowArgs?]>(() =>
+        Promise.resolve(scene),
       ),
-      update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         scene = { ...scene, ...data };
-        return scene;
+        return Promise.resolve(scene);
       }),
     },
     mediaLabel: {

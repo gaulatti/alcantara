@@ -2,11 +2,11 @@ import { ALCANTARA_PERMISSIONS } from '../../auth/permissions';
 import { RecipeMcpTools } from './recipes';
 
 const recipes = {
-  list: jest.fn(async () => []),
-  expand: jest.fn(async () => ({ items: [], issues: [] })),
-  create: jest.fn(async () => ({ id: 8 })),
-  update: jest.fn(async () => ({ rebuilt: 0 })),
-  addUse: jest.fn(async () => ({ useId: 'use_0123456789ab' })),
+  list: jest.fn(() => Promise.resolve([])),
+  expand: jest.fn(() => Promise.resolve({ items: [], issues: [] })),
+  create: jest.fn(() => Promise.resolve({ id: 8 })),
+  update: jest.fn(() => Promise.resolve({ rebuilt: 0 })),
+  addUse: jest.fn(() => Promise.resolve({ useId: 'use_0123456789ab' })),
 };
 const flights = { listFlightSequences: jest.fn() };
 const pompeii = { teamId: 9 };

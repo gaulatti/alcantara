@@ -104,21 +104,23 @@ describe("destination routes confined to the caller's team, against Postgres", (
     const live = new BroadcastDestinationsService(
       prisma,
       {
-        status: jest.fn(async () => ({
-          requestedState: 'stopped',
-          actualState: 'stopped',
-          transition: null,
-          readiness: true,
-          lastSequence: 3,
-          activeDestinations: null,
-          pendingDestinations: null,
-          destinations: [
-            { id: mineA, state: 'stopped' },
-            { id: theirs, state: 'stopped' },
-          ],
-          commandResult: null,
-          error: null,
-        })),
+        status: jest.fn(() =>
+          Promise.resolve({
+            requestedState: 'stopped',
+            actualState: 'stopped',
+            transition: null,
+            readiness: true,
+            lastSequence: 3,
+            activeDestinations: null,
+            pendingDestinations: null,
+            destinations: [
+              { id: mineA, state: 'stopped' },
+              { id: theirs, state: 'stopped' },
+            ],
+            commandResult: null,
+            error: null,
+          }),
+        ),
       } as unknown as AlanaClient,
       { recordBroadcastDestination: jest.fn() } as never,
       {} as never,
@@ -200,7 +202,9 @@ describe("destination routes confined to the caller's team, against Postgres", (
     const services = (teams: ProgramTeamAccess) =>
       new BroadcastDestinationsService(
         prisma,
-        { status: jest.fn(async () => liveState()) } as unknown as AlanaClient,
+        {
+          status: jest.fn(() => Promise.resolve(liveState())),
+        } as unknown as AlanaClient,
         { recordBroadcastDestination: jest.fn() } as never,
         {} as never,
         { cancelDeletion: jest.fn(), scheduleDeletion: jest.fn() } as never,
@@ -209,8 +213,8 @@ describe("destination routes confined to the caller's team, against Postgres", (
     const failing = new ProgramTeamAccess(
       {
         program: {
-          findUnique: jest.fn(async () => {
-            throw new Error('lookup down');
+          findUnique: jest.fn(() => {
+            return Promise.reject(new Error('lookup down'));
           }),
         },
       } as never,
@@ -272,18 +276,20 @@ describe("destination routes confined to the caller's team, against Postgres", (
     const withSelections = new BroadcastDestinationsService(
       prisma,
       {
-        status: jest.fn(async () => ({
-          requestedState: 'stopped',
-          actualState: 'stopped',
-          transition: null,
-          readiness: true,
-          lastSequence: 3,
-          activeDestinations: selection,
-          pendingDestinations: selection,
-          destinations: [],
-          commandResult: null,
-          error: null,
-        })),
+        status: jest.fn(() =>
+          Promise.resolve({
+            requestedState: 'stopped',
+            actualState: 'stopped',
+            transition: null,
+            readiness: true,
+            lastSequence: 3,
+            activeDestinations: selection,
+            pendingDestinations: selection,
+            destinations: [],
+            commandResult: null,
+            error: null,
+          }),
+        ),
       } as unknown as AlanaClient,
       { recordBroadcastDestination: jest.fn() } as never,
       {} as never,

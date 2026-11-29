@@ -388,27 +388,34 @@ describe('PalazzoMachineClient', () => {
   });
 
   it('uses private program routes for instant, mixer, state, stop, and SSE', async () => {
-    const fetchImpl = jest.fn(async (url: string, init: RequestInit) => {
+    const fetchImpl = jest.fn((url: string, init: RequestInit) => {
       if (url.endsWith('/playback/instant')) {
-        return Response.json({ ok: true, playbackRequestId: 'instant-1' });
+        return Promise.resolve(
+          Response.json({ ok: true, playbackRequestId: 'instant-1' }),
+        );
       }
-      if (url.endsWith('/playback/state')) return Response.json(state());
+      if (url.endsWith('/playback/state'))
+        return Promise.resolve(Response.json(state()));
       if (url.endsWith('/mixer')) {
-        return Response.json({
-          mainVolume: 1,
-          songVolume: 0.8,
-          instantVolume: 0.7,
-          songMuted: false,
-          instantMuted: false,
-        });
+        return Promise.resolve(
+          Response.json({
+            mainVolume: 1,
+            songVolume: 0.8,
+            instantVolume: 0.7,
+            songMuted: false,
+            instantMuted: false,
+          }),
+        );
       }
       if (url.endsWith('/playback/events')) {
-        return new Response(new ReadableStream(), {
-          headers: { 'Content-Type': 'text/event-stream' },
-        });
+        return Promise.resolve(
+          new Response(new ReadableStream(), {
+            headers: { 'Content-Type': 'text/event-stream' },
+          }),
+        );
       }
       expect(init.method).toBe('POST');
-      return Response.json({ ok: true });
+      return Promise.resolve(Response.json({ ok: true }));
     });
     const client = new PalazzoMachineClient(
       config(),
@@ -453,25 +460,31 @@ describe('PalazzoMachineClient', () => {
   });
 
   it('prepares an immutable filler and starts its exact version with ordered commands', async () => {
-    const fetchImpl = jest.fn(async (url: string) => {
+    const fetchImpl = jest.fn((url: string) => {
       if (url.endsWith('/fillers/filler-test'))
-        return Response.json({
-          version: 'filler-test',
-          status: 'ready',
-          ready: true,
-        });
+        return Promise.resolve(
+          Response.json({
+            version: 'filler-test',
+            status: 'ready',
+            ready: true,
+          }),
+        );
       if (url.endsWith('/automation/start'))
-        return Response.json({
-          lastSequence: 8,
-          readiness: true,
-          filler: { activeVersion: 'filler-test', ready: true },
-        });
-      return Response.json({
-        lastSequence: 7,
-        requestedState: 'stopped',
-        actualState: 'stopped',
-        filler: { activeVersion: null, ready: false },
-      });
+        return Promise.resolve(
+          Response.json({
+            lastSequence: 8,
+            readiness: true,
+            filler: { activeVersion: 'filler-test', ready: true },
+          }),
+        );
+      return Promise.resolve(
+        Response.json({
+          lastSequence: 7,
+          requestedState: 'stopped',
+          actualState: 'stopped',
+          filler: { activeVersion: null, ready: false },
+        }),
+      );
     });
     const metrics = new RadioMetricsService();
     const client = new PalazzoMachineClient(

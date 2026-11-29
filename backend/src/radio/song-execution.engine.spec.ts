@@ -344,11 +344,12 @@ describe('SongExecutionEngine authoritative playback', () => {
       },
     });
     radioService.playSong.mockImplementation(
-      async (_programId, _url, _title, _artist, requestId, _cover, intro) => ({
-        ok: true,
-        playbackRequestId: requestId,
-        introPlaybackId: intro?.playbackId,
-      }),
+      (_programId, _url, _title, _artist, requestId, _cover, intro) =>
+        Promise.resolve({
+          ok: true,
+          playbackRequestId: requestId,
+          introPlaybackId: intro?.playbackId,
+        }),
     );
 
     engine.handleSequenceUpdated('radio-1', SEQUENCE);
@@ -551,11 +552,12 @@ describe('SongExecutionEngine authoritative playback', () => {
       },
     });
     radioService.playSong.mockImplementation(
-      async (_programId, _url, _title, _artist, requestId, _cover, intro) => ({
-        ok: true,
-        playbackRequestId: requestId,
-        introPlaybackId: intro?.playbackId,
-      }),
+      (_programId, _url, _title, _artist, requestId, _cover, intro) =>
+        Promise.resolve({
+          ok: true,
+          playbackRequestId: requestId,
+          introPlaybackId: intro?.playbackId,
+        }),
     );
     engine.handleSequenceUpdated('radio-1', SEQUENCE);
     engine.handlePalazzoSnapshot(
@@ -1239,7 +1241,7 @@ describe('SongExecutionEngine authoritative playback', () => {
     expect(nowPlayingPublisher.publishStopped).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps manual stop distinct from appliance unavailability', async () => {
+  it('keeps manual stop distinct from appliance unavailability', () => {
     const { engine, nowPlayingPublisher } = createEngine({
       reconciled: true,
       radio: true,
@@ -1880,7 +1882,7 @@ describe('SongExecutionEngine queue persistence and restart boundaries', () => {
     expect(f.engine.getPlaybackState('radio-1')?.telemetryStale).toBe(true);
   });
 
-  it('publishes explicit stop even when no local runtime exists and forwards estimated renderer end only to Flight', async () => {
+  it('publishes explicit stop even when no local runtime exists and forwards estimated renderer end only to Flight', () => {
     const f = fixture();
     f.engine.handleStopSong('unseen');
     f.engine.handleSongEnded('radio-1');
@@ -2171,12 +2173,11 @@ describe('SongExecutionEngine intro degradation and station bumper boundaries', 
       bumperInstantIds: [11, 12],
       bumperMode: 'sequential',
     } as any);
-    f.prisma.instant.findUnique.mockImplementation(
-      async ({ where }) =>
-        ({
-          audioUrl: `https://media.test/${where.id}.mp3`,
-          name: 'Station ident',
-        }) as never,
+    f.prisma.instant.findUnique.mockImplementation(({ where }) =>
+      Promise.resolve({
+        audioUrl: `https://media.test/${where.id}.mp3`,
+        name: 'Station ident',
+      } as never),
     );
     endCurrent(f);
     await flush(20);

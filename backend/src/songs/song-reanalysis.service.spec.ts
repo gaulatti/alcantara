@@ -9,26 +9,31 @@ function build(
 ) {
   const prisma = {
     song: {
-      findMany: jest.fn(async ({ where }: any) =>
-        (where.id.in as number[]).map((id) => ({
-          id,
-          audioUrl: `https://media.test/${id}.mp3`,
-        })),
+      findMany: jest.fn(({ where }: any) =>
+        Promise.resolve(
+          (where.id.in as number[]).map((id) => ({
+            id,
+            audioUrl: `https://media.test/${id}.mp3`,
+          })),
+        ),
       ),
     },
     mediaAssetAnalysis: {
-      findMany: jest.fn(async () =>
-        (opts.analysed ?? []).map((assetId) => ({ assetId })),
+      findMany: jest.fn(() =>
+        Promise.resolve((opts.analysed ?? []).map((assetId) => ({ assetId }))),
       ),
-      updateMany: jest.fn(async ({ where }: any) => ({
-        count: where.assetId.in.length,
-      })),
+      updateMany: jest.fn(({ where }: any) =>
+        Promise.resolve({
+          count: where.assetId.in.length,
+        }),
+      ),
     },
   };
   const programs = {
-    programsHoldingSongs: jest.fn(
-      async (songs: Array<{ id: number }>) =>
+    programsHoldingSongs: jest.fn((songs: Array<{ id: number }>) =>
+      Promise.resolve(
         new Map(songs.map((song) => [song.id, opts.holding?.[song.id] ?? []])),
+      ),
     ),
   };
   const service = new SongReanalysisService(prisma as never, programs as never);

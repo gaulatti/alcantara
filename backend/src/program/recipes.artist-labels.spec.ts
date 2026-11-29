@@ -69,37 +69,44 @@ function prismaWith(
       return this;
     },
     program: {
-      findUnique: jest.fn(async () => ({ teamId: programTeamId })),
+      findUnique: jest.fn(() => Promise.resolve({ teamId: programTeamId })),
     },
     programState: {
-      findUnique: jest.fn(async () => ({ id: 1, programId: 'tv', type: 'tv' })),
-    },
-    rundownRecipe: { findFirst: jest.fn(async () => RECIPE) },
-    song: {
-      findUnique: jest.fn(async () => ({
-        id: 42,
-        artist: ' Fictional Artist ',
-        title: 'Fictional Song',
-        enabled: true,
-        audioUrl: 'https://media.example.test/a.mp3',
-        teamId: songTeamId,
-      })),
-    },
-    artistLabel: {
-      findFirst: jest.fn(
-        async ({ where }: { where: { teamId: number | null } }) =>
-          where.teamId === linkTeamId ? { labelId: 'artist-label' } : null,
+      findUnique: jest.fn(() =>
+        Promise.resolve({ id: 1, programId: 'tv', type: 'tv' }),
       ),
     },
-    mediaAssetLabel: { count: jest.fn(async () => 3) },
+    rundownRecipe: { findFirst: jest.fn(() => Promise.resolve(RECIPE)) },
+    song: {
+      findUnique: jest.fn(() =>
+        Promise.resolve({
+          id: 42,
+          artist: ' Fictional Artist ',
+          title: 'Fictional Song',
+          enabled: true,
+          audioUrl: 'https://media.example.test/a.mp3',
+          teamId: songTeamId,
+        }),
+      ),
+    },
+    artistLabel: {
+      findFirst: jest.fn(({ where }: { where: { teamId: number | null } }) =>
+        Promise.resolve(
+          where.teamId === linkTeamId ? { labelId: 'artist-label' } : null,
+        ),
+      ),
+    },
+    mediaAssetLabel: { count: jest.fn(() => Promise.resolve(3)) },
     scene: {
-      findUnique: jest.fn(async ({ where }: { where: { id: number } }) => ({
-        name: 'scene',
-        layout: {
-          componentType: where.id === 12 ? 'slideshow' : 'artist-bumper',
-        },
-        programScenes: [{ programStateId: 1 }],
-      })),
+      findUnique: jest.fn(({ where }: { where: { id: number } }) =>
+        Promise.resolve({
+          name: 'scene',
+          layout: {
+            componentType: where.id === 12 ? 'slideshow' : 'artist-bumper',
+          },
+          programScenes: [{ programStateId: 1 }],
+        }),
+      ),
     },
   };
 }
@@ -109,7 +116,7 @@ async function compile(prisma: ReturnType<typeof prismaWith>) {
     .overrideProvider(ProgramService)
     .useValue({ addEventListener: jest.fn(() => jest.fn()) })
     .overrideProvider(FlightService)
-    .useValue({ programSongDb: jest.fn(async () => prisma) })
+    .useValue({ programSongDb: jest.fn(() => Promise.resolve(prisma)) })
     .overrideProvider(RadioDaypartPlanner)
     .useValue({})
     .overrideProvider(PrismaService)

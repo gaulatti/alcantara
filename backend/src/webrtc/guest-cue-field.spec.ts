@@ -47,11 +47,11 @@ function row(overrides: Record<string, unknown>) {
 function serviceWith(invitation: ReturnType<typeof row>) {
   const prisma = {
     guestInvitation: {
-      findFirst: jest.fn(async () => invitation),
-      update: jest.fn(async () => invitation),
-      updateMany: jest.fn(async () => ({ count: 1 })),
+      findFirst: jest.fn(() => Promise.resolve(invitation)),
+      update: jest.fn(() => Promise.resolve(invitation)),
+      updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
     },
-    guestEvent: { create: jest.fn(async () => ({})) },
+    guestEvent: { create: jest.fn(() => Promise.resolve({})) },
   };
   const service = new WebrtcService(
     config(),
@@ -93,13 +93,13 @@ describe('the guest heartbeat carries the guest own cue state', () => {
     const stored = row({});
     const prisma = {
       guestInvitation: {
-        findFirst: jest.fn(async () => stored),
+        findFirst: jest.fn(() => Promise.resolve(stored)),
         // The on-air list's query: the row qualifies only when its cue is live for the session it is in.
-        findMany: jest.fn(async () => [stored]),
-        update: jest.fn(async () => stored),
-        updateMany: jest.fn(async () => ({ count: 1 })),
+        findMany: jest.fn(() => Promise.resolve([stored])),
+        update: jest.fn(() => Promise.resolve(stored)),
+        updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
       },
-      guestEvent: { create: jest.fn(async () => ({})) },
+      guestEvent: { create: jest.fn(() => Promise.resolve({})) },
     };
     const service = new WebrtcService(
       config(),
@@ -108,8 +108,8 @@ describe('the guest heartbeat carries the guest own cue state', () => {
     );
     jest
       .spyOn(service, 'authorizeFor')
-      .mockImplementation(async (_endpoint, _key, programId) =>
-        String(programId),
+      .mockImplementation((_endpoint, _key, programId) =>
+        Promise.resolve(String(programId)),
       );
     const list = await service.onAirGuests(undefined, 'main');
     const answer = await service.heartbeat(
@@ -198,19 +198,19 @@ describe('a rejoin after a lapse answers standby', () => {
     });
     const prisma = {
       guestInvitation: {
-        findFirst: jest.fn(async () => store),
-        findUnique: jest.fn(async () => store),
-        update: jest.fn(async () => store),
+        findFirst: jest.fn(() => Promise.resolve(store)),
+        findUnique: jest.fn(() => Promise.resolve(store)),
+        update: jest.fn(() => Promise.resolve(store)),
         // The returned path: the claim clears the cue to standby with no session on it.
         updateMany: jest
           .fn()
           .mockResolvedValueOnce({ count: 0 })
-          .mockImplementation(async () => {
+          .mockImplementation(() => {
             Object.assign(store, { cue: 'standby', cueSessionId: null });
-            return { count: 1 };
+            return Promise.resolve({ count: 1 });
           }),
       },
-      guestEvent: { create: jest.fn(async () => ({})) },
+      guestEvent: { create: jest.fn(() => Promise.resolve({})) },
     };
     const service = new WebrtcService(
       config(),
@@ -254,21 +254,19 @@ describe('a rejoin after a lapse answers standby', () => {
     const prisma = {
       guestInvitation: {
         findFirst: jest.fn(
-          async ({
-            where,
-          }: {
-            where: { id: string; activeSessionId: string };
-          }) =>
-            [rowA, rowB].find(
-              (candidate) =>
-                candidate.id === where.id &&
-                candidate.activeSessionId === where.activeSessionId,
-            ) ?? null,
+          ({ where }: { where: { id: string; activeSessionId: string } }) =>
+            Promise.resolve(
+              [rowA, rowB].find(
+                (candidate) =>
+                  candidate.id === where.id &&
+                  candidate.activeSessionId === where.activeSessionId,
+              ) ?? null,
+            ),
         ),
-        update: jest.fn(async () => rowA),
-        updateMany: jest.fn(async () => ({ count: 1 })),
+        update: jest.fn(() => Promise.resolve(rowA)),
+        updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
       },
-      guestEvent: { create: jest.fn(async () => ({})) },
+      guestEvent: { create: jest.fn(() => Promise.resolve({})) },
     };
     const service = new WebrtcService(
       config(),

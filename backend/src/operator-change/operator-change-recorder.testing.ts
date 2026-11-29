@@ -9,7 +9,7 @@ export type RecorderStub = OperatorChangeRecorder & {
 export function noRecorder(): RecorderStub {
   return {
     actor: jest.fn(() => null),
-    record: jest.fn(async () => undefined),
+    record: jest.fn(() => Promise.resolve(undefined)),
   } as unknown as RecorderStub;
 }
 

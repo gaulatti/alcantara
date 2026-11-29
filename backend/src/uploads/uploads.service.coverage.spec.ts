@@ -81,7 +81,7 @@ describe('UploadsService (coverage)', () => {
       expect(result.url.startsWith('https://bkt.s3.amazonaws.com/')).toBe(true);
     });
 
-    it('uses AWS_REGION first, then AWS_DEFAULT_REGION, then a blank falls back', async () => {
+    it('uses AWS_REGION first, then AWS_DEFAULT_REGION, then a blank falls back', () => {
       build({ AWS_REGION: 'eu-west-1', AWS_DEFAULT_REGION: 'ap-south-1' });
       build({ AWS_DEFAULT_REGION: 'ap-south-1' });
       build({ AWS_REGION: '   ' });

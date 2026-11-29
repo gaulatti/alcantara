@@ -438,8 +438,8 @@ describe('PalazzoProgramClient', () => {
       .mockRejectedValue(new Error('connection refused'));
     const stateFetch = jest
       .fn<Promise<Response>, []>()
-      .mockImplementation(
-        async () => new Response(JSON.stringify(state), { status: 200 }),
+      .mockImplementation(() =>
+        Promise.resolve(new Response(JSON.stringify(state), { status: 200 })),
       );
     const fetchImpl = jest.fn((url: string) =>
       url.includes('/playback/events') ? sseFailure() : stateFetch(),

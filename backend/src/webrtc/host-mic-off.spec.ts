@@ -13,7 +13,7 @@ const OTHER = 'operator-fedcba9876543210fedc-uuid';
 
 function serviceWith(
   participants: unknown[],
-  mute: jest.Mock = jest.fn(async () => ({})),
+  mute: jest.Mock = jest.fn(() => Promise.resolve({})),
 ) {
   const service = new WebrtcService(
     new ConfigService({
@@ -28,7 +28,7 @@ function serviceWith(
     new ManagedMetricsService(),
   );
   const roomService = {
-    listParticipants: jest.fn(async () => participants),
+    listParticipants: jest.fn(() => Promise.resolve(participants)),
     mutePublishedTrack: mute,
   };
   Object.defineProperty(service, 'roomService', { value: roomService });
@@ -86,8 +86,8 @@ describe('taking the host microphone off air', () => {
   it('does not report muted when LiveKit refuses the mute', async () => {
     const { service } = serviceWith(
       [{ identity: OPERATOR, tracks: [track('onair:host', 'TR_mic')] }],
-      jest.fn(async () => {
-        throw new Error('livekit down');
+      jest.fn(() => {
+        return Promise.reject(new Error('livekit down'));
       }),
     );
     await expect(service.muteHostMic('main')).rejects.toThrow();
@@ -134,10 +134,12 @@ describe('who is on air through calls, for the dead-air watchdog', () => {
       { identity: 'guest-1', tracks: [track('onair:host', 'TR_guest')] },
     ]);
     Object.defineProperty(service, 'onAirList', {
-      value: jest.fn(async () => ({
-        programId: 'main',
-        guests: ['guest-a', 'guest-b'],
-      })),
+      value: jest.fn(() =>
+        Promise.resolve({
+          programId: 'main',
+          guests: ['guest-a', 'guest-b'],
+        }),
+      ),
     });
     await expect(service.onAirPresence('main')).resolves.toEqual({
       guestsLive: 2,
@@ -151,7 +153,7 @@ describe('who is on air through calls, for the dead-air watchdog', () => {
       new Error('livekit down'),
     );
     Object.defineProperty(service, 'onAirList', {
-      value: jest.fn(async () => ({ programId: 'main', guests: [] })),
+      value: jest.fn(() => Promise.resolve({ programId: 'main', guests: [] })),
     });
     await expect(service.onAirPresence('main')).rejects.toThrow();
   });

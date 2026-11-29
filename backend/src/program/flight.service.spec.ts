@@ -102,17 +102,19 @@ describe('FlightService clocked logs', () => {
         // No later block: the fixed-start window (#788 item 4) reads it on create, and preflight must report ready
         // with no following-block warning.
         findMany: jest.fn().mockResolvedValue([]),
-        findFirst: jest.fn().mockImplementation(async () => record),
+        findFirst: jest.fn().mockImplementation(() => Promise.resolve(record)),
         updateMany: jest
           .fn()
           .mockImplementation(
-            async ({ data }: { data: { publishedAt: Date | null } }) => {
+            ({ data }: { data: { publishedAt: Date | null } }) => {
               record.publishedAt = data.publishedAt;
               record.revision += 1;
-              return { count: 1 };
+              return Promise.resolve({ count: 1 });
             },
           ),
-        findUniqueOrThrow: jest.fn().mockImplementation(async () => record),
+        findUniqueOrThrow: jest
+          .fn()
+          .mockImplementation(() => Promise.resolve(record)),
       },
       song: {
         findMany: jest.fn().mockResolvedValue([

@@ -26,17 +26,21 @@ describe('renderer credential on the program writes (HTTP)', () => {
   let app: NestFastifyApplication;
   let origin: string;
   let metrics: ManagedMetricsService;
-  const updateProgramAudioMeter = jest.fn(async () => ({ ok: true }));
-  const completeSceneCountdown = jest.fn(async () => ({
-    programId: 'station-a',
-  }));
+  const updateProgramAudioMeter = jest.fn(() => Promise.resolve({ ok: true }));
+  const completeSceneCountdown = jest.fn(() =>
+    Promise.resolve({
+      programId: 'station-a',
+    }),
+  );
   const keys = {
-    match: jest.fn(async (presented: string | undefined, programId: string) =>
-      presented === KEY_A
-        ? programId === 'station-a'
-          ? 'program'
-          : 'other-program'
-        : 'none',
+    match: jest.fn((presented: string | undefined, programId: string) =>
+      Promise.resolve(
+        presented === KEY_A
+          ? programId === 'station-a'
+            ? 'program'
+            : 'other-program'
+          : 'none',
+      ),
     ),
   };
 

@@ -36,55 +36,63 @@ function setup(
 ) {
   const prisma = {
     program: {
-      findUnique: jest.fn(async () =>
-        'program' in over ? over.program : { teamId: 5 },
+      findUnique: jest.fn(() =>
+        Promise.resolve('program' in over ? over.program : { teamId: 5 }),
       ),
     },
     programState: {
-      findUnique: jest.fn(async () => ({
-        id: 1,
-        programId: 'tv',
-        type: over.type ?? 'tv',
-      })),
-    },
-    rundownRecipe: {
-      findMany: jest.fn(async () => [ROW]),
-      findFirst: jest.fn(async () => ({ ...ROW })),
-      create: jest.fn(async ({ data }: any) => ({
-        id: 8,
-        revision: 1,
-        ...data,
-      })),
-      updateMany: jest.fn(async () => ({ count: 1 })),
-      findUniqueOrThrow: jest.fn(async () => ({ ...ROW, revision: 3 })),
-    },
-    programScene: { findFirst: jest.fn(async () => ({ id: 1 })) },
-    song: { findUnique: jest.fn(async () => ({ ...SONG })) },
-    mediaAssetLabel: { count: jest.fn(async () => 4) },
-    scene: {
-      findUnique: jest.fn(
-        async ({ where }: any): Promise<ReturnType<typeof scene> | null> =>
-          where.id === 11
-            ? scene('artist-bumper, logo')
-            : where.id === 12
-              ? scene('slideshow')
-              : scene('full-screen', [1, 2]),
+      findUnique: jest.fn(() =>
+        Promise.resolve({
+          id: 1,
+          programId: 'tv',
+          type: over.type ?? 'tv',
+        }),
       ),
     },
-    flightSequence: { findMany: jest.fn(async () => [] as any[]) },
+    rundownRecipe: {
+      findMany: jest.fn(() => Promise.resolve([ROW])),
+      findFirst: jest.fn(() => Promise.resolve({ ...ROW })),
+      create: jest.fn(({ data }: any) =>
+        Promise.resolve({
+          id: 8,
+          revision: 1,
+          ...data,
+        }),
+      ),
+      updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
+      findUniqueOrThrow: jest.fn(() =>
+        Promise.resolve({ ...ROW, revision: 3 }),
+      ),
+    },
+    programScene: { findFirst: jest.fn(() => Promise.resolve({ id: 1 })) },
+    song: { findUnique: jest.fn(() => Promise.resolve({ ...SONG })) },
+    mediaAssetLabel: { count: jest.fn(() => Promise.resolve(4)) },
+    scene: {
+      findUnique: jest.fn(
+        ({ where }: any): Promise<ReturnType<typeof scene> | null> =>
+          Promise.resolve(
+            where.id === 11
+              ? scene('artist-bumper, logo')
+              : where.id === 12
+                ? scene('slideshow')
+                : scene('full-screen', [1, 2]),
+          ),
+      ),
+    },
+    flightSequence: { findMany: jest.fn(() => Promise.resolve([] as any[])) },
   };
   const flights = {
-    programSongDb: jest.fn(async () => prisma),
-    listFlightSequences: jest.fn(async () => [] as any[]),
-    updateFlightSequence: jest.fn(async () => ({ revision: 9 })),
+    programSongDb: jest.fn(() => Promise.resolve(prisma)),
+    listFlightSequences: jest.fn(() => Promise.resolve([] as any[])),
+    updateFlightSequence: jest.fn(() => Promise.resolve({ revision: 9 })),
   };
   const metrics = {
     recordRecipeExpansion: jest.fn(),
     recordRecipeRebuild: jest.fn(),
   };
   const lookup = {
-    artistLabelFor: jest.fn(async () =>
-      over.label === undefined ? 'artist-label' : over.label,
+    artistLabelFor: jest.fn(() =>
+      Promise.resolve(over.label === undefined ? 'artist-label' : over.label),
     ),
   };
   const service = new RecipesService(
@@ -341,12 +349,14 @@ describe('RecipesService (gaulatti/alcantara#424)', () => {
     it('reports each issue', async () => {
       const { service, prisma, metrics } = setup({ label: null });
       prisma.song.findUnique.mockResolvedValueOnce({ ...SONG, enabled: false });
-      prisma.scene.findUnique.mockImplementation(async ({ where }: any) =>
-        where.id === 11
-          ? scene('')
-          : where.id === 12
-            ? scene('slideshow', [1, 2])
-            : null,
+      prisma.scene.findUnique.mockImplementation(({ where }: any) =>
+        Promise.resolve(
+          where.id === 11
+            ? scene('')
+            : where.id === 12
+              ? scene('slideshow', [1, 2])
+              : null,
+        ),
       );
       const { issues } = await service.expand('tv', 7, {
         params: { songId: 42 },
@@ -366,12 +376,14 @@ describe('RecipesService (gaulatti/alcantara#424)', () => {
 
     it('reports a slideshow scene without the slideshow component', async () => {
       const { service, prisma } = setup();
-      prisma.scene.findUnique.mockImplementation(async ({ where }: any) =>
-        where.id === 12
-          ? scene('full-screen')
-          : where.id === 11
-            ? scene('artist-bumper')
-            : scene('full-screen'),
+      prisma.scene.findUnique.mockImplementation(({ where }: any) =>
+        Promise.resolve(
+          where.id === 12
+            ? scene('full-screen')
+            : where.id === 11
+              ? scene('artist-bumper')
+              : scene('full-screen'),
+        ),
       );
       const { issues } = await service.expand('tv', 7, {
         params: { songId: 42 },

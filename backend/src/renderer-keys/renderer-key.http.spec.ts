@@ -27,12 +27,14 @@ describe('renderer key routes (HTTP)', () => {
     lastUsedAt: null,
   };
   const keys = {
-    metadata: jest.fn(async () => metadata),
-    rotate: jest.fn(async () => ({
-      key: 'alrk_fictional-key-built-in-test',
-      metadata: { ...metadata, version: 3 },
-      previousVersion: 2,
-    })),
+    metadata: jest.fn(() => Promise.resolve(metadata)),
+    rotate: jest.fn(() =>
+      Promise.resolve({
+        key: 'alrk_fictional-key-built-in-test',
+        metadata: { ...metadata, version: 3 },
+        previousVersion: 2,
+      }),
+    ),
   };
   const recorder = {
     actor: jest.fn(() => ({ principalId: 'p', via: 'console', client: null })),

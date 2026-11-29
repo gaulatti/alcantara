@@ -13,7 +13,9 @@ function build() {
       findUnique: jest.fn().mockResolvedValue({ id: 10, radioSettings: null }),
     },
     radioSettings: {
-      upsert: jest.fn().mockImplementation(async (arg: unknown) => arg),
+      upsert: jest
+        .fn()
+        .mockImplementation((arg: unknown) => Promise.resolve(arg)),
     },
   } as unknown as PrismaService & PrismaView;
   const palazzo: any = { validateBaseUrl: jest.fn((v: string) => v) };

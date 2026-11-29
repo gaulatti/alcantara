@@ -15,11 +15,13 @@ const hostTrack = {
 
 function fixtures(tracks: unknown[] = [hostTrack]) {
   const webrtc = {
-    hostMicTracks: jest.fn(async () => tracks),
-    muteHostMic: jest.fn(async () =>
-      tracks.length === 0
-        ? { status: 'no-host-mic' as const, muted: 0 }
-        : { status: 'muted' as const, muted: tracks.length },
+    hostMicTracks: jest.fn(() => Promise.resolve(tracks)),
+    muteHostMic: jest.fn(() =>
+      Promise.resolve(
+        tracks.length === 0
+          ? { status: 'no-host-mic' as const, muted: 0 }
+          : { status: 'muted' as const, muted: tracks.length },
+      ),
     ),
   };
   const spec = specNamed(
@@ -79,7 +81,9 @@ describe('webrtc_host_mic_off', () => {
 describe('the route that takes the host microphone off air', () => {
   it('calls the service for the program in the path', async () => {
     const service = {
-      muteHostMic: jest.fn(async () => ({ status: 'muted', muted: 1 })),
+      muteHostMic: jest.fn(() =>
+        Promise.resolve({ status: 'muted', muted: 1 }),
+      ),
     };
     const controller = new WebrtcController(service as never);
     await expect(controller.muteHostMic('main')).resolves.toEqual({
@@ -111,9 +115,10 @@ describe('the permission and the no-console case', () => {
         principalId: 'p',
         client: 'c',
       },
-      reauthorize: async () => ({
-        permissions: new Set(['alcantara:webrtc:read']),
-      }),
+      reauthorize: () =>
+        Promise.resolve({
+          permissions: new Set(['alcantara:webrtc:read']),
+        }),
     };
     const result = (await registry.call(
       spec,
@@ -131,11 +136,13 @@ describe('the permission and the no-console case', () => {
 
   it('with no console open, the action finds nothing, mutes nothing and leaves no intent behind', async () => {
     const webrtc = {
-      hostMicTracks: jest.fn(async () => []),
-      muteHostMic: jest.fn(async () => ({
-        status: 'no-host-mic' as const,
-        muted: 0,
-      })),
+      hostMicTracks: jest.fn(() => Promise.resolve([])),
+      muteHostMic: jest.fn(() =>
+        Promise.resolve({
+          status: 'no-host-mic' as const,
+          muted: 0,
+        }),
+      ),
     };
     const outcome = await specNamed(
       new WebrtcMcpTools(webrtc as never, {} as never, {} as never).specs(),

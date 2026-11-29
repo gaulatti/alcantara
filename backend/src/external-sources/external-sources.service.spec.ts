@@ -16,26 +16,28 @@ function harness() {
     }),
     externalSource: {
       count: jest.fn().mockResolvedValue(0),
-      create: jest.fn(async ({ data }: any) => {
+      create: jest.fn(({ data }: any) => {
         created.push(data);
-        return {
+        return Promise.resolve({
           ...data,
           programs: data.programs.create,
           createdAt: new Date(),
           updatedAt: new Date(),
-        };
+        });
       }),
       findFirst: jest.fn(),
-      update: jest.fn().mockImplementation(async ({ data }: any) => ({
-        ...data,
-        id: 'source-a',
-        teamId: 1,
-        name: 'Camera',
-        transport: 'whip',
-        programs: [],
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      })),
+      update: jest.fn().mockImplementation(({ data }: any) =>
+        Promise.resolve({
+          ...data,
+          id: 'source-a',
+          teamId: 1,
+          name: 'Camera',
+          transport: 'whip',
+          programs: [],
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }),
+      ),
       groupBy: jest.fn().mockResolvedValue([]),
     },
     externalSourceCredential: {

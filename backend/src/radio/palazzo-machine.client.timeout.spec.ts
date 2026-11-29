@@ -180,12 +180,13 @@ describe('PalazzoMachineClient request timeout', () => {
 
   it('does not bound the long-lived event stream', async () => {
     const timeouts = controlledTimeouts();
-    const fetchImpl = jest.fn(
-      async () =>
+    const fetchImpl = jest.fn(() =>
+      Promise.resolve(
         new Response('', {
           status: 200,
           headers: { 'content-type': 'text/event-stream' },
         }),
+      ),
     );
     const { client } = build(fetchImpl);
     await client.connectEvents(
@@ -227,12 +228,14 @@ describe('PalazzoMachineClient request timeout', () => {
       jest.useFakeTimers();
       let streamSignal: AbortSignal | undefined;
       const fetchImpl = jest.fn(
-        async (_url: string, init: { signal?: AbortSignal }) => {
+        (_url: string, init: { signal?: AbortSignal }) => {
           streamSignal = init.signal;
-          return new Response(new ReadableStream(), {
-            status: 200,
-            headers: { 'content-type': 'text/event-stream' },
-          });
+          return Promise.resolve(
+            new Response(new ReadableStream(), {
+              status: 200,
+              headers: { 'content-type': 'text/event-stream' },
+            }),
+          );
         },
       );
       const { client } = build(fetchImpl);

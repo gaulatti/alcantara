@@ -1114,12 +1114,13 @@ describe('ProgramTemplateService.inspect', () => {
 
   it('gives up after three redirects', async () => {
     const { service } = build();
-    service.fetchManifest.mockImplementation(
-      async () =>
+    service.fetchManifest.mockImplementation(() =>
+      Promise.resolve(
         new Response(null, {
           status: 302,
           headers: { location: '/next.json' },
         }),
+      ),
     );
     expect(await rejection(service)).toBe(
       'Template manifest redirect could not be followed safely',
@@ -1373,7 +1374,7 @@ describe('ProgramTemplateService.inspect', () => {
 
     it('allows plain http to localhost and 127.0.0.1 outside production without DNS', async () => {
       const { service } = build();
-      service.fetchManifest.mockImplementation(async () => json());
+      service.fetchManifest.mockImplementation(() => Promise.resolve(json()));
       await expect(
         service.inspect('http://localhost:3000/m.json'),
       ).resolves.toMatchObject({ templateUrl: 'http://localhost:3000/m.json' });

@@ -9,17 +9,11 @@
     "@typescript-eslint/no-unsafe-member-access": 16,
     "@typescript-eslint/no-unsafe-return": 2
   },
-  "src/as-run/as-run.commanded-song.spec.ts": {
-    "@typescript-eslint/require-await": 3
-  },
   "src/as-run/as-run.end-reasons.spec.ts": {
     "@typescript-eslint/unbound-method": 2
   },
   "src/as-run/as-run.service.read.spec.ts": {
     "@typescript-eslint/no-unsafe-member-access": 2
-  },
-  "src/as-run/as-run.tenancy.spec.ts": {
-    "@typescript-eslint/require-await": 1
   },
   "src/as-run/as-run.unended.spec.ts": {
     "@typescript-eslint/prefer-promise-reject-errors": 1
@@ -68,9 +62,6 @@
   "src/broadcast-destinations/broadcast-destinations.service.spec.ts": {
     "@typescript-eslint/no-unsafe-member-access": 8
   },
-  "src/broadcast-destinations/broadcast-destinations.team-routes.tenancy.spec.ts": {
-    "@typescript-eslint/require-await": 4
-  },
   "src/broadcast-destinations/destination-secrets.service.spec.ts": {
     "@typescript-eslint/no-unsafe-member-access": 4
   },
@@ -111,16 +102,13 @@
   "src/external-sources/external-sources.lifecycle.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 7,
     "@typescript-eslint/no-unsafe-member-access": 22,
-    "@typescript-eslint/no-unsafe-return": 5,
-    "@typescript-eslint/require-await": 5,
+    "@typescript-eslint/no-unsafe-return": 1,
     "@typescript-eslint/unbound-method": 3
   },
   "src/external-sources/external-sources.service.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 5,
     "@typescript-eslint/no-unsafe-call": 3,
-    "@typescript-eslint/no-unsafe-member-access": 12,
-    "@typescript-eslint/no-unsafe-return": 2,
-    "@typescript-eslint/require-await": 2
+    "@typescript-eslint/no-unsafe-member-access": 12
   },
   "src/filler/filler-binding.spec.ts": {
     "@typescript-eslint/no-unsafe-call": 1
@@ -129,8 +117,7 @@
     "@typescript-eslint/unbound-method": 2
   },
   "src/http-catalog-boundaries.spec.ts": {
-    "@typescript-eslint/no-unsafe-member-access": 2,
-    "@typescript-eslint/require-await": 1
+    "@typescript-eslint/no-unsafe-member-access": 2
   },
   "src/identity/principals-cli.boundaries.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 1,
@@ -155,37 +142,28 @@
   },
   "src/main.bootstrap.spec.ts": {
     "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-member-access": 5,
-    "@typescript-eslint/require-await": 3
+    "@typescript-eslint/no-unsafe-member-access": 5
   },
   "src/mcp/capabilities/dayparts.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/require-await": 1
+    "@typescript-eslint/no-require-imports": 1
   },
   "src/mcp/capabilities/program-create-team.spec.ts": {
     "@typescript-eslint/no-unsafe-member-access": 1
   },
   "src/mcp/capabilities/recipes.spec.ts": {
-    "@typescript-eslint/no-unsafe-assignment": 1,
-    "@typescript-eslint/require-await": 5
+    "@typescript-eslint/no-unsafe-assignment": 1
   },
   "src/mcp/capabilities/renderer-keys.spec.ts": {
-    "@typescript-eslint/no-unsafe-return": 1,
-    "@typescript-eslint/require-await": 1
+    "@typescript-eslint/no-unsafe-return": 1
   },
   "src/mcp/capabilities/rotation.metadata.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 1
   },
-  "src/mcp/capabilities/rotation.spec.ts": {
-    "@typescript-eslint/require-await": 4
-  },
   "src/mcp/capabilities/song-reanalysis.spec.ts": {
-    "@typescript-eslint/no-unsafe-assignment": 1,
-    "@typescript-eslint/require-await": 2
+    "@typescript-eslint/no-unsafe-assignment": 1
   },
   "src/mcp/capabilities/webrtc.host-mic.spec.ts": {
-    "@typescript-eslint/no-unsafe-assignment": 1,
-    "@typescript-eslint/require-await": 6
+    "@typescript-eslint/no-unsafe-assignment": 1
   },
   "src/media-analysis/media-analysis.metadata.spec.ts": {
     "@typescript-eslint/no-unsafe-return": 1
@@ -196,9 +174,6 @@
   },
   "src/media-assets/media-asset-sync.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 4
-  },
-  "src/media-assets/media-asset-sync.team.spec.ts": {
-    "@typescript-eslint/require-await": 1
   },
   "src/media-assets/media-asset-team-gauge.service.spec.ts": {
     "@typescript-eslint/no-unsafe-return": 1
@@ -224,9 +199,7 @@
   },
   "src/media-assets/media-assets.service.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 5,
-    "@typescript-eslint/no-unsafe-member-access": 5,
-    "@typescript-eslint/no-unsafe-return": 1,
-    "@typescript-eslint/require-await": 2
+    "@typescript-eslint/no-unsafe-member-access": 5
   },
   "src/media-assets/media-label-sync.coverage.spec.ts": {
     "@typescript-eslint/no-unsafe-member-access": 2
@@ -238,8 +211,7 @@
     "@typescript-eslint/unbound-method": 1
   },
   "src/media-groups/media-groups.operator-change.spec.ts": {
-    "@typescript-eslint/no-unsafe-member-access": 2,
-    "@typescript-eslint/require-await": 1
+    "@typescript-eslint/no-unsafe-member-access": 2
   },
   "src/media-groups/media-groups.service.coverage.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 1,
@@ -248,12 +220,10 @@
   },
   "src/media-groups/media-groups.service.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 4,
-    "@typescript-eslint/no-unsafe-member-access": 1,
-    "@typescript-eslint/require-await": 1
+    "@typescript-eslint/no-unsafe-member-access": 1
   },
   "src/media/catalog-lifecycle.spec.ts": {
-    "@typescript-eslint/no-unsafe-assignment": 4,
-    "@typescript-eslint/require-await": 17
+    "@typescript-eslint/no-unsafe-assignment": 4
   },
   "src/media/media.controller.coverage.spec.ts": {
     "@typescript-eslint/no-unsafe-member-access": 1,
@@ -268,8 +238,7 @@
   },
   "src/metrics.palazzo.http.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 1,
-    "@typescript-eslint/no-unsafe-member-access": 2,
-    "@typescript-eslint/require-await": 1
+    "@typescript-eslint/no-unsafe-member-access": 2
   },
   "src/observability/metrics-token.guard.coverage.spec.ts": {
     "@typescript-eslint/no-require-imports": 1,
@@ -284,15 +253,6 @@
     "@typescript-eslint/no-require-imports": 1,
     "@typescript-eslint/no-unsafe-assignment": 1
   },
-  "src/operator-change/change-record-team-backfill.spec.ts": {
-    "@typescript-eslint/require-await": 2
-  },
-  "src/operator-change/operator-change-recorder.spec.ts": {
-    "@typescript-eslint/require-await": 4
-  },
-  "src/operator-change/operator-change-recorder.testing.ts": {
-    "@typescript-eslint/require-await": 1
-  },
   "src/operator-preferences/operator-preferences.controller.coverage.spec.ts": {
     "@typescript-eslint/no-require-imports": 2,
     "@typescript-eslint/no-unsafe-assignment": 2,
@@ -302,20 +262,15 @@
   "src/operator-preferences/operator-preferences.lifecycle.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 11,
     "@typescript-eslint/no-unsafe-member-access": 4,
-    "@typescript-eslint/no-unsafe-return": 9,
-    "@typescript-eslint/require-await": 11
+    "@typescript-eslint/no-unsafe-return": 2
   },
   "src/operator-preferences/operator-preferences.service.coverage.spec.ts": {
     "@typescript-eslint/no-require-imports": 1,
     "@typescript-eslint/no-unsafe-assignment": 7,
     "@typescript-eslint/no-unsafe-member-access": 22
   },
-  "src/playout/playout-gate.spec.ts": {
-    "@typescript-eslint/require-await": 3
-  },
   "src/playout/playout-lease.service.spec.ts": {
     "@typescript-eslint/only-throw-error": 1,
-    "@typescript-eslint/require-await": 11,
     "@typescript-eslint/unbound-method": 2
   },
   "src/playout/playout.metadata.spec.ts": {
@@ -324,50 +279,37 @@
   "src/program/flight.lifecycle.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 6,
     "@typescript-eslint/no-unsafe-member-access": 3,
-    "@typescript-eslint/require-await": 13,
     "@typescript-eslint/unbound-method": 2
   },
   "src/program/flight.optional-cues.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 3,
-    "@typescript-eslint/no-unsafe-member-access": 7,
-    "@typescript-eslint/no-unsafe-return": 2,
-    "@typescript-eslint/require-await": 2
+    "@typescript-eslint/no-unsafe-member-access": 7
   },
   "src/program/flight.recovery.spec.ts": {
     "@typescript-eslint/no-unsafe-call": 2,
     "@typescript-eslint/no-unsafe-member-access": 6,
-    "@typescript-eslint/no-unsafe-return": 1,
-    "@typescript-eslint/require-await": 3
+    "@typescript-eslint/no-unsafe-return": 1
   },
   "src/program/flight.service.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 6,
     "@typescript-eslint/no-unsafe-call": 5,
     "@typescript-eslint/no-unsafe-member-access": 6,
-    "@typescript-eslint/no-unsafe-return": 2,
-    "@typescript-eslint/require-await": 3
+    "@typescript-eslint/no-unsafe-return": 2
   },
   "src/program/flight.shadow.spec.ts": {
     "@typescript-eslint/await-thenable": 1,
-    "@typescript-eslint/prefer-promise-reject-errors": 1,
-    "@typescript-eslint/require-await": 15
-  },
-  "src/program/flight.song-scope.tenancy.spec.ts": {
-    "@typescript-eslint/require-await": 3
+    "@typescript-eslint/prefer-promise-reject-errors": 1
   },
   "src/program/program-template.service.coverage.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 5,
     "@typescript-eslint/no-unsafe-member-access": 2,
-    "@typescript-eslint/no-unsafe-return": 1,
-    "@typescript-eslint/require-await": 2
+    "@typescript-eslint/no-unsafe-return": 1
   },
   "src/program/program.branding.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 4,
     "@typescript-eslint/no-unsafe-call": 2,
     "@typescript-eslint/no-unsafe-member-access": 2,
     "@typescript-eslint/no-unsafe-return": 1
-  },
-  "src/program/program.control-routes.http.spec.ts": {
-    "@typescript-eslint/require-await": 3
   },
   "src/program/program.controller.coverage.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 1,
@@ -377,8 +319,7 @@
     "@typescript-eslint/no-unsafe-assignment": 1
   },
   "src/program/program.public-bounds.http.spec.ts": {
-    "@typescript-eslint/no-unsafe-assignment": 5,
-    "@typescript-eslint/require-await": 1
+    "@typescript-eslint/no-unsafe-assignment": 5
   },
   "src/program/program.realtime.service.coverage.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 2,
@@ -400,9 +341,6 @@
     "@typescript-eslint/no-unsafe-return": 6,
     "@typescript-eslint/restrict-template-expressions": 1
   },
-  "src/program/program.service.songs-on-air.spec.ts": {
-    "@typescript-eslint/require-await": 2
-  },
   "src/program/program.service.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 2
   },
@@ -410,9 +348,6 @@
     "@typescript-eslint/no-unsafe-assignment": 4,
     "@typescript-eslint/no-unsafe-member-access": 8,
     "@typescript-eslint/no-unsafe-return": 1
-  },
-  "src/program/program.song-playback-permission.http.spec.ts": {
-    "@typescript-eslint/require-await": 1
   },
   "src/program/radio-clocks.spec.ts": {
     "@typescript-eslint/no-require-imports": 2,
@@ -423,66 +358,46 @@
     "@typescript-eslint/no-require-imports": 1,
     "@typescript-eslint/no-unsafe-assignment": 3,
     "@typescript-eslint/no-unsafe-member-access": 8,
-    "@typescript-eslint/no-unsafe-return": 5,
-    "@typescript-eslint/require-await": 9
+    "@typescript-eslint/no-unsafe-return": 4
   },
   "src/program/radio-dayparts.spec.ts": {
     "@typescript-eslint/no-require-imports": 2,
     "@typescript-eslint/no-unsafe-assignment": 2
   },
-  "src/program/recipes.artist-labels.spec.ts": {
-    "@typescript-eslint/require-await": 8
-  },
-  "src/program/recipes.branches.spec.ts": {
-    "@typescript-eslint/require-await": 14
-  },
   "src/program/recipes.controller.spec.ts": {
-    "@typescript-eslint/no-unsafe-return": 1,
-    "@typescript-eslint/require-await": 4
+    "@typescript-eslint/no-unsafe-return": 1
   },
   "src/program/recipes.delete.spec.ts": {
-    "@typescript-eslint/require-await": 8,
     "@typescript-eslint/unbound-method": 1
   },
   "src/program/recipes.service.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 3,
     "@typescript-eslint/no-unsafe-call": 4,
     "@typescript-eslint/no-unsafe-member-access": 14,
-    "@typescript-eslint/no-unsafe-return": 5,
-    "@typescript-eslint/require-await": 18
+    "@typescript-eslint/no-unsafe-return": 2
   },
   "src/radio/dead-air-watchdog.service.spec.ts": {
-    "@typescript-eslint/only-throw-error": 1,
-    "@typescript-eslint/require-await": 1
+    "@typescript-eslint/only-throw-error": 1
   },
   "src/radio/now-playing-publisher.service.coverage.spec.ts": {
     "@typescript-eslint/unbound-method": 8
   },
   "src/radio/palazzo-machine.client.coverage.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 3,
-    "@typescript-eslint/no-unsafe-member-access": 1,
-    "@typescript-eslint/require-await": 4
-  },
-  "src/radio/palazzo-machine.client.spec.ts": {
-    "@typescript-eslint/require-await": 2
+    "@typescript-eslint/no-unsafe-member-access": 1
   },
   "src/radio/palazzo-machine.client.timeout.spec.ts": {
-    "@typescript-eslint/prefer-promise-reject-errors": 2,
-    "@typescript-eslint/require-await": 2
+    "@typescript-eslint/prefer-promise-reject-errors": 2
   },
   "src/radio/palazzo-machine.lifecycle.spec.ts": {
     "@typescript-eslint/no-unsafe-member-access": 3,
     "@typescript-eslint/no-unsafe-return": 1
   },
   "src/radio/palazzo-program.client.coverage.spec.ts": {
-    "@typescript-eslint/no-unsafe-assignment": 1,
-    "@typescript-eslint/require-await": 6
+    "@typescript-eslint/no-unsafe-assignment": 1
   },
   "src/radio/palazzo-program.client.idle.spec.ts": {
     "@typescript-eslint/prefer-promise-reject-errors": 2
-  },
-  "src/radio/palazzo-program.client.spec.ts": {
-    "@typescript-eslint/require-await": 1
   },
   "src/radio/palazzo-telemetry.service.coverage.spec.ts": {
     "@typescript-eslint/unbound-method": 3
@@ -493,41 +408,17 @@
   "src/radio/program-bus-overlap.detector.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 1,
     "@typescript-eslint/only-throw-error": 1,
-    "@typescript-eslint/prefer-promise-reject-errors": 1,
-    "@typescript-eslint/require-await": 2
-  },
-  "src/radio/radio-monitor.service.coverage.spec.ts": {
-    "@typescript-eslint/require-await": 1
-  },
-  "src/radio/radio-monitor.service.spec.ts": {
-    "@typescript-eslint/require-await": 1
-  },
-  "src/radio/radio-monitor.stream.http.spec.ts": {
-    "@typescript-eslint/require-await": 1
-  },
-  "src/radio/radio-settings.operator-change.http.spec.ts": {
-    "@typescript-eslint/require-await": 6
-  },
-  "src/radio/radio-settings.operator-change.spec.ts": {
-    "@typescript-eslint/require-await": 2
+    "@typescript-eslint/prefer-promise-reject-errors": 1
   },
   "src/radio/radio.service.coverage.spec.ts": {
     "@typescript-eslint/no-base-to-string": 1,
-    "@typescript-eslint/require-await": 5,
     "@typescript-eslint/unbound-method": 8
-  },
-  "src/radio/radio.service.similarity.spec.ts": {
-    "@typescript-eslint/require-await": 1
-  },
-  "src/radio/radio.service.spec.ts": {
-    "@typescript-eslint/require-await": 6
   },
   "src/radio/song-execution.engine.command.spec.ts": {
     "@typescript-eslint/restrict-template-expressions": 1
   },
   "src/radio/song-execution.engine.flow.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 4,
-    "@typescript-eslint/require-await": 2,
     "@typescript-eslint/unbound-method": 1
   },
   "src/radio/song-execution.engine.remove-leaves.spec.ts": {
@@ -536,55 +427,37 @@
   },
   "src/radio/song-execution.engine.spec.ts": {
     "@typescript-eslint/await-thenable": 1,
-    "@typescript-eslint/no-unsafe-assignment": 1,
-    "@typescript-eslint/require-await": 5
-  },
-  "src/radio/song-execution.engine.telemetry.spec.ts": {
-    "@typescript-eslint/require-await": 5
+    "@typescript-eslint/no-unsafe-assignment": 1
   },
   "src/radio/song-execution.engine.ts": {
     "@typescript-eslint/no-unused-vars": 1
   },
   "src/renderer-keys/place-renderer-keys.spec.ts": {
-    "@typescript-eslint/no-unsafe-assignment": 2,
-    "@typescript-eslint/require-await": 6
-  },
-  "src/renderer-keys/renderer-auth.http.spec.ts": {
-    "@typescript-eslint/require-await": 3
+    "@typescript-eslint/no-unsafe-assignment": 2
   },
   "src/renderer-keys/renderer-auth.service.spec.ts": {
     "@typescript-eslint/no-require-imports": 1,
     "@typescript-eslint/no-unsafe-assignment": 3,
     "@typescript-eslint/no-unsafe-member-access": 1,
-    "@typescript-eslint/no-unsafe-return": 1,
-    "@typescript-eslint/require-await": 1
+    "@typescript-eslint/no-unsafe-return": 1
   },
   "src/renderer-keys/renderer-key.http.spec.ts": {
     "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 1,
-    "@typescript-eslint/require-await": 2
+    "@typescript-eslint/no-unsafe-assignment": 1
   },
   "src/renderer-keys/renderer-key.service.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/require-await": 4
+    "@typescript-eslint/no-require-imports": 1
   },
   "src/renderer-keys/renderer-write.guard.spec.ts": {
     "@typescript-eslint/no-require-imports": 1,
     "@typescript-eslint/no-unsafe-return": 1
-  },
-  "src/renderer-keys/renderer-write.http.spec.ts": {
-    "@typescript-eslint/require-await": 3
   },
   "src/scenes/scenes.service.coverage.spec.ts": {
     "@typescript-eslint/no-unsafe-call": 3
   },
   "src/scenes/scenes.service.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 5,
-    "@typescript-eslint/no-unsafe-member-access": 19,
-    "@typescript-eslint/require-await": 6
-  },
-  "src/seed/demo-audio.spec.ts": {
-    "@typescript-eslint/require-await": 1
+    "@typescript-eslint/no-unsafe-member-access": 19
   },
   "src/songs/song-reanalysis.controller.spec.ts": {
     "@typescript-eslint/unbound-method": 1
@@ -593,13 +466,11 @@
     "@typescript-eslint/no-unsafe-assignment": 2,
     "@typescript-eslint/no-unsafe-call": 2,
     "@typescript-eslint/no-unsafe-member-access": 4,
-    "@typescript-eslint/no-unsafe-return": 1,
-    "@typescript-eslint/require-await": 4
+    "@typescript-eslint/no-unsafe-return": 1
   },
   "src/songs/songs.operator-change.spec.ts": {
     "@typescript-eslint/no-unsafe-member-access": 1,
-    "@typescript-eslint/no-unsafe-return": 1,
-    "@typescript-eslint/require-await": 5
+    "@typescript-eslint/no-unsafe-return": 1
   },
   "src/songs/songs.service.coverage.spec.ts": {
     "@typescript-eslint/no-unsafe-call": 3,
@@ -609,52 +480,29 @@
     "@typescript-eslint/no-unsafe-assignment": 1,
     "@typescript-eslint/no-unsafe-call": 1,
     "@typescript-eslint/no-unsafe-member-access": 3,
-    "@typescript-eslint/no-unsafe-return": 1,
-    "@typescript-eslint/require-await": 4
-  },
-  "src/tenancy/program-team-access.cached.spec.ts": {
-    "@typescript-eslint/require-await": 2
-  },
-  "src/tenancy/program-team-access.team-of.spec.ts": {
-    "@typescript-eslint/require-await": 4
+    "@typescript-eslint/no-unsafe-return": 1
   },
   "src/uploads/uploads.controller.coverage.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 1,
     "@typescript-eslint/no-unsafe-member-access": 1
   },
-  "src/uploads/uploads.controller.spec.ts": {
-    "@typescript-eslint/require-await": 7
-  },
   "src/uploads/uploads.service.coverage.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 4,
     "@typescript-eslint/no-unsafe-call": 1,
     "@typescript-eslint/no-unsafe-member-access": 9,
-    "@typescript-eslint/no-unsafe-return": 1,
-    "@typescript-eslint/require-await": 1
+    "@typescript-eslint/no-unsafe-return": 1
   },
   "src/uploads/uploads.service.local-media.spec.ts": {
     "@typescript-eslint/no-unsafe-return": 1
   },
-  "src/webrtc/guest-cue-field.spec.ts": {
-    "@typescript-eslint/require-await": 19
-  },
-  "src/webrtc/guest-cue-parity.spec.ts": {
-    "@typescript-eslint/require-await": 1
-  },
-  "src/webrtc/host-mic-off.spec.ts": {
-    "@typescript-eslint/require-await": 5
-  },
   "src/webrtc/webrtc.dotted-program.http.spec.ts": {
-    "@typescript-eslint/no-unsafe-assignment": 1,
-    "@typescript-eslint/require-await": 1
+    "@typescript-eslint/no-unsafe-assignment": 1
   },
   "src/webrtc/webrtc.lifecycle.spec.ts": {
-    "@typescript-eslint/no-unsafe-assignment": 3,
-    "@typescript-eslint/require-await": 7
+    "@typescript-eslint/no-unsafe-assignment": 3
   },
   "src/webrtc/webrtc.screening.spec.ts": {
-    "@typescript-eslint/no-unsafe-assignment": 1,
-    "@typescript-eslint/require-await": 1
+    "@typescript-eslint/no-unsafe-assignment": 1
   },
   "test/app.e2e-spec.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": 2
@@ -665,9 +513,6 @@
   "test/external-sources.e2e-spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 6,
     "@typescript-eslint/no-unsafe-member-access": 19
-  },
-  "test/local-seed-team.e2e-spec.ts": {
-    "@typescript-eslint/require-await": 1
   },
   "test/native-entrypoints.e2e-spec.ts": {
     "@typescript-eslint/no-require-imports": 1,
@@ -685,7 +530,6 @@
     "@typescript-eslint/no-unsafe-assignment": 6,
     "@typescript-eslint/no-unsafe-call": 1,
     "@typescript-eslint/no-unsafe-member-access": 10,
-    "@typescript-eslint/no-unsafe-return": 1,
-    "@typescript-eslint/require-await": 1
+    "@typescript-eslint/no-unsafe-return": 1
   }
 }

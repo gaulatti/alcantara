@@ -42,8 +42,9 @@ async function runMain(options: {
   const app = {
     register: jest.fn().mockResolvedValue(undefined),
     enableCors: jest.fn(),
-    listen: jest.fn(async () => {
+    listen: jest.fn(() => {
       order.push('listen');
+      return Promise.resolve();
     }),
     enableShutdownHooks: jest.fn(),
     get: jest.fn((token: { name?: string }) =>
@@ -62,11 +63,13 @@ async function runMain(options: {
   const assertTestAuthSafety = jest.fn(() => {
     order.push('assert');
   });
-  const loadDatabaseSecret = jest.fn(async () => {
+  const loadDatabaseSecret = jest.fn(() => {
     order.push('db');
+    return Promise.resolve();
   });
-  const loadRuntimeSecrets = jest.fn(async () => {
+  const loadRuntimeSecrets = jest.fn(() => {
     order.push('runtime');
+    return Promise.resolve();
   });
 
   jest.isolateModules(() => {

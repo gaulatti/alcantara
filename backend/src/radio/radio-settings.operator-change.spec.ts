@@ -18,11 +18,13 @@ function build(
       findUnique: jest.fn().mockResolvedValue({ id: 10 }),
     },
     radioSettings: {
-      findUnique: jest.fn().mockImplementation(async () => {
-        if (opts.readError) throw opts.readError;
-        return opts.before === undefined
-          ? { enabled: false, bumperMode: 'sequential', segueMode: 'on' }
-          : opts.before;
+      findUnique: jest.fn().mockImplementation(() => {
+        if (opts.readError) return Promise.reject(opts.readError);
+        return Promise.resolve(
+          opts.before === undefined
+            ? { enabled: false, bumperMode: 'sequential', segueMode: 'on' }
+            : opts.before,
+        );
       }),
       upsert: jest.fn().mockResolvedValue({
         id: 1,
@@ -34,9 +36,9 @@ function build(
     operatorChangeRecord: {
       create: jest
         .fn<Promise<object>, [RecordCreate]>()
-        .mockImplementation(async () => {
-          if (opts.recordError) throw opts.recordError;
-          return {};
+        .mockImplementation(() => {
+          if (opts.recordError) return Promise.reject(opts.recordError);
+          return Promise.resolve({});
         }),
     },
     $transaction: jest.fn(),

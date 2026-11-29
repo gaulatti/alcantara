@@ -144,9 +144,8 @@ describe('public program routes and stream, bounded (HTTP)', () => {
   beforeAll(async () => {
     const prisma = {
       programState: {
-        findUnique: jest.fn(
-          async ({ where }: { where: { programId: string } }) =>
-            rows.get(where.programId) ?? null,
+        findUnique: jest.fn(({ where }: { where: { programId: string } }) =>
+          Promise.resolve(rows.get(where.programId) ?? null),
         ),
       },
     };

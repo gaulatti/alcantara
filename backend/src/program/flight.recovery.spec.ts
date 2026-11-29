@@ -87,18 +87,21 @@ describe('manual rundown recovery on backend start', () => {
     const prisma = {
       flightSequence: {
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
-        findMany: jest.fn(
-          async ({ where }: { where: { scheduledAt?: unknown } }) =>
+        findMany: jest.fn(({ where }: { where: { scheduledAt?: unknown } }) =>
+          Promise.resolve(
             where.scheduledAt === null && row.isRunning ? [row] : [],
+          ),
         ),
-        update: jest.fn(async ({ data }: { data: Partial<RecoveryRow> }) =>
-          Object.assign(row, data),
+        update: jest.fn(({ data }: { data: Partial<RecoveryRow> }) =>
+          Promise.resolve(Object.assign(row, data)),
         ),
       },
       programState: {
-        findUnique: jest.fn(async () => ({
-          activeFlightSequenceId: row.programState.activeFlightSequenceId,
-        })),
+        findUnique: jest.fn(() =>
+          Promise.resolve({
+            activeFlightSequenceId: row.programState.activeFlightSequenceId,
+          }),
+        ),
       },
       song: { findMany: jest.fn().mockResolvedValue([SONG]) },
     };

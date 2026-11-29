@@ -30,21 +30,23 @@ function fakeDb(lastUsedAt: Date | null = null) {
   let version = 4;
   const db = {
     queries,
-    query: jest.fn(async (text: string, values?: unknown[]) => {
+    query: jest.fn((text: string, values?: unknown[]) => {
       queries.push({ text, values });
       if (text.startsWith('SELECT')) {
         const programId = values?.[0];
         if (programId === 'station-a')
-          return { rows: [{ id: 1, version: null, lastUsedAt: null }] };
+          return Promise.resolve({
+            rows: [{ id: 1, version: null, lastUsedAt: null }],
+          });
         if (programId === 'station-b')
-          return { rows: [{ id: 2, version, lastUsedAt }] };
-        return { rows: [] };
+          return Promise.resolve({ rows: [{ id: 2, version, lastUsedAt }] });
+        return Promise.resolve({ rows: [] });
       }
       if (text.startsWith('INSERT INTO "ProgramRendererKey"')) {
         version = values?.[0] === 2 ? version + 1 : 1;
-        return { rows: [{ version }] };
+        return Promise.resolve({ rows: [{ version }] });
       }
-      return { rows: [] };
+      return Promise.resolve({ rows: [] });
     }),
   };
   return db;
@@ -221,13 +223,15 @@ describe('place-renderer-keys issue', () => {
     expect(await missing.result).toBe(1);
     expect(missing.said).toEqual(['nowhere: no such program; nothing changed']);
     const db = fakeDb();
-    db.query.mockImplementation(async (text: string) => {
+    db.query.mockImplementation((text: string): Promise<any> => {
       db.queries.push({ text });
       if (text.startsWith('SELECT'))
-        return { rows: [{ id: 1, version: null, lastUsedAt: null }] };
+        return Promise.resolve({
+          rows: [{ id: 1, version: null, lastUsedAt: null }],
+        });
       if (text.startsWith('INSERT INTO "OperatorChangeRecord"'))
-        throw new Error('db down');
-      return { rows: [{ version: 1 }] };
+        return Promise.reject(new Error('db down'));
+      return Promise.resolve({ rows: [{ version: 1 }] });
     });
     const failing = run({ db });
     await expect(failing.result).rejects.toThrow('db down');
@@ -250,7 +254,7 @@ describe('place-renderer-keys write', () => {
   function write(input: string, dryRun = false) {
     const reported: string[] = [];
     const said: string[] = [];
-    const putSecret = jest.fn(async () => undefined);
+    const putSecret = jest.fn(() => Promise.resolve(undefined));
     const validate = jest.fn();
     return {
       reported,
@@ -260,7 +264,7 @@ describe('place-renderer-keys write', () => {
       done: placement.writeKeys({
         input,
         dryRun,
-        getSecret: async () => JSON.stringify(secret),
+        getSecret: () => Promise.resolve(JSON.stringify(secret)),
         putSecret,
         validate,
         report: (line: string) => reported.push(line),
@@ -360,10 +364,10 @@ describe('place-renderer-keys write', () => {
 
   it('starts a secret with no program keys, and refuses input that is not key lines', async () => {
     const reported: string[] = [];
-    const putSecret = jest.fn(async () => undefined);
+    const putSecret = jest.fn(() => Promise.resolve(undefined));
     await placement.writeKeys({
       input: lines({ programId: 'station-a', version: 1, key: KEY_A }),
-      getSecret: async () => '{"palazzoAllowedUrls":"x"}',
+      getSecret: () => Promise.resolve('{"palazzoAllowedUrls":"x"}'),
       putSecret,
       validate: () => undefined,
       report: (line: string) => reported.push(line),

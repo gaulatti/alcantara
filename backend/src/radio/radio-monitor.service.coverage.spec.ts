@@ -17,11 +17,12 @@ function build() {
   };
   const palazzo = {
     validateBaseUrl: jest.fn(),
-    openOutput: jest.fn().mockImplementation(
-      async () =>
+    openOutput: jest.fn().mockImplementation(() =>
+      Promise.resolve(
         new Response(webBody(), {
           headers: { 'content-type': 'audio/mpeg' },
         }),
+      ),
     ),
   };
   const metrics = { recordMonitor: jest.fn() };

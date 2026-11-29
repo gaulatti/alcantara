@@ -30,40 +30,40 @@ function fixture() {
     version: 1,
   };
   const privateRows = {
-    create: jest.fn(async ({ data }: any) => {
+    create: jest.fn(({ data }: any) => {
       preference = { ...data, version: 1 };
-      return preference;
+      return Promise.resolve(preference);
     }),
-    updateMany: jest.fn(async ({ data }: any) => {
+    updateMany: jest.fn(({ data }: any) => {
       preference = {
         ...preference,
         ...data,
         version: (preference?.version ?? 0) + 1,
       };
-      return { count: 1 };
+      return Promise.resolve({ count: 1 });
     }),
-    findUniqueOrThrow: jest.fn(async () => preference),
+    findUniqueOrThrow: jest.fn(() => Promise.resolve(preference)),
   };
   const prisma = {
     operatorPreference: {
-      findMany: jest.fn(async () => (preference ? [preference] : [])),
-      deleteMany: jest.fn(async () => ({ count: 1 })),
+      findMany: jest.fn(() => Promise.resolve(preference ? [preference] : [])),
+      deleteMany: jest.fn(() => Promise.resolve({ count: 1 })),
     },
     sharedConsoleLayout: {
-      findMany: jest.fn(async () => [layout]),
-      findUnique: jest.fn(async () => layout),
-      upsert: jest.fn(async ({ create }: any) => {
+      findMany: jest.fn(() => Promise.resolve([layout])),
+      findUnique: jest.fn(() => Promise.resolve(layout)),
+      upsert: jest.fn(({ create }: any) => {
         layout = { id: 'layout-1', version: 1, retiredAt: null, ...create };
-        return layout;
+        return Promise.resolve(layout);
       }),
-      update: jest.fn(async ({ data }: any) => {
+      update: jest.fn(({ data }: any) => {
         layout = { ...layout, ...data, version: layout.version + 1 };
-        return layout;
+        return Promise.resolve(layout);
       }),
     },
     programState: { findUnique: jest.fn().mockResolvedValue({ id: 8 }) },
-    $transaction: jest.fn(async (operation: (tx: any) => unknown) =>
-      operation({ operatorPreference: privateRows }),
+    $transaction: jest.fn((operation: (tx: any) => unknown) =>
+      Promise.resolve(operation({ operatorPreference: privateRows })),
     ),
   };
   const metrics = { recordPreference: jest.fn() };
@@ -166,12 +166,14 @@ describe('OperatorPreferencesService shared layouts and optimistic persistence',
       version: 1,
       profile: defaultProfile('desktop'),
     };
-    f.prisma.$transaction.mockImplementationOnce(async () => {
+    f.prisma.$transaction.mockImplementationOnce(() => {
       f.seedPreference(winner);
-      throw new Prisma.PrismaClientKnownRequestError('duplicate', {
-        code: 'P2002',
-        clientVersion: 'test',
-      });
+      return Promise.reject(
+        new Prisma.PrismaClientKnownRequestError('duplicate', {
+          code: 'P2002',
+          clientVersion: 'test',
+        }),
+      );
     });
     try {
       await f.service.save(caller, 'desktop', {

@@ -27,9 +27,9 @@ describeWithDatabase(
         'http://localstack.localhost:4566/alcantara-local-only',
     };
     const fakeStore = {
-      send: async (command: unknown) => {
+      send: (command: unknown) => {
         uploads.push(command);
-        return {};
+        return Promise.resolve({});
       },
     } as unknown as Parameters<typeof seedLocalDatabase>[2];
 

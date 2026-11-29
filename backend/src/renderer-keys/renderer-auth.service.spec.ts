@@ -12,7 +12,9 @@ function setup(
   },
 ) {
   const keys = {
-    match: jest.fn(async () => 'none' as 'program' | 'other-program' | 'none'),
+    match: jest.fn(() =>
+      Promise.resolve('none' as 'program' | 'other-program' | 'none'),
+    ),
   };
   const metrics = { recordRendererAuth: jest.fn() };
   const service = new RendererAuthService(

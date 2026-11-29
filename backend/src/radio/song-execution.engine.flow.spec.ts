@@ -2292,11 +2292,12 @@ describe('SongExecutionEngine Play Next after Take now', () => {
       await tick(ctx);
     }
   };
-  const manual = async (ctx: ReturnType<typeof setup>) => {
+  const manual = (ctx: ReturnType<typeof setup>) => {
     ctx.engine.handleSequenceUpdated('radio-1', {
       ...(ctx.store.current!.songSequence as object),
       mode: 'manual',
     });
+    return Promise.resolve();
   };
 
   it('in manual mode, takes a restored duplicate off air once Palazzo reports nothing, drops it and starts nothing', async () => {
@@ -2789,7 +2790,7 @@ describe('SongExecutionEngine cued song', () => {
     expect(stored(ctx).cuedItemId).toBe('song-b');
   });
 
-  it('sends a cued song after a restart even when it was the last one to start', async () => {
+  it('sends a cued song after a restart even when it was the last one to start', () => {
     const ctx = setup();
     const pass = ctx.engine as unknown as {
       passAiredCursorSong: (id: string, state: unknown) => boolean;

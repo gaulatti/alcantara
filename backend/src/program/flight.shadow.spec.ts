@@ -93,34 +93,34 @@ function fixture() {
   const prisma = {
     asRunRecord: { findMany: jest.fn().mockResolvedValue([]) },
     programState: {
-      findUnique: jest.fn(async ({ where }: ShadowArgs) =>
-        where.programId === 'news' ? state : null,
+      findUnique: jest.fn(({ where }: ShadowArgs) =>
+        Promise.resolve(where.programId === 'news' ? state : null),
       ),
-      update: jest.fn(async ({ data }: { data: Record<string, unknown> }) =>
-        Object.assign(state, data),
+      update: jest.fn(({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve(Object.assign(state, data)),
       ),
     },
     flightSequence: {
-      findMany: jest.fn(async ({ where }: Partial<ShadowArgs> = {}) =>
-        where?.scheduledAt ? [] : [sequence],
+      findMany: jest.fn(({ where }: Partial<ShadowArgs> = {}) =>
+        Promise.resolve(where?.scheduledAt ? [] : [sequence]),
       ),
-      findFirst: jest.fn(async ({ where }: ShadowArgs) =>
-        where.id === sequence.id ? sequence : null,
+      findFirst: jest.fn(({ where }: ShadowArgs) =>
+        Promise.resolve(where.id === sequence.id ? sequence : null),
       ),
-      findUnique: jest.fn(async ({ where }: ShadowArgs) =>
-        where.id === sequence.id ? sequence : null,
+      findUnique: jest.fn(({ where }: ShadowArgs) =>
+        Promise.resolve(where.id === sequence.id ? sequence : null),
       ),
-      findUniqueOrThrow: jest.fn(async () => sequence),
-      create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      findUniqueOrThrow: jest.fn(() => Promise.resolve(sequence)),
+      create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         sequence = { ...sequence, ...data };
-        return sequence;
+        return Promise.resolve(sequence);
       }),
-      update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         sequence = { ...sequence, ...data };
-        return sequence;
+        return Promise.resolve(sequence);
       }),
       updateMany: jest.fn(
-        async ({
+        ({
           where,
           data,
         }: {
@@ -133,16 +133,16 @@ function fixture() {
             where?.isRunning !== undefined &&
             where.isRunning !== sequence.isRunning
           )
-            return { count: 0 };
+            return Promise.resolve({ count: 0 });
           if (where?.scheduledAt?.not === null && !sequence.scheduledAt)
-            return { count: 0 };
+            return Promise.resolve({ count: 0 });
           if (
             where?.revision !== undefined &&
             where.revision !== sequence.revision
           )
-            return { count: 0 };
+            return Promise.resolve({ count: 0 });
           if (where?.lastStartedAt === null && sequence.lastStartedAt)
-            return { count: 0 };
+            return Promise.resolve({ count: 0 });
           sequence = {
             ...sequence,
             ...data,
@@ -150,14 +150,14 @@ function fixture() {
               ? { revision: sequence.revision + data.revision.increment }
               : {}),
           } as ShadowSequence;
-          return { count: 1 };
+          return Promise.resolve({ count: 1 });
         },
       ),
       delete: jest.fn(),
     },
     song: {
-      findUnique: jest.fn(async () => song),
-      findMany: jest.fn(async () => [song]),
+      findUnique: jest.fn(() => Promise.resolve(song)),
+      findMany: jest.fn(() => Promise.resolve([song])),
     },
     instant: {
       findMany: jest.fn().mockResolvedValue([
@@ -169,10 +169,10 @@ function fixture() {
       ]),
     },
     scene: {
-      findUnique: jest.fn(async () => scene),
-      update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+      findUnique: jest.fn(() => Promise.resolve(scene)),
+      update: jest.fn(({ data }: { data: Record<string, unknown> }) => {
         scene = { ...scene, ...data };
-        return scene;
+        return Promise.resolve(scene);
       }),
     },
     mediaLabel: {
@@ -231,8 +231,9 @@ describe('the rundown shadow', () => {
     active.push(f.service);
     f.sequence().publishedAt = new Date();
     // The program's scene follows a scene cue, as the real program service does.
-    f.programs.activateScene.mockImplementation(async (sceneId: number) => {
+    f.programs.activateScene.mockImplementation((sceneId: number) => {
       f.state.activeSceneId = sceneId;
+      return Promise.resolve();
     });
     f.programs.onAirSongId = jest.fn(() => null);
     return f;
@@ -308,7 +309,9 @@ describe('the rundown shadow', () => {
 
   it('records a disagreement, and logs it with ids only, when the program is not where the resolver says', async () => {
     const f = setup();
-    f.programs.activateScene.mockImplementation(async () => undefined);
+    f.programs.activateScene.mockImplementation(() =>
+      Promise.resolve(undefined),
+    );
     f.state.activeSceneId = 8;
     f.sequence().items = [
       { id: 'scene', kind: 'scene', sceneId: 4 },

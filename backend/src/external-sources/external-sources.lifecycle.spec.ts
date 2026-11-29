@@ -19,12 +19,11 @@ function fixture(transport = 'hls', quota: unknown = 16) {
     EXTERNAL_SOURCE_TEAM_QUOTA: quota,
   });
   const security = new ExternalSourceSecurity(config);
-  jest
-    .spyOn(security, 'validatePullUrl')
-    .mockImplementation(async (url: unknown) => {
-      if (url === 'blocked') throw new BadRequestException('unsafe pull URL');
-      return String(url);
-    });
+  jest.spyOn(security, 'validatePullUrl').mockImplementation((url: unknown) => {
+    if (url === 'blocked')
+      return Promise.reject(new BadRequestException('unsafe pull URL'));
+    return Promise.resolve(String(url));
+  });
   const initial = security.encrypt(
     7,
     'source-a',
@@ -57,19 +56,19 @@ function fixture(transport = 'hls', quota: unknown = 16) {
     }),
     externalSource: {
       count: jest.fn().mockResolvedValue(0),
-      findMany: jest.fn(async () => [source]),
-      findFirst: jest.fn(async () => source),
-      create: jest.fn(async ({ data }: any) => {
+      findMany: jest.fn(() => Promise.resolve([source])),
+      findFirst: jest.fn(() => Promise.resolve(source)),
+      create: jest.fn(({ data }: any) => {
         source = { ...source, ...data, programs: data.programs.create };
-        return source;
+        return Promise.resolve(source);
       }),
-      update: jest.fn(async ({ data }: any) => {
+      update: jest.fn(({ data }: any) => {
         source = {
           ...source,
           ...data,
           programs: data.programs ? data.programs.create : source.programs,
         };
-        return source;
+        return Promise.resolve(source);
       }),
       groupBy: jest
         .fn()

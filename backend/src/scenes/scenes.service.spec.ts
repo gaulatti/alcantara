@@ -26,17 +26,21 @@ function fixture(metadata: unknown = {}) {
   };
   const prisma = {
     scene: {
-      findMany: jest.fn(async () => [scene]),
-      findUnique: jest.fn<Promise<FixtureScene | null>, []>(async () => scene),
-      create: jest.fn(async (input: { data: Record<string, unknown> }) => ({
-        id: 8,
-        ...input.data,
-      })),
-      update: jest.fn(async (input: { data: Partial<FixtureScene> }) => {
+      findMany: jest.fn(() => Promise.resolve([scene])),
+      findUnique: jest.fn<Promise<FixtureScene | null>, []>(() =>
+        Promise.resolve(scene),
+      ),
+      create: jest.fn((input: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          id: 8,
+          ...input.data,
+        }),
+      ),
+      update: jest.fn((input: { data: Partial<FixtureScene> }) => {
         scene = { ...scene, ...input.data };
-        return scene;
+        return Promise.resolve(scene);
       }),
-      delete: jest.fn(async () => scene),
+      delete: jest.fn(() => Promise.resolve(scene)),
     },
     layout: {
       findUnique: jest.fn().mockResolvedValue({ componentType: 'lower-third' }),
@@ -55,10 +59,12 @@ function fixture(metadata: unknown = {}) {
       [string, { type: string; songIds: number[]; [field: string]: unknown }]
     >(),
     clearActiveScene: jest.fn().mockResolvedValue(['program-a']),
-    getState: jest.fn(async (programId: string) => ({
-      programId,
-      activeSceneId: null,
-    })),
+    getState: jest.fn((programId: string) =>
+      Promise.resolve({
+        programId,
+        activeSceneId: null,
+      }),
+    ),
   };
   const recorder = noRecorder();
   const service = new ScenesService(prisma as any, programs as any, recorder);

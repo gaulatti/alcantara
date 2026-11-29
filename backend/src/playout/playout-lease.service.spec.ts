@@ -23,16 +23,19 @@ function connection(held: boolean[] = [true]) {
   } = {
     queries,
     ended: false,
-    query: jest.fn(async (sql: string, values?: unknown[]) => {
+    query: jest.fn((sql: string, values?: unknown[]) => {
       queries.push({ sql, values });
       if (sql === 'SELECT 1') {
-        if (!liveness) throw new Error('gone');
-        return { rows: [{}] };
+        if (!liveness) return Promise.reject(new Error('gone'));
+        return Promise.resolve({ rows: [{}] });
       }
-      return { rows: [{ held: held.length > 1 ? held.shift() : held[0] }] };
+      return Promise.resolve({
+        rows: [{ held: held.length > 1 ? held.shift() : held[0] }],
+      });
     }),
-    end: jest.fn(async () => {
+    end: jest.fn(() => {
       fake.ended = true;
+      return Promise.resolve();
     }),
     on: jest.fn((event: string, listener: (...args: unknown[]) => void) => {
       listeners.set(event, listener);
@@ -58,8 +61,9 @@ describe('PlayoutLease', () => {
     const lease = new PlayoutLease(metrics, { lock: false, candidate: false });
     expect(lease.current).toBe('active');
     const order: string[] = [];
-    await lease.whenActive(async () => {
+    await lease.whenActive(() => {
       order.push('engine');
+      return Promise.resolve();
     });
     expect(order).toEqual(['engine']);
     lease.start();
@@ -76,14 +80,15 @@ describe('PlayoutLease', () => {
     const lease = new PlayoutLease(metrics, {
       lock: true,
       candidate: false,
-      connect: async () => conn,
+      connect: () => Promise.resolve(conn),
       exit,
     });
     const order: string[] = [];
     expect(lease.whenActive(() => order.push('engine'))).toBeUndefined();
-    lease.whenActive(async () => {
+    lease.whenActive(() => {
       expect(lease.current).toBe('standby');
       order.push('telemetry');
+      return Promise.resolve();
     });
     const waiting = lease.waitUntilActive(60_000);
     lease.start();
@@ -112,7 +117,7 @@ describe('PlayoutLease', () => {
     const lease = new PlayoutLease(new ManagedMetricsService(), {
       lock: true,
       candidate: false,
-      connect: async () => connection(),
+      connect: () => Promise.resolve(connection()),
       exit: jest.fn(),
     });
     const order: string[] = [];
@@ -184,7 +189,7 @@ describe('PlayoutLease', () => {
       const lease = new PlayoutLease(metrics, {
         lock: true,
         candidate: false,
-        connect: async () => conn,
+        connect: () => Promise.resolve(conn),
         exit,
       });
       lease.start();
@@ -208,7 +213,7 @@ describe('PlayoutLease', () => {
     const lease = new PlayoutLease(new ManagedMetricsService(), {
       lock: true,
       candidate: false,
-      connect: async () => conn,
+      connect: () => Promise.resolve(conn),
       exit,
     });
     lease.start();
@@ -223,7 +228,7 @@ describe('PlayoutLease', () => {
     const lease = new PlayoutLease(new ManagedMetricsService(), {
       lock: true,
       candidate: false,
-      connect: async () => connection([false, true]),
+      connect: () => Promise.resolve(connection([false, true])),
       exit: jest.fn(),
     });
     const early = lease.waitUntilActive(100);
@@ -236,7 +241,7 @@ describe('PlayoutLease', () => {
     await lease.beforeApplicationShutdown();
   });
 
-  it('defaults to the lock in production, the candidate flag from the environment, and its own pg connection', async () => {
+  it('defaults to the lock in production, the candidate flag from the environment, and its own pg connection', () => {
     const saved = { ...process.env };
     try {
       process.env.NODE_ENV = 'production';
@@ -336,7 +341,7 @@ describe('PlayoutLease closing a broken connection', () => {
     const lease = new PlayoutLease(new ManagedMetricsService(), {
       lock: true,
       candidate: false,
-      connect: async () => broken,
+      connect: () => Promise.resolve(broken),
       exit: jest.fn(),
     });
     lease.start();

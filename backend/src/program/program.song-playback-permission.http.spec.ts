@@ -20,10 +20,12 @@ import { RendererAuthService } from '../renderer-keys/renderer-auth.service';
 describe('song-playback read (HTTP)', () => {
   let app: NestFastifyApplication;
   let origin: string;
-  const getProgramSongPlayback = jest.fn(async () => ({
-    isPlaying: false,
-    version: 1,
-  }));
+  const getProgramSongPlayback = jest.fn(() =>
+    Promise.resolve({
+      isPlaying: false,
+      version: 1,
+    }),
+  );
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({

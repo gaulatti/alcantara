@@ -37,35 +37,43 @@ const SONG_WITH_SCENES = (componentType: string, programs = [1]) => ({
 
 function setup() {
   const prisma = {
-    program: { findUnique: jest.fn(async () => ({ teamId: 5 })) },
+    program: { findUnique: jest.fn(() => Promise.resolve({ teamId: 5 })) },
     programState: {
-      findUnique: jest.fn(async () => ({ id: 1, programId: 'tv', type: 'tv' })),
-    },
-    rundownRecipe: {
-      findFirst: jest.fn(async () => ({ ...ROW })),
-      updateMany: jest.fn(async () => ({ count: 1 })),
-      findUniqueOrThrow: jest.fn(async () => ({ ...ROW, revision: 3 })),
-    },
-    programScene: { findFirst: jest.fn(async () => ({ id: 1 })) },
-    song: { findUnique: jest.fn(async () => null as unknown) },
-    mediaAssetLabel: { count: jest.fn(async () => 2) },
-    scene: {
-      findUnique: jest.fn(async ({ where }: { where: { id: number } }) =>
-        SONG_WITH_SCENES(where.id === 12 ? 'slideshow' : 'artist-bumper'),
+      findUnique: jest.fn(() =>
+        Promise.resolve({ id: 1, programId: 'tv', type: 'tv' }),
       ),
     },
-    flightSequence: { findMany: jest.fn(async () => [] as unknown[]) },
+    rundownRecipe: {
+      findFirst: jest.fn(() => Promise.resolve({ ...ROW })),
+      updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
+      findUniqueOrThrow: jest.fn(() =>
+        Promise.resolve({ ...ROW, revision: 3 }),
+      ),
+    },
+    programScene: { findFirst: jest.fn(() => Promise.resolve({ id: 1 })) },
+    song: { findUnique: jest.fn(() => Promise.resolve(null as unknown)) },
+    mediaAssetLabel: { count: jest.fn(() => Promise.resolve(2)) },
+    scene: {
+      findUnique: jest.fn(({ where }: { where: { id: number } }) =>
+        Promise.resolve(
+          SONG_WITH_SCENES(where.id === 12 ? 'slideshow' : 'artist-bumper'),
+        ),
+      ),
+    },
+    flightSequence: {
+      findMany: jest.fn(() => Promise.resolve([] as unknown[])),
+    },
   };
   const flights = {
-    programSongDb: jest.fn(async () => prisma),
-    listFlightSequences: jest.fn(async () => [] as unknown[]),
-    updateFlightSequence: jest.fn(async () => ({ revision: 4 })),
+    programSongDb: jest.fn(() => Promise.resolve(prisma)),
+    listFlightSequences: jest.fn(() => Promise.resolve([] as unknown[])),
+    updateFlightSequence: jest.fn(() => Promise.resolve({ revision: 4 })),
   };
   const metrics = {
     recordRecipeExpansion: jest.fn(),
     recordRecipeRebuild: jest.fn(),
   };
-  const lookup = { artistLabelFor: jest.fn(async () => null) };
+  const lookup = { artistLabelFor: jest.fn(() => Promise.resolve(null)) };
   const service = new RecipesService(
     prisma as never,
     flights as never,

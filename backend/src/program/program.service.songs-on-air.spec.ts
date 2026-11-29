@@ -17,8 +17,10 @@ function build(
 ) {
   const prisma = {
     programState: {
-      findMany: jest.fn(async () =>
-        Object.keys(programs).map((programId) => ({ programId })),
+      findMany: jest.fn(() =>
+        Promise.resolve(
+          Object.keys(programs).map((programId) => ({ programId })),
+        ),
       ),
     },
   };
@@ -35,8 +37,8 @@ function build(
   );
   jest
     .spyOn(service, 'getProgramSongPlayback')
-    .mockImplementation(
-      async (programId?: string) => programs[programId!].playback as never,
+    .mockImplementation((programId?: string) =>
+      Promise.resolve(programs[programId!].playback as never),
     );
   return { service, prisma, engine };
 }

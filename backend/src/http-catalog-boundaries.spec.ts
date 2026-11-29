@@ -130,8 +130,9 @@ describe('catalogue, preference and ticket contracts through Fastify HTTP', () =
     app
       .getHttpAdapter()
       .getInstance()
-      .addHook('onRequest', async (request: object) => {
+      .addHook('onRequest', (request: object) => {
         Object.assign(request, { user: identity });
+        return Promise.resolve();
       });
     await app.init();
     await app.getHttpAdapter().getInstance().ready();

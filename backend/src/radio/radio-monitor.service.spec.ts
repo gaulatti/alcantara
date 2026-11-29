@@ -147,9 +147,10 @@ describe('RadioMonitorService ticket and native stream lifecycle', () => {
     const f = fixture();
     const grant = await issue(f);
     const signal = new AbortController().signal;
-    f.palazzo.openOutput.mockImplementation(
-      async () =>
+    f.palazzo.openOutput.mockImplementation(() =>
+      Promise.resolve(
         new Response('mp3', { headers: { 'content-type': 'audio/mpeg' } }),
+      ),
     );
     const result = await f.service.open('news', grant.ticket, signal);
     expect(result.type).toBe('audio/mpeg');

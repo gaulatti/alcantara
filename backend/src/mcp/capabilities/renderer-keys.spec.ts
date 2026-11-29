@@ -27,7 +27,7 @@ function setup() {
   const keys = { metadata: jest.fn(), rotate: jest.fn() };
   const recorder = {
     actor: jest.fn(() => ({ kind: 'user', sub: 'fictional' })),
-    record: jest.fn(async () => undefined),
+    record: jest.fn(() => Promise.resolve(undefined)),
   };
   const specs = new RendererKeysMcpTools(
     keys as never,

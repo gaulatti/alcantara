@@ -24,16 +24,17 @@ function setup() {
   const rows = new Map<number, Row>();
   const prisma = {
     programState: {
-      findUnique: jest.fn(
-        async ({ where }: { where: { programId: string } }) =>
+      findUnique: jest.fn(({ where }: { where: { programId: string } }) =>
+        Promise.resolve(
           programs.has(where.programId)
             ? { id: programs.get(where.programId)! }
             : null,
+        ),
       ),
     },
     programRendererKey: {
       findUnique: jest.fn(
-        async ({
+        ({
           where,
           include,
         }: {
@@ -44,16 +45,16 @@ function setup() {
             where.programStateId !== undefined
               ? rows.get(where.programStateId)
               : [...rows.values()].find((r) => r.keyHash === where.keyHash);
-          if (!row) return null;
-          if (!include) return { ...row };
+          if (!row) return Promise.resolve(null);
+          if (!include) return Promise.resolve({ ...row });
           const programId = [...programs].find(
             ([, id]) => id === row.programStateId,
           )![0];
-          return { ...row, programState: { programId } };
+          return Promise.resolve({ ...row, programState: { programId } });
         },
       ),
       upsert: jest.fn(
-        async ({
+        ({
           where,
           create,
           update,
@@ -78,11 +79,11 @@ function setup() {
               }
             : { ...create, lastUsedAt: null };
           rows.set(where.programStateId, row);
-          return { ...row };
+          return Promise.resolve({ ...row });
         },
       ),
       update: jest.fn(
-        async ({
+        ({
           where,
           data,
         }: {
@@ -91,7 +92,7 @@ function setup() {
         }) => {
           const row = rows.get(where.programStateId)!;
           row.lastUsedAt = data.lastUsedAt;
-          return { ...row };
+          return Promise.resolve({ ...row });
         },
       ),
     },
