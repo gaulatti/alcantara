@@ -78,6 +78,7 @@ describe('renderer credential on every calls endpoint (HTTP)', () => {
     origin = await app.getUrl();
     const webrtc = moduleRef.get(WebrtcService);
     jest.spyOn(webrtc, 'programsWithAdmittedGuests').mockResolvedValue([]);
+    jest.spyOn(webrtc, 'programsWithPublicSources').mockResolvedValue([]);
   });
 
   afterAll(async () => {

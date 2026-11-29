@@ -41,7 +41,13 @@ const route = (programVideo: boolean, programAudio: boolean) => [
   { sourceKey: 'guest:2', programVideo, programAudio },
 ];
 const onProgram = [
-  { participantIdentity: 'guest-2', slotNumber: 2, video: true, audio: true },
+  {
+    participantIdentity: 'guest-2',
+    trackName: 'guest-slot-2',
+    slotNumber: 2,
+    video: true,
+    audio: true,
+  },
 ];
 
 describe('what the public output may carry', () => {
@@ -129,6 +135,67 @@ describe('what the public output may carry', () => {
   );
 });
 
+describe('external sources in the public output', () => {
+  const id = 'aded9da7-1a65-42ce-950b-6e010a70586b';
+  const external = (programVideo: boolean, programAudio: boolean) => ({
+    sourceKey: `external:${id}`,
+    programVideo,
+    programAudio,
+    previewVideo: true,
+    previewAudio: true,
+  });
+  const noGuestScene = program({ activeScene: null });
+
+  it('carries a source on Program, with no guest and no scene needed', () => {
+    expect(
+      publicOutputSlots(noGuestScene, [], [external(true, false)]),
+    ).toEqual([
+      {
+        participantIdentity: `source-${id}`,
+        trackName: `source-${id}`,
+        slotNumber: null,
+        video: true,
+        audio: false,
+      },
+    ]);
+  });
+
+  it('never carries a source that is only in Preview, or while faded', () => {
+    expect(
+      publicOutputSlots(noGuestScene, [], [external(false, false)]),
+    ).toEqual([]);
+    expect(
+      publicOutputSlots(
+        program({ fadeToBlack: true }),
+        [],
+        [external(true, true)],
+      ),
+    ).toEqual([]);
+  });
+
+  it('opens a router for a public output with a source on Program', async () => {
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([{ programId: 'main' }, { programId: 'main' }]);
+    const service = new WebrtcService(
+      new ConfigService({}),
+      { sourceRoute: { findMany } } as never,
+      new ManagedMetricsService(),
+    );
+    await expect(service.programsWithPublicSources()).resolves.toEqual([
+      'main',
+    ]);
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        sourceKey: { startsWith: 'external:' },
+        OR: [{ programVideo: true }, { programAudio: true }],
+        program: { templateUrl: { not: null } },
+      },
+      select: { programId: true },
+    });
+  });
+});
+
 const config = {
   LIVEKIT_WS_URL: 'wss://livekit.example.test',
   LIVEKIT_API_URL: 'http://api.example.test:7880',
@@ -199,6 +266,7 @@ describe('the forwarder endpoints', () => {
     expect(answer.slots).toEqual([
       {
         participantIdentity: 'guest-a',
+        trackName: 'guest-slot-2',
         slotNumber: 2,
         video: true,
         audio: true,

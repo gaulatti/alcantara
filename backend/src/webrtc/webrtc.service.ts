@@ -1244,6 +1244,23 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
    * The programs whose room holds at least one admitted guest with an open session right now. A program whose room
    * LiveKit cannot list is left out this time and asked again on the next call.
    */
+  /**
+   * Programs whose public output has an external source on Program
+   * (gaulatti/alcantara#905): the router that fills it must be open with no
+   * guest on a call.
+   */
+  async programsWithPublicSources(): Promise<string[]> {
+    const rows = await this.prisma.sourceRoute.findMany({
+      where: {
+        sourceKey: { startsWith: 'external:' },
+        OR: [{ programVideo: true }, { programAudio: true }],
+        program: { templateUrl: { not: null } },
+      },
+      select: { programId: true },
+    });
+    return [...new Set(rows.map((row) => row.programId))].sort();
+  }
+
   async programsWithAdmittedGuests(): Promise<string[]> {
     const now = new Date();
     const rows = await this.prisma.guestInvitation.findMany({
