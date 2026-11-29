@@ -307,7 +307,11 @@ describe('RadioService settings', () => {
     const { prisma, palazzo, service } = instantFixture();
     for (const instantId of [0, -1, 1.5, '7', undefined, null, Number.NaN]) {
       await expect(
-        service.instantForRoutePlay('radio-1', instantId, 'https://media.example/i.mp3'),
+        service.instantForRoutePlay(
+          'radio-1',
+          instantId,
+          'https://media.example/i.mp3',
+        ),
       ).rejects.toMatchObject({ status: 400 });
     }
     expect(prisma.instant.findUnique).not.toHaveBeenCalled();
@@ -318,7 +322,11 @@ describe('RadioService settings', () => {
     const missing = instantFixture();
     missing.prisma.instant.findUnique.mockResolvedValue(null);
     await expect(
-      missing.service.instantForRoutePlay('radio-1', 99, 'https://media.example/i.mp3'),
+      missing.service.instantForRoutePlay(
+        'radio-1',
+        99,
+        'https://media.example/i.mp3',
+      ),
     ).rejects.toMatchObject({ status: 400 });
 
     const otherTeam = instantFixture();
@@ -327,14 +335,22 @@ describe('RadioService settings', () => {
       teamId: 9,
     });
     await expect(
-      otherTeam.service.instantForRoutePlay('radio-1', 7, 'https://media.example/i.mp3'),
+      otherTeam.service.instantForRoutePlay(
+        'radio-1',
+        7,
+        'https://media.example/i.mp3',
+      ),
     ).rejects.toMatchObject({ status: 400 });
   });
 
-  it('a route play whose audio is not the instant\'s own audio is a 400', async () => {
+  it("a route play whose audio is not the instant's own audio is a 400", async () => {
     const { palazzo, service } = instantFixture();
     await expect(
-      service.instantForRoutePlay('radio-1', 7, 'https://media.example/other.mp3'),
+      service.instantForRoutePlay(
+        'radio-1',
+        7,
+        'https://media.example/other.mp3',
+      ),
     ).rejects.toMatchObject({ status: 400 });
     expect(palazzo.playInstant).not.toHaveBeenCalled();
   });

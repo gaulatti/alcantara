@@ -24,11 +24,9 @@ describe('ProgramService instant play carries the instant id to radio', () => {
       radioService as never,
       engine as never,
     );
-    jest
-      .spyOn(service as any, 'instantClient')
-      .mockReturnValue({
-        instant: { findUnique: jest.fn().mockResolvedValue(instant) },
-      });
+    jest.spyOn(service as any, 'instantClient').mockReturnValue({
+      instant: { findUnique: jest.fn().mockResolvedValue(instant) },
+    });
     jest.spyOn(service as any, 'isRadioCapable').mockResolvedValue(true);
     jest
       .spyOn(service as any, 'broadcastUpdate')

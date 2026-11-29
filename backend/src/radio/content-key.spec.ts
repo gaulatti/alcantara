@@ -142,7 +142,11 @@ describe('PalazzoMachineClient content key on the wire', () => {
 
 describe('RadioController instant route (gaulatti/palazzo#64)', () => {
   it('hands the validated instant row on, so the service names its content key', async () => {
-    const row = { assetId: 'asset-9', updatedAt: UPDATED, audioUrl: 'https://media.example/i.mp3' };
+    const row = {
+      assetId: 'asset-9',
+      updatedAt: UPDATED,
+      audioUrl: 'https://media.example/i.mp3',
+    };
     const radioService = {
       instantForRoutePlay: jest.fn().mockResolvedValue(row),
       playInstant: jest.fn().mockResolvedValue(undefined),
@@ -175,5 +179,4 @@ describe('RadioController instant route (gaulatti/palazzo#64)', () => {
       row,
     );
   });
-
 });

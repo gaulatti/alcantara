@@ -1131,10 +1131,12 @@ export class RadioService {
       where: { id: instantId },
     });
     if (!instant || (instant.teamId ?? 0) !== teamId) {
-      throw new BadRequestException('instantId does not belong to this program');
+      throw new BadRequestException(
+        'instantId does not belong to this program',
+      );
     }
     if (instant.audioUrl !== audioUrl) {
-      throw new BadRequestException('audioUrl is not the instant\'s audio');
+      throw new BadRequestException("audioUrl is not the instant's audio");
     }
     return instant;
   }
