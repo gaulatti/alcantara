@@ -4323,7 +4323,8 @@ describe('the next song across a handover', () => {
     expect(stale.playbackId).toBe(played.id);
     expect(next.palazzo.announced).toHaveLength(2);
     // Read afresh: the engine has queued another since the line above emptied it.
-    const queued = (next.palazzo as FakePalazzo).queued;
+    const fake: FakePalazzo = next.palazzo;
+    const queued = fake.queued;
     expect(queued?.id).not.toBe(played.id);
     expect(record(next)).toMatchObject({
       forRequestId: played.id,

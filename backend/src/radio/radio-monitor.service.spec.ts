@@ -159,8 +159,8 @@ describe('RadioMonitorService ticket and native stream lifecycle', () => {
       signal,
     );
     const ended = closed(result.stream);
-    for await (const _ of result.stream) {
-      /* consume native audio */
+    for await (const chunk of result.stream) {
+      void chunk; /* consume native audio */
     }
     await ended;
     now += 29999;

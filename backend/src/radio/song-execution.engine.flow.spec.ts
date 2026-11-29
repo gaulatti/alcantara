@@ -1612,7 +1612,8 @@ describe('SongExecutionEngine playback watchdog', () => {
   });
 
   it('holds when Palazzo cannot rule a live show out or reports itself degraded', async () => {
-    const { live: _omitted, ...older } = idle(5);
+    const older = { ...idle(5) };
+    Reflect.deleteProperty(older, 'live');
     const unknown = await stays(older);
     expect(unknown.radioService.playSong).not.toHaveBeenCalled();
     expect(unknown.metrics.recordEngineResync).toHaveBeenCalledWith(

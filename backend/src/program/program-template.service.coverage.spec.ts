@@ -338,7 +338,8 @@ describe('validateProgramTemplateManifest rejections', () => {
     });
 
     it('rejects a file entry the committed schema forbids', () => {
-      const { sha256: _omitted, ...withoutDigest } = baseV2Manifest().files[0];
+      const withoutDigest = { ...baseV2Manifest().files[0] };
+      Reflect.deleteProperty(withoutDigest, 'sha256');
       expect(() =>
         validate({
           ...baseV2Manifest(),
