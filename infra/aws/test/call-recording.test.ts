@@ -48,6 +48,17 @@ test("keeps call recordings private, retained and expiring", () => {
   });
 });
 
+test("encrypts call recordings at rest", () => {
+  rendered.hasResourceProperties("AWS::S3::Bucket", {
+    BucketName: "alcantara-call-recordings-123456789012",
+    BucketEncryption: {
+      ServerSideEncryptionConfiguration: [
+        { ServerSideEncryptionByDefault: { SSEAlgorithm: "AES256" } },
+      ],
+    },
+  });
+});
+
 test("lets Egress only add objects under calls/", () => {
   const writers = Object.values(
     rendered.findResources("AWS::IAM::Policy"),
