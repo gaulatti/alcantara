@@ -10,7 +10,10 @@ import { IngressClient, IngressInput } from 'livekit-server-sdk';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
 import { scriptedTransport } from '../outbound/safe-fetch.testing';
 import { ExternalSourceIngress } from './external-source.ingress';
-import { ExternalSourceSecurity } from './external-source.security';
+import {
+  chooseHlsVariant,
+  ExternalSourceSecurity,
+} from './external-source.security';
 import { ExternalSourcesService } from './external-sources.service';
 
 const keyring = '{"1":"YWxjYW50YXJhLWxvY2FsLXNvdXJjZS1rZXktMDAwMDA="}';
@@ -532,5 +535,68 @@ describe('pull address resolution', () => {
     await expect(
       security.resolvePullUrl(`srt://${PUBLIC}:9000`, 'srt'),
     ).resolves.toBe(`srt://${PUBLIC}:9000`);
+  });
+
+  // Ingress fails when a stream changes quality, so one variant is pulled.
+  it('pulls one variant of a multi-quality playlist, checked like any address', async () => {
+    const master = [
+      '#EXTM3U',
+      '#EXT-X-STREAM-INF:BANDWIDTH=200000,RESOLUTION=416x234',
+      'low.m3u8',
+      '#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720',
+      'https://edge.example/mid.m3u8',
+      '#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080',
+      'high.m3u8',
+    ].join('\n');
+    const deps = scriptedTransport(names, {
+      'cdn.example/live/master.m3u8': {
+        status: 200,
+        headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+        body: Buffer.from(master),
+      },
+      'edge.example/mid.m3u8': { status: 200, body: Buffer.from('x') },
+      'cdn.example/live/high.m3u8': {
+        status: 302,
+        headers: { location: 'https://inside.example/high.m3u8' },
+      },
+    });
+    jest
+      .spyOn(security, 'validatePullUrl')
+      .mockImplementation((value) => Promise.resolve(value as string));
+    const url = 'https://cdn.example/live/master.m3u8';
+    await expect(security.resolvePullUrl(url, 'hls', deps, 720)).resolves.toBe(
+      'https://edge.example/mid.m3u8',
+    );
+    await expect(
+      security.resolvePullUrl(url, 'hls', deps, 1080),
+    ).rejects.toThrow(/private, local or reserved network/);
+  });
+
+  it.each([
+    ['segments, not variants', '#EXTM3U\n#EXTINF:6,\na.ts', null],
+    [
+      'a separate audio rendition',
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",URI="a.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="a"\nv.m3u8',
+      null,
+    ],
+    [
+      'no heights: the best within the bandwidth, never audio alone',
+      '#EXT-X-STREAM-INF:BANDWIDTH=9000000,CODECS="avc1.x"\nbig.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900000,CODECS="avc1.x"\nfit.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=40000,CODECS="mp4a.40.2"\naudio.m3u8',
+      'https://cdn.example/fit.m3u8',
+    ],
+    [
+      'everything too big: the smallest',
+      '#EXT-X-STREAM-INF:BANDWIDTH=2,RESOLUTION=3840x2160\nuhd.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1920x1080\nfhd.m3u8',
+      'https://cdn.example/fhd.m3u8',
+    ],
+    [
+      'no usable variant',
+      '#EXT-X-STREAM-INF:BANDWIDTH=1\n#only a comment',
+      null,
+    ],
+  ])('chooses from %s', (_name, playlist, expected) => {
+    expect(
+      chooseHlsVariant(playlist, 'https://cdn.example/master.m3u8', 720),
+    ).toBe(expected);
   });
 });
