@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
+import { ProgramService } from '../program/program.service';
 import {
   parsePan,
   parseSourceKey,
@@ -10,7 +11,10 @@ import {
 
 @Injectable()
 export class SourcePanService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly programs: ProgramService,
+  ) {}
 
   /** Every stored pan of a program. A source with no row is centred and is not listed. */
   async list(programId: string): Promise<ProgramPans> {
@@ -46,6 +50,16 @@ export class SourcePanService {
       where: { programId_sourceKey: { programId, sourceKey } },
       create: { programId, sourceKey, pan },
       update: { pan },
+    });
+    // The Program output page places each source by these, so a change reaches it without a reload.
+    const { pans } = await this.list(programId);
+    this.programs.broadcastUpdate(programId, {
+      type: 'pans_changed',
+      programId,
+      pans: pans.map((entry) => ({
+        sourceKey: entry.sourceKey,
+        pan: entry.pan,
+      })),
     });
     return { sourceKey, pan: row.pan, updatedAt: row.updatedAt.toISOString() };
   }

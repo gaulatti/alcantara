@@ -558,6 +558,26 @@ describe("the layouts that stack several components", () => {
     expect(stub("WebrtcGuestSource").channelGain).toBe(0);
   });
 
+  it("places a guest and an external source where their stored pan says, and moves them when it changes", async () => {
+    await show(sceneOf(["webrtc-guest"], { "webrtc-guest": { slotNumber: 2 } }));
+    expect(stub("WebrtcGuestSource").pan).toBe(0);
+    await emit({
+      type: "pans_changed",
+      programId: "main",
+      pans: [{ sourceKey: "guest:2", pan: -1 }, { sourceKey: "guest:3", pan: 1 }, { sourceKey: "guest:4", pan: 7 }],
+    });
+    expect(stub("WebrtcGuestSource").pan).toBe(-1);
+    await emit({ type: "pans_changed", programId: "another", pans: [] });
+    expect(stub("WebrtcGuestSource").pan).toBe(-1);
+    await emit({ type: "pans_changed", programId: "main", pans: [] });
+    expect(stub("WebrtcGuestSource").pan).toBe(0);
+    cleanup();
+
+    await show(sourceScene());
+    await emit({ type: "pans_changed", programId: "main", pans: [{ sourceKey: "external:abc", pan: 0.5 }] });
+    expect(stub("WebrtcGuestSource").pan).toBe(0.5);
+  });
+
   it("keeps the guest's own sound off when the page is a renderer", async () => {
     await show(sceneOf(["webrtc-guest"]), { search: "?renderer=1" });
     expect(stub("WebrtcGuestSource").suppressAudio).toBe(true);

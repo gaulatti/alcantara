@@ -59,7 +59,12 @@ describe('SourcePanService', () => {
         ),
       },
     };
-    return { service: new SourcePanService(prisma as never), prisma };
+    const programs = { broadcastUpdate: jest.fn() };
+    return {
+      service: new SourcePanService(prisma as never, programs as never),
+      prisma,
+      programs,
+    };
   }
 
   it('lists stored pans for one program, scoped by programId', async () => {
@@ -105,12 +110,23 @@ describe('SourcePanService', () => {
     expect(prisma.sourcePan.upsert).not.toHaveBeenCalled();
   });
 
+  it("tells the program's streams every stored position after a change", async () => {
+    const { service, programs } = build();
+    await service.set('show-1', 'guest:2', -0.5);
+    expect(programs.broadcastUpdate).toHaveBeenCalledWith('show-1', {
+      type: 'pans_changed',
+      programId: 'show-1',
+      pans: [{ sourceKey: 'guest:2', pan: -0.5 }],
+    });
+  });
+
   it('refuses an out-of-range pan without writing', async () => {
-    const { service, prisma } = build();
+    const { service, prisma, programs } = build();
     await expect(service.set('show-1', 'guest:1', 1.5)).rejects.toThrow(
       BadRequestException,
     );
     expect(prisma.sourcePan.upsert).not.toHaveBeenCalled();
+    expect(programs.broadcastUpdate).not.toHaveBeenCalled();
   });
   it("stores and lists an external source's pan under its external key (#896 part 5)", async () => {
     const prisma = {
@@ -132,7 +148,12 @@ describe('SourcePanService', () => {
         ),
       },
     };
-    const service = new SourcePanService(prisma as never);
+    const service = new SourcePanService(
+      prisma as never,
+      {
+        broadcastUpdate: jest.fn(),
+      } as never,
+    );
     await expect(
       service.set('show-1', `external:${UUID}`, 0.5),
     ).resolves.toMatchObject({

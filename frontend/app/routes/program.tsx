@@ -6,6 +6,7 @@ import { useTransparentDocument } from '../hooks/useTransparentDocument';
 import { apiUrl } from '../utils/apiBaseUrl';
 import { pageRendererKey } from '../utils/rendererKey';
 import { applyRoutesChanged, externalShownOnProgram, guestHeardOnProgram, guestShownOnProgram, parseProgramRoutes, type ProgramRouteMap } from '../components/routes/programRoutes';
+import { parseProgramPans, programPan, type ProgramPanMap } from '../components/routes/programPans';
 import {
   BroadcastLayout,
   Ticker,
@@ -168,6 +169,8 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
   const [state, setState] = useState<ProgramState | null>(null);
   // gaulatti/alcantara#899: what each routed source has on Program; a source with no route shows as before routing.
   const [programRoutes, setProgramRoutes] = useState<ProgramRouteMap>(() => new Map());
+  // gaulatti/alcantara#902: each source's stereo position; read with the routes, kept current by `pans_changed`.
+  const [programPans, setProgramPans] = useState<ProgramPanMap>(() => new Map());
   // The routes as they are when the page opens, through the renderer's own key; `routes_changed` keeps them current.
   // Without a key (a page opened without one) no route is known and every slotted guest shows, as before routing.
   useEffect(() => {
@@ -183,6 +186,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
       .then((payload: unknown) => {
         if (!cancelled && payload && typeof payload === 'object') {
           setProgramRoutes(parseProgramRoutes((payload as { programRoutes?: unknown }).programRoutes));
+          setProgramPans(parseProgramPans((payload as { pans?: unknown }).pans));
         }
       })
       .catch(() => {
@@ -832,6 +836,12 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
           return;
         }
         setProgramRoutes((current) => applyRoutesChanged(current, data.routes));
+      } else if (data.type === 'pans_changed') {
+        const eventProgramId = typeof data.programId === 'string' ? data.programId : '';
+        if (eventProgramId && eventProgramId !== programId) {
+          return;
+        }
+        setProgramPans(parseProgramPans(data.pans));
       } else if (data.type === 'scene_staged') {
         const eventProgramId = typeof data.programId === 'string' ? data.programId : '';
         if (eventProgramId && eventProgramId !== programId) {
@@ -1743,6 +1753,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                       <WebrtcGuestSource
                         programId={programId}
                         participantIdentity={`source-${scene.externalSourceId}`}
+                        pan={programPan(programPans, 'external', scene.externalSourceId)}
                         objectFit={props.objectFit}
                         showStatus={props.showStatus}
                         channelGain={options?.forceStreamMuted || routedOff ? 0 : resolvedStreamMasterVolume}
@@ -1789,6 +1800,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                       objectFit={props.objectFit}
                       showStatus={props.showStatus}
                       suppressAudio={suppressGuestAudio}
+                      pan={programPan(programPans, 'guest', props.slotNumber)}
                       channelGain={options?.forceStreamMuted || silenced ? 0 : resolvedStreamMasterVolume}
                     />
                   </div>

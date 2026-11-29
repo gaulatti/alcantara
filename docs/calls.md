@@ -139,6 +139,13 @@ A source's Preview and Program route lives outside scenes ([#899](https://github
 - **Realtime:** every change emits `routes_changed` (`{ programId, version, routes }`) on the program's streams. The
   public stream carries the Program fields only. `POST /webrtc/renderer-state` carries `programRoutes` for renderers:
   each routed source's Program video and audio, and its Preview audio for the return router's Preview bus.
+- **Stereo pan** ([#902](https://github.com/gaulatti/alcantara/issues/902)): each guest and external source has a
+  position from -1 (left) to 1 (right), kept by `guest:<slot>` or `external:<id>`; none stored is centred, and a value
+  outside the range is refused. The operator's solo monitor and the Program output page play it there. The page reads
+  `pans` from `POST /webrtc/renderer-state` and follows `pans_changed` on the program's streams; a centred source
+  plays exactly as before, and a panned one goes through Web Audio (it stays centred if the browser will not run it).
+  A page opened with `?renderer=1` plays no guest sound, so no guest pan. Radio air stays mono: the contribution
+  worker does not read pans, and neither do the return router's buses.
 - **On `/calls`:** the Routes panel lists each source with Preview video and audio, its Program state, Off Program,
   AFV and TAKE routes. The scene TAKE is separate, and the two never change each other.
 - **Audio buses** ([#903](https://github.com/gaulatti/alcantara/issues/903)): the return router publishes two more

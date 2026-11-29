@@ -231,6 +231,7 @@ function build(row: object | null) {
       ]),
     },
     sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
+    sourcePan: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const service = new WebrtcService(
     new ConfigService(config),

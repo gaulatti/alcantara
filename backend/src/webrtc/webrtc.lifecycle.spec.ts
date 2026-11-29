@@ -67,6 +67,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
   };
   const prisma = {
     sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
+    sourcePan: { findMany: jest.fn().mockResolvedValue([]) },
     guestInvitation: {
       findUnique: jest.fn<Promise<Record<string, unknown> | null>, []>(() =>
         Promise.resolve(invitation),
@@ -860,6 +861,7 @@ describe('WebrtcService invitation/session and LiveKit boundary', () => {
     ).toEqual({
       programId: 'news',
       programRoutes: [],
+      pans: [],
       routes: [
         {
           participantIdentity: identity,

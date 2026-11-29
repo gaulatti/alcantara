@@ -47,6 +47,7 @@ describe('the on-air stream, over a real socket', () => {
           useValue: {
             // No guest slot has a route here (gaulatti/alcantara#903): the cue alone decides.
             sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
+            sourcePan: { findMany: jest.fn().mockResolvedValue([]) },
             guestInvitation: {
               findMany: jest.fn().mockResolvedValue([
                 {

@@ -1362,7 +1362,7 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
       rendererKey,
       programIdValue,
     );
-    const [invitations, sourceRoutes] = await Promise.all([
+    const [invitations, sourceRoutes, sourcePans] = await Promise.all([
       this.prisma.guestInvitation.findMany({
         where: { programId, revokedAt: null, expiresAt: { gt: new Date() } },
         orderBy: { slotNumber: 'asc' },
@@ -1379,10 +1379,17 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
         },
         orderBy: { sourceKey: 'asc' },
       }),
+      // gaulatti/alcantara#902: where each source sits in the stereo field. A source not listed is centred.
+      this.prisma.sourcePan.findMany({
+        where: { programId },
+        select: { sourceKey: true, pan: true },
+        orderBy: { sourceKey: 'asc' },
+      }),
     ]);
     return {
       programId,
       programRoutes: sourceRoutes,
+      pans: sourcePans,
       routes: invitations.map((invitation) => ({
         participantIdentity: this.guestIdentity(invitation.id),
         slotNumber: invitation.slotNumber,

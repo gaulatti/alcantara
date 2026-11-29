@@ -33,6 +33,7 @@ export function WebrtcGuestSource({
   participantIdentity?: string;
   objectFit?: unknown;
   channelGain?: unknown;
+  pan?: unknown;
   showStatus?: unknown;
   suppressAudio?: boolean;
 }) {
