@@ -1132,7 +1132,12 @@ export class RadioService {
       throw new BadRequestException('instantId must be a positive integer');
     }
     const teamId = (await readProgramTeam(this.prisma, programId)) ?? 0;
-    const instant = await this.prisma.instant.findUnique({
+    // Read through the program team's scoped client, as the recovery filler does; unscoped only with no station team.
+    const db =
+      this.pompeii.teamId !== 0 && teamId > 0
+        ? (forTeam(this.prisma, teamId) as unknown as PrismaService)
+        : this.prisma;
+    const instant = await db.instant.findUnique({
       where: { id: instantId },
     });
     if (!instant || (instant.teamId ?? 0) !== teamId) {
