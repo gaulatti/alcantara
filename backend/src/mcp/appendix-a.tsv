@@ -191,6 +191,9 @@ webrtc	POST	/webrtc/desktop-program-feed-token	webrtc.operate	desktopProgramFeed
 webrtc	POST	/webrtc/rooms/:programId/participants/:identity/control	webrtc.operate	controlParticipant	webrtc_control_participant	A
 webrtc	POST	/webrtc/rooms/:programId/host-mic/mute	webrtc.operate	muteHostMic	webrtc_host_mic_off	A
 webrtc	DELETE	/webrtc/rooms/:programId/participants/:identity	webrtc.operate	removeParticipant	webrtc_remove_participant	D
+webrtc	GET	/webrtc/rooms/:programId/recording	webrtc.read	status	webrtc_call_recording_status	R
+webrtc	POST	/webrtc/rooms/:programId/recording/start	webrtc.operate	start	webrtc_call_recording_start	A
+webrtc	POST	/webrtc/rooms/:programId/recording/stop	webrtc.operate	stop	webrtc_call_recording_stop	A
 scenes	POST	/scenes/:id/(bracket)/draw	scene.operate	drawBracket	scene_draw_modo_italiano_bracket	A
 scenes	POST	/scenes/:id/(bracket)/vote	scene.operate	voteBracket	scene_vote_modo_italiano_bracket	A
 scenes	POST	/scenes/:id/(bracket)/voting/open	scene.operate	openBracketVoting	scene_open_modo_italiano_bracket_voting	A

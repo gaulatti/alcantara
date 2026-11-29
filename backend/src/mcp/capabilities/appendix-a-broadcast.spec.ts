@@ -19,6 +19,8 @@ import { FillerMcpTools } from './filler';
 import { OperatorPreferencesMcpTools } from './preferences';
 import { RadioMcpTools } from './radio';
 import { RecordingMcpTools } from './recording';
+import { CallRecordingController } from '../../call-recording/call-recording.controller';
+import { CallRecordingMcpTools } from './call-recording';
 import { WebrtcMcpTools } from './webrtc';
 
 // The closing test of gaulatti/alcantara#219: the rows of appendix A
@@ -103,6 +105,7 @@ const specs = [
   ).specs(),
   ...new ExternalSourcesMcpTools({} as never, {} as never, {} as never).specs(),
   ...new WebrtcMcpTools({} as never, {} as never, {} as never).specs(),
+  ...new CallRecordingMcpTools({} as never).specs(),
 ].filter((spec) => !EXTRA_RADIO_READS.has(spec.name));
 
 const controllerOf = (area: string, path: string) =>
@@ -114,12 +117,16 @@ const controllerOf = (area: string, path: string) =>
     'operator-preferences': OperatorPreferencesController,
     'external-sources': ExternalSourcesController,
     webrtc:
-      path === '/webrtc/health' ? ReturnRouterController : WebrtcController,
+      path === '/webrtc/health'
+        ? ReturnRouterController
+        : path.includes('/recording')
+          ? CallRecordingController
+          : WebrtcController,
   })[area] as unknown as { prototype: Record<string, unknown> };
 
 describe('appendix A rows of ticket #219', () => {
   it('has a row for every route of its areas that is not excluded', () => {
-    expect(ROWS).toHaveLength(65);
+    expect(ROWS).toHaveLength(68);
     const count = (area: string) =>
       ROWS.filter((row) => row[0] === area).length;
     expect([...AREAS].map((area) => [area, count(area)])).toEqual([
@@ -129,7 +136,8 @@ describe('appendix A rows of ticket #219', () => {
       ['radio', 16],
       ['operator-preferences', 8],
       ['external-sources', 9],
-      ['webrtc', 10],
+      // Three of them record a call's sources (gaulatti/alcantara#897).
+      ['webrtc', 13],
     ]);
   });
 
@@ -169,9 +177,9 @@ describe('appendix A rows of ticket #219', () => {
   it('has the counted rows per tier', () => {
     const tiers = ROWS.map((row) => row[6]);
     for (const [tier, n] of [
-      ['R', 20],
+      ['R', 21],
       ['W', 14],
-      ['A', 23],
+      ['A', 25],
       ['D', 8],
     ] as const)
       expect(tiers.filter((t) => t === tier)).toHaveLength(n);

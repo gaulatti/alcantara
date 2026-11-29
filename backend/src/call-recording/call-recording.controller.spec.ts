@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/unbound-method, @typescript-eslint/no-unsafe-return */
 import { ALCANTARA_PERMISSIONS } from '../auth/permissions';
 import { REQUIRED_PERMISSION_KEY } from '../auth/require-permission.decorator';
+import { CallRecordingMcpTools } from '../mcp/capabilities/call-recording';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
 import { PrismaService } from '../prisma.service';
 import { CallRecordingController } from './call-recording.controller';
@@ -40,6 +41,7 @@ describe('CallRecordingController', () => {
     ]);
     expect(Reflect.getMetadata('providers', CallRecordingModule)).toEqual([
       CallRecordingService,
+      CallRecordingMcpTools,
       PrismaService,
     ]);
   });
