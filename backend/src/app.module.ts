@@ -24,6 +24,7 @@ import { OperatorPreferencesModule } from './operator-preferences/operator-prefe
 import { BroadcastDestinationsModule } from './broadcast-destinations/broadcast-destinations.module';
 import { FillerModule } from './filler/filler.module';
 import { ExternalSourcesModule } from './external-sources/external-sources.module';
+import { RoutesModule } from './routes/routes.module';
 import { RecordingModule } from './recording/recording.module';
 import { DatabaseBackupModule } from './database-backup/database-backup.module';
 import { ArtistLabelsModule } from './artist-labels/artist-labels.module';
@@ -59,6 +60,7 @@ import { AccessModule } from './access/access.module';
     BroadcastDestinationsModule,
     FillerModule,
     ExternalSourcesModule,
+    RoutesModule,
     RecordingModule,
     DatabaseBackupModule,
     ArtistLabelsModule,
