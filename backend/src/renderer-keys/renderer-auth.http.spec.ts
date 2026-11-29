@@ -54,7 +54,7 @@ describe('renderer credential on every calls endpoint (HTTP)', () => {
           provide: PrismaService,
           useValue: {
             guestInvitation: { findMany: jest.fn(async () => []) },
-            sourceRoute: { findMany: jest.fn(async () => []) },
+            sourceRoute: { findMany: jest.fn(() => Promise.resolve([])) },
           },
         },
         {

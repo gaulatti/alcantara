@@ -41,17 +41,21 @@ describe('SourcePanService', () => {
   function build() {
     const prisma = {
       sourcePan: {
-        findMany: jest.fn(async () => [
-          {
-            sourceKey: 'guest:2',
-            pan: -0.5,
-            updatedAt: new Date('2026-11-28T10:00:00Z'),
-          },
-        ]),
-        upsert: jest.fn(async ({ create }: { create: { pan: number } }) => ({
-          pan: create.pan,
-          updatedAt: new Date('2026-11-28T10:01:00Z'),
-        })),
+        findMany: jest.fn(() =>
+          Promise.resolve([
+            {
+              sourceKey: 'guest:2',
+              pan: -0.5,
+              updatedAt: new Date('2026-11-28T10:00:00Z'),
+            },
+          ]),
+        ),
+        upsert: jest.fn(({ create }: { create: { pan: number } }) =>
+          Promise.resolve({
+            pan: create.pan,
+            updatedAt: new Date('2026-11-28T10:01:00Z'),
+          }),
+        ),
       },
     };
     return { service: new SourcePanService(prisma as never), prisma };
