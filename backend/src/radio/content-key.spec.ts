@@ -23,14 +23,32 @@ function json(status: number, body: unknown): Response {
   });
 }
 
+type SentFetch = jest.Mock<Promise<Response>, [string, RequestInit?]>;
+
 function setup(response: Response) {
-  const fetchImpl = jest.fn().mockResolvedValueOnce(response);
+  const fetchImpl: SentFetch = jest
+    .fn<Promise<Response>, [string, RequestInit?]>()
+    .mockResolvedValueOnce(response);
   const client = new PalazzoMachineClient(
     config as never,
     new RadioMetricsService(),
     fetchImpl as unknown as typeof fetch,
   );
   return { client, fetchImpl };
+}
+
+// The wire contract for the content key: an instant carries it at the top level, and an announced spot inside its bumper.
+type WireBody = {
+  contentKey?: string;
+  bumper?: { playbackId: string; url: string; contentKey?: string };
+};
+
+/** The JSON body the client sent in its one request, read as the wire contract. */
+function sentBody(fetchImpl: SentFetch): WireBody {
+  const body = fetchImpl.mock.calls[0][1]?.body;
+  if (typeof body !== 'string') throw new Error('the request body is not text');
+  const parsed: unknown = JSON.parse(body);
+  return parsed as WireBody;
 }
 
 describe('instantContentKey', () => {
@@ -72,9 +90,7 @@ describe('PalazzoMachineClient content key on the wire', () => {
       url: 'https://media.example/i.mp3',
       contentKey: 'asset:asset-9:2026-11-29T10:00:00.000Z',
     });
-    const body = JSON.parse(
-      (fetchImpl.mock.calls[0][1] as RequestInit).body as string,
-    );
+    const body = sentBody(fetchImpl);
     expect(body.contentKey).toBe('asset:asset-9:2026-11-29T10:00:00.000Z');
   });
 
@@ -86,9 +102,7 @@ describe('PalazzoMachineClient content key on the wire', () => {
       playbackId: 'i-1',
       url: 'https://media.example/i.mp3',
     });
-    const body = JSON.parse(
-      (fetchImpl.mock.calls[0][1] as RequestInit).body as string,
-    );
+    const body = sentBody(fetchImpl);
     expect(body).not.toHaveProperty('contentKey');
   });
 
@@ -108,9 +122,7 @@ describe('PalazzoMachineClient content key on the wire', () => {
         contentKey: 'asset:asset-9:2026-11-29T10:00:00.000Z',
       },
     } as never);
-    const body = JSON.parse(
-      (fetchImpl.mock.calls[0][1] as RequestInit).body as string,
-    );
+    const body = sentBody(fetchImpl);
     expect(body.bumper).toEqual({
       playbackId: 'spot-1',
       url: 'https://media.example/spot.mp3',
@@ -130,9 +142,7 @@ describe('PalazzoMachineClient content key on the wire', () => {
       coverUrl: 'https://media.example/next.jpg',
       bumper: { playbackId: 'spot-1', url: 'https://media.example/spot.mp3' },
     } as never);
-    const body = JSON.parse(
-      (fetchImpl.mock.calls[0][1] as RequestInit).body as string,
-    );
+    const body = sentBody(fetchImpl);
     expect(body.bumper).toEqual({
       playbackId: 'spot-1',
       url: 'https://media.example/spot.mp3',
