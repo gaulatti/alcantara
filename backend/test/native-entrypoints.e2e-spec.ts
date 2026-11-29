@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { PrismaService } from '../src/prisma.service';
 
-const { createCoverageMap } = require('istanbul-lib-coverage');
+import { createCoverageMap } from 'istanbul-lib-coverage';
 
 describe('native command entry points and real local migration transactions', () => {
   let directory: string;

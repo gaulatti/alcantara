@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-const { createCoverageMap } = require('istanbul-lib-coverage');
+import { createCoverageMap } from 'istanbul-lib-coverage';
 
 describe('native command entry points report non-Error failures without leaking detail', () => {
   let directory: string;

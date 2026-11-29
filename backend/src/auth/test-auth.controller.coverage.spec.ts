@@ -24,9 +24,9 @@ describe('TestAuthController', () => {
   it('records Object for the service dependency when its module is not yet defined', () => {
     jest.isolateModules(() => {
       jest.doMock('./test-auth.service', () => ({}));
-      const {
-        TestAuthController: Isolated,
-      } = require('./test-auth.controller');
+      const { TestAuthController: Isolated } = jest.requireActual<
+        typeof import('./test-auth.controller')
+      >('./test-auth.controller');
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
       ]);

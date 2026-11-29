@@ -450,9 +450,9 @@ describe('planner decorator metadata', () => {
         './flight.service',
       ])
         jest.doMock(path, () => ({}));
-      const {
-        RadioDaypartPlanner: Isolated,
-      } = require('./radio-daypart-planner.service');
+      const { RadioDaypartPlanner: Isolated } = jest.requireActual<
+        typeof import('./radio-daypart-planner.service')
+      >('./radio-daypart-planner.service');
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
         Object,

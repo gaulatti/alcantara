@@ -309,9 +309,9 @@ describe('DatabaseBackupService design metadata under unresolved circular import
         PlayoutLease: undefined,
       }));
       jest.doMock('../observability/managed-metrics.service', () => ({}));
-      const {
-        DatabaseBackupService: Isolated,
-      } = require('./database-backup.service');
+      const { DatabaseBackupService: Isolated } = jest.requireActual<
+        typeof import('./database-backup.service')
+      >('./database-backup.service');
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
         Object,

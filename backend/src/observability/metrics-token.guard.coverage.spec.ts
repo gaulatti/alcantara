@@ -82,7 +82,9 @@ describe('MetricsTokenGuard', () => {
   it('records Object for the config dependency when its module is not yet defined', () => {
     jest.isolateModules(() => {
       jest.doMock('@nestjs/config', () => ({}));
-      const { MetricsTokenGuard: Isolated } = require('./metrics-token.guard');
+      const { MetricsTokenGuard: Isolated } = jest.requireActual<
+        typeof import('./metrics-token.guard')
+      >('./metrics-token.guard');
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
       ]);

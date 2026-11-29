@@ -6,7 +6,8 @@ import { ConfigService } from '@nestjs/config';
 import { ManagedMetricsService } from './managed-metrics.service';
 import { MetricsTokenGuard } from './metrics-token.guard';
 
-const fs: typeof import('node:fs') = require('node:fs');
+const fs: typeof import('node:fs') =
+  jest.requireActual<typeof import('node:fs')>('node:fs');
 
 describe('observability public failure and redaction boundaries', () => {
   it('fails closed when the default metrics-token file contains no credential', () => {

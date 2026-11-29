@@ -89,7 +89,7 @@ async function runMain(options: {
     jest.doMock('./config/runtime-secrets', () => ({ loadRuntimeSecrets }));
     jest.doMock('./auth/test-auth.service', () => ({ assertTestAuthSafety }));
     jest.doMock('./config/database-secrets', () => ({ loadDatabaseSecret }));
-    require('./main');
+    jest.requireActual<typeof import('./main')>('./main');
   });
   await flush();
   return {

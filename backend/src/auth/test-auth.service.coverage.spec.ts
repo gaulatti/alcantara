@@ -226,7 +226,9 @@ describe('TestAuthService design metadata under unresolved circular imports', ()
   it('records Object for the config dependency when its module is not yet defined', () => {
     jest.isolateModules(() => {
       jest.doMock('@nestjs/config', () => ({}));
-      const { TestAuthService: Isolated } = require('./test-auth.service');
+      const { TestAuthService: Isolated } = jest.requireActual<
+        typeof import('./test-auth.service')
+      >('./test-auth.service');
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
       ]);

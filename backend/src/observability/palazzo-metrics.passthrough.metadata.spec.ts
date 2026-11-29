@@ -3,9 +3,9 @@ describe('PalazzoMetricsPassthrough design metadata under unresolved circular im
     jest.isolateModules(() => {
       jest.doMock('@nestjs/config', () => ({}));
       jest.doMock('./managed-metrics.service', () => ({}));
-      const {
-        PalazzoMetricsPassthrough,
-      } = require('./palazzo-metrics.passthrough');
+      const { PalazzoMetricsPassthrough } = jest.requireActual<
+        typeof import('./palazzo-metrics.passthrough')
+      >('./palazzo-metrics.passthrough');
       expect(
         Reflect.getMetadata('design:paramtypes', PalazzoMetricsPassthrough),
       ).toEqual([Object, Object, Object]);

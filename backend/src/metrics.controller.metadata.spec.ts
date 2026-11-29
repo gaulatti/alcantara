@@ -4,7 +4,9 @@ describe('MetricsController design metadata under unresolved circular imports', 
       jest.doMock('./radio/radio-metrics.service', () => ({}));
       jest.doMock('./observability/managed-metrics.service', () => ({}));
       jest.doMock('./observability/palazzo-metrics.passthrough', () => ({}));
-      const { MetricsController } = require('./metrics.controller');
+      const { MetricsController } = jest.requireActual<
+        typeof import('./metrics.controller')
+      >('./metrics.controller');
       expect(
         Reflect.getMetadata('design:paramtypes', MetricsController),
       ).toEqual([Object, Object, Object]);
@@ -25,13 +27,19 @@ describe('MetricsController design metadata under unresolved circular imports', 
       }));
       // Warm the module registry so only metrics.controller is evaluated
       // while Promise is unavailable.
-      require('@nestjs/common');
-      require('./auth/public.decorator');
-      require('./observability/metrics-token.guard');
+      jest.requireActual<typeof import('@nestjs/common')>('@nestjs/common');
+      jest.requireActual<typeof import('./auth/public.decorator')>(
+        './auth/public.decorator',
+      );
+      jest.requireActual<typeof import('./observability/metrics-token.guard')>(
+        './observability/metrics-token.guard',
+      );
       let MetricsController: { prototype: object };
       try {
         (globalThis as { Promise?: unknown }).Promise = undefined;
-        ({ MetricsController } = require('./metrics.controller'));
+        ({ MetricsController } = jest.requireActual<
+          typeof import('./metrics.controller')
+        >('./metrics.controller'));
       } finally {
         globalThis.Promise = original;
       }

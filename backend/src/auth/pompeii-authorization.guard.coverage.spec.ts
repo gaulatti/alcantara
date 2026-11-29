@@ -127,9 +127,9 @@ describe('PompeiiAuthorizationGuard test-auth and request shaping', () => {
       jest.doMock('./pompeii.service', () => ({}));
       jest.doMock('./test-auth.service', () => ({}));
       jest.doMock('@nestjs/core', () => ({}));
-      const {
-        PompeiiAuthorizationGuard: Isolated,
-      } = require('./pompeii-authorization.guard');
+      const { PompeiiAuthorizationGuard: Isolated } = jest.requireActual<
+        typeof import('./pompeii-authorization.guard')
+      >('./pompeii-authorization.guard');
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
         Object,

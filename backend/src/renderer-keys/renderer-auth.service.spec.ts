@@ -141,10 +141,11 @@ describe('RendererAuthService', () => {
       jest.doMock('./renderer-key.service', () => ({}));
       jest.doMock('../observability/managed-metrics.service', () => ({}));
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { RendererAuthService: Isolated } =
-        require('./renderer-auth.service') as {
-          RendererAuthService: new (...args: never[]) => unknown;
-        };
+      const { RendererAuthService: Isolated } = jest.requireActual<
+        typeof import('./renderer-auth.service')
+      >('./renderer-auth.service') as {
+        RendererAuthService: new (...args: never[]) => unknown;
+      };
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
         Object,
@@ -158,9 +159,15 @@ describe('RendererAuthService', () => {
 
   it('is wired into the calls service by the calls module, so the per-program check is always the one used', () => {
     /* eslint-disable @typescript-eslint/no-require-imports */
-    const { WebrtcModule } = require('../webrtc/webrtc.module');
-    const { WebrtcService } = require('../webrtc/webrtc.service');
-    const { RendererKeysModule } = require('./renderer-keys.module');
+    const { WebrtcModule } = jest.requireActual<
+      typeof import('../webrtc/webrtc.module')
+    >('../webrtc/webrtc.module');
+    const { WebrtcService } = jest.requireActual<
+      typeof import('../webrtc/webrtc.service')
+    >('../webrtc/webrtc.service');
+    const { RendererKeysModule } = jest.requireActual<
+      typeof import('./renderer-keys.module')
+    >('./renderer-keys.module');
     /* eslint-enable @typescript-eslint/no-require-imports */
     expect(Reflect.getMetadata('imports', WebrtcModule)).toContain(
       RendererKeysModule,

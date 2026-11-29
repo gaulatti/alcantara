@@ -187,18 +187,18 @@ describe('daypart decorator metadata under unresolved circular imports', () => {
   it('records Object for dependencies whose modules have not resolved yet', () => {
     jest.isolateModules(() => {
       jest.doMock('../prisma.service', () => ({}));
-      const {
-        RadioDaypartsService: Isolated,
-      } = require('./radio-dayparts.service');
+      const { RadioDaypartsService: Isolated } = jest.requireActual<
+        typeof import('./radio-dayparts.service')
+      >('./radio-dayparts.service');
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
       ]);
     });
     jest.isolateModules(() => {
       jest.doMock('./radio-dayparts.service', () => ({}));
-      const {
-        RadioDaypartsController: Isolated,
-      } = require('./radio-dayparts.controller');
+      const { RadioDaypartsController: Isolated } = jest.requireActual<
+        typeof import('./radio-dayparts.controller')
+      >('./radio-dayparts.controller');
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
       ]);

@@ -215,18 +215,18 @@ describe('radio clocks decorator metadata under unresolved circular imports', ()
   it('records Object for dependencies whose modules have not resolved yet', () => {
     jest.isolateModules(() => {
       jest.doMock('../prisma.service', () => ({}));
-      const {
-        RadioClocksService: Isolated,
-      } = require('./radio-clocks.service');
+      const { RadioClocksService: Isolated } = jest.requireActual<
+        typeof import('./radio-clocks.service')
+      >('./radio-clocks.service');
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
       ]);
     });
     jest.isolateModules(() => {
       jest.doMock('./radio-clocks.service', () => ({}));
-      const {
-        RadioClocksController: Isolated,
-      } = require('./radio-clocks.controller');
+      const { RadioClocksController: Isolated } = jest.requireActual<
+        typeof import('./radio-clocks.controller')
+      >('./radio-clocks.controller');
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
       ]);
