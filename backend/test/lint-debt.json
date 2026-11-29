@@ -61,9 +61,6 @@
     "@typescript-eslint/no-unsafe-member-access": 1,
     "@typescript-eslint/no-unsafe-return": 1
   },
-  "src/auth/viewer-writes.http.spec.ts": {
-    "@typescript-eslint/no-unused-vars": 1
-  },
   "src/broadcast-destinations/alana.client.boundaries.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 1,
     "@typescript-eslint/no-unsafe-return": 1
@@ -462,9 +459,6 @@
   "src/radio/now-playing-publisher.service.coverage.spec.ts": {
     "@typescript-eslint/unbound-method": 8
   },
-  "src/radio/palazzo-contract.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": 1
-  },
   "src/radio/palazzo-machine.client.coverage.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 3,
     "@typescript-eslint/no-unsafe-member-access": 1,
@@ -476,9 +470,6 @@
   "src/radio/palazzo-machine.client.timeout.spec.ts": {
     "@typescript-eslint/prefer-promise-reject-errors": 2,
     "@typescript-eslint/require-await": 2
-  },
-  "src/radio/palazzo-machine.client.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": 1
   },
   "src/radio/palazzo-machine.lifecycle.spec.ts": {
     "@typescript-eslint/no-unsafe-member-access": 3,
@@ -492,7 +483,6 @@
     "@typescript-eslint/prefer-promise-reject-errors": 2
   },
   "src/radio/palazzo-program.client.spec.ts": {
-    "@typescript-eslint/no-unused-vars": 1,
     "@typescript-eslint/require-await": 1
   },
   "src/radio/palazzo-telemetry.service.coverage.spec.ts": {
@@ -506,9 +496,6 @@
     "@typescript-eslint/only-throw-error": 1,
     "@typescript-eslint/prefer-promise-reject-errors": 1,
     "@typescript-eslint/require-await": 2
-  },
-  "src/radio/radio-library.tenancy.spec.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": 1
   },
   "src/radio/radio-monitor.service.coverage.spec.ts": {
     "@typescript-eslint/require-await": 1
@@ -537,26 +524,17 @@
   "src/radio/radio.service.spec.ts": {
     "@typescript-eslint/require-await": 6
   },
-  "src/radio/radio.service.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": 1
-  },
   "src/radio/song-execution.engine.command.spec.ts": {
     "@typescript-eslint/restrict-template-expressions": 1
   },
-  "src/radio/song-execution.engine.dead-air.spec.ts": {
-    "@typescript-eslint/no-unused-vars": 1
-  },
   "src/radio/song-execution.engine.flow.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 4,
-    "@typescript-eslint/no-unused-vars": 2,
+    "@typescript-eslint/no-unused-vars": 1,
     "@typescript-eslint/require-await": 2,
     "@typescript-eslint/unbound-method": 1
   },
   "src/radio/song-execution.engine.handoff.spec.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": 1
-  },
-  "src/radio/song-execution.engine.inherited.spec.ts": {
-    "@typescript-eslint/no-unused-vars": 4
   },
   "src/radio/song-execution.engine.remove-leaves.spec.ts": {
     "@typescript-eslint/no-unsafe-call": 2,
@@ -565,7 +543,7 @@
   "src/radio/song-execution.engine.spec.ts": {
     "@typescript-eslint/await-thenable": 1,
     "@typescript-eslint/no-unsafe-assignment": 1,
-    "@typescript-eslint/no-unused-vars": 2,
+    "@typescript-eslint/no-unused-vars": 1,
     "@typescript-eslint/require-await": 5
   },
   "src/radio/song-execution.engine.telemetry.spec.ts": {
@@ -688,9 +666,6 @@
   },
   "test/app.e2e-spec.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": 2
-  },
-  "test/broadcast-destinations.e2e-spec.ts": {
-    "no-empty": 1
   },
   "test/deploy-candidate.e2e-spec.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": 1

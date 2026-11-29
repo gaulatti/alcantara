@@ -1,9 +1,6 @@
 import { Logger } from '@nestjs/common';
 import {
-  COMMAND_RETRY_BASE_MS,
-  COMMAND_RETRY_MAX_MS,
   INHERITED_LOOKUP_ATTEMPTS,
-  NO_PLAYBACK_BOUND_MS,
   SongExecutionEngine,
   type SongEngineEvent,
 } from './song-execution.engine';
@@ -192,9 +189,7 @@ function setup(songs: Array<Record<string, unknown>> = [CATALOGUE_SONG]) {
     trackEvents.push(event as unknown as Record<string, unknown>),
   );
   const palazzo: { state: PalazzoPlaybackState | null } = { state: null };
-  const currentState = jest.fn((_programId: string) =>
-    Promise.resolve(palazzo.state),
-  );
+  const currentState = jest.fn(() => Promise.resolve(palazzo.state));
   engine.setPalazzoTelemetry({ isReconciled: () => true, currentState });
   engine.registerRadioProgram('radio-1');
   return {

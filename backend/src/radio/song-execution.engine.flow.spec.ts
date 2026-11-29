@@ -181,9 +181,7 @@ function setup(
   let reconciled = true;
   // What Palazzo reports when the engine asks for its state (#230).
   const palazzo: { state: PalazzoPlaybackState | null } = { state: null };
-  const currentState = jest.fn((_programId: string) =>
-    Promise.resolve(palazzo.state),
-  );
+  const currentState = jest.fn(() => Promise.resolve(palazzo.state));
   engine.setPalazzoTelemetry({
     isReconciled: () => reconciled,
     currentState,

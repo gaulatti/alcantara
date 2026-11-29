@@ -371,8 +371,6 @@ async function onAir(h: ReturnType<typeof harness>) {
   await settle();
 }
 
-const urls = (list: { url: string }[]) => list.map((entry) => entry.url);
-
 function endedEvents(h: ReturnType<typeof harness>) {
   const ended: SongEngineTrackEvent[] = [];
   h.engine.trackEvents$.subscribe((event) => {

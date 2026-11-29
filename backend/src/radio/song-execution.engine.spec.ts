@@ -1128,7 +1128,6 @@ describe('SongExecutionEngine authoritative playback', () => {
       idleSnapshot('palazzo-a', 'boot-1', 1),
     );
     await flush();
-    const requestId = radioService.playSong.mock.calls[0][4];
 
     engine.handlePalazzoStatus('radio-1', {
       programId: 'radio-1',

@@ -1309,7 +1309,7 @@ export function cueGroupFrom(
       ? { cueInSeconds: cueIn, cueOutSeconds: cueOut, shape: 'both' }
       : null;
   }
-  const duration = durationSeconds as number;
+  const duration = durationSeconds;
   let head = cueIn;
   let tail = cueOut;
   if (
