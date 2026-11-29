@@ -4080,7 +4080,7 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
 
     await this.forwardInstantToRadio(
       normalizedProgramId,
-      instant.id,
+      instant,
       instant.audioUrl,
       instant.volume,
     );
@@ -4393,7 +4393,7 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
 
   private async forwardInstantToRadio(
     programId: string,
-    instantId: number,
+    instant: { assetId: string | null; updatedAt: Date },
     audioUrl: string,
     volume: number,
   ): Promise<void> {
@@ -4403,7 +4403,7 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
       audioUrl,
       volume,
       undefined,
-      instantId,
+      instant,
     );
   }
 

@@ -36,7 +36,7 @@ describe('ProgramService instant play carries the instant id to radio', () => {
     return { service, radioService };
   }
 
-  it('forwards the played instant id with its audio, volume and program', async () => {
+  it('hands the instant row being played to radio, with its audio, volume and program', async () => {
     const { service, radioService } = setup();
 
     await expect(service.playInstant(7, 'radio-1')).resolves.toEqual({
@@ -48,7 +48,7 @@ describe('ProgramService instant play carries the instant id to radio', () => {
       'https://media.example/i.mp3',
       0.5,
       undefined,
-      7,
+      expect.objectContaining({ id: 7, assetId: 'asset-9', updatedAt }),
     );
   });
 
