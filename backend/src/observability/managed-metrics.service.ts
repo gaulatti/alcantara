@@ -1,3 +1,7 @@
+import {
+  PUBLIC_OUTPUT_TOKEN_RESULTS,
+  type PublicOutputTokenResult,
+} from '../webrtc/public-output';
 import { Injectable } from '@nestjs/common';
 import {
   OUTBOUND_FETCH_PATHS,
@@ -472,6 +476,7 @@ export class ManagedMetricsService {
   private readonly webrtcJoins: Counter<'client' | 'result'>;
   private readonly webrtcIcePaths: Counter<'client' | 'path'>;
   private readonly webrtcDrops: Counter;
+  private readonly publicOutputTokens: Counter<'result'>;
   private readonly callChatMessages: Counter;
   private readonly webrtcRoomAdmissionRemovals: Counter;
   private readonly callRecordingCommands: Counter<'action' | 'result'>;
@@ -742,6 +747,14 @@ export class ManagedMetricsService {
       labelNames: ['client', 'path'],
       registers: [this.registry],
     });
+    this.publicOutputTokens = new Counter({
+      name: 'alcantara_webrtc_public_token_total',
+      help: 'Public output viewer tokens by bounded result.',
+      labelNames: ['result'],
+      registers: [this.registry],
+    });
+    for (const result of PUBLIC_OUTPUT_TOKEN_RESULTS)
+      this.publicOutputTokens.labels(result).inc(0);
     this.webrtcDrops = new Counter({
       name: 'alcantara_webrtc_drops_total',
       help: 'Guest calls lost after connecting, not ended by the guest or the studio.',
@@ -1277,6 +1290,10 @@ export class ManagedMetricsService {
         Math.max(0, row.count),
       );
     }
+  }
+
+  recordPublicOutputToken(result: PublicOutputTokenResult): void {
+    this.publicOutputTokens.inc({ result });
   }
 
   recordWebrtcJoin(client: WebrtcClient, result: WebrtcJoinResult): void {

@@ -230,4 +230,11 @@ export class WebrtcController {
   ) {
     return this.webrtc.createRendererSourceToken(rendererKey, body.programId);
   }
+
+  /** For the public on-air page: view only, and only what the program has on air. */
+  @Post('public-output-token')
+  @Public()
+  publicOutputToken(@Body() body: Record<string, unknown>) {
+    return this.webrtc.createPublicOutputToken(body.programId);
+  }
 }
