@@ -1,13 +1,23 @@
 import React from 'react';
 import { Button, StatusBadge } from '@gaulatti/bleecker';
 import { Eye, EyeOff } from 'lucide-react';
-import { isPreviewable, type ExternalSource } from '../../services/externalSources';
+import { isPreviewable, isPushTransport, isRunning, type ExternalSource } from '../../services/externalSources';
+
+export interface SourceControls {
+  /** The source with a request in flight. */
+  busyId: string | null;
+  onStart: (source: ExternalSource) => void;
+  onStop: (source: ExternalSource) => void;
+  onShowPublish: (source: ExternalSource) => void;
+}
 
 export interface SourceRowProps {
   source: ExternalSource;
   isSelected: boolean;
   onToggleSelect: (source: ExternalSource) => void;
   previewUnavailableReason?: string | null;
+  /** Start and stop; null when the operator may not run sources or the server cannot. */
+  controls?: SourceControls | null;
   className?: string;
 }
 
@@ -56,8 +66,10 @@ export function SourceRow({
   isSelected,
   onToggleSelect,
   previewUnavailableReason = null,
+  controls = null,
   className = '',
 }: SourceRowProps) {
+  const running = isRunning(source);
   const sourcePreviewable = isPreviewable(source);
   // A selected row stays operable so the operator can always deselect.
   // The three states of the preview control. A blocked row always carries its reason, so no branch needs a fallback.
@@ -174,6 +186,40 @@ export function SourceRow({
           </span>
         </div>
       </td>
+
+      {controls && (
+        <td className="px-3 py-2.5 text-xs">
+          {source.revokedAt ? null : (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                id={`run-${source.id}`}
+                variant="secondary"
+                size="sm"
+                disabled={controls.busyId !== null}
+                aria-label={`${running ? 'Stop' : 'Start'} ${source.name}`}
+                onClick={() => (running ? controls.onStop(source) : controls.onStart(source))}
+              >
+                {controls.busyId === source.id ? 'Working' : running ? 'Stop' : 'Start'}
+              </Button>
+              {source.roomProgramId && isPushTransport(source.transport) ? (
+                <Button
+                  id={`publish-${source.id}`}
+                  variant="secondary"
+                  size="sm"
+                  disabled={controls.busyId !== null}
+                  aria-label={`Show publish details for ${source.name}`}
+                  onClick={() => controls.onShowPublish(source)}
+                >
+                  URL and key
+                </Button>
+              ) : null}
+              {source.roomProgramId ? (
+                <span className="text-zinc-400">on {source.roomProgramId}</span>
+              ) : null}
+            </div>
+          )}
+        </td>
+      )}
     </tr>
   );
 }

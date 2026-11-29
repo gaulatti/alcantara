@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Button, Card, Empty, ErrorState, SkeletonTable, StatePill } from '@gaulatti/bleecker';
 import type { StatePillTone } from '@gaulatti/bleecker';
 import { AlertCircle, RefreshCw } from 'lucide-react';
-import { SourceRow } from './SourceRow';
+import { SourceRow, type SourceControls } from './SourceRow';
 import type { ExternalSource } from '../../services/externalSources';
 
 export interface SourceListProps {
@@ -19,6 +19,7 @@ export interface SourceListProps {
   error?: string | null;
   /** Preview availability as a state with its reason; null when there is nothing to report. */
   preview?: SourcePreviewStatus | null;
+  controls?: SourceControls | null;
   className?: string;
 }
 
@@ -40,12 +41,16 @@ export function SourceList({
   hasLoaded = true,
   error = null,
   preview = null,
+  controls = null,
   className = '',
 }: SourceListProps) {
   const lastFocusedIdRef = useRef<string | null>(null);
 
   // Filter sources for current program
   const programSources = sources.filter((s) => s.programIds.includes(currentProgramId));
+
+  // A server that does not answer roomProgramId cannot start or stop anything.
+  const rowControls = programSources.some((s) => s.roomProgramId !== undefined) ? controls : null;
 
   // Focus preservation across refresh
   useEffect(() => {
@@ -150,6 +155,11 @@ export function SourceList({
                 <th scope="col" className="px-3 py-2">
                   Health
                 </th>
+                {rowControls && (
+                  <th scope="col" className="px-3 py-2">
+                    Run
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -160,6 +170,7 @@ export function SourceList({
                   isSelected={selectedIds.has(source.id)}
                   onToggleSelect={onToggleSelect}
                   previewUnavailableReason={previewUnavailableReason}
+                  controls={rowControls}
                 />
               ))}
             </tbody>
