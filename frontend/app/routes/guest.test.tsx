@@ -688,6 +688,60 @@ it("says the studio sound is playing, with a level meter, once the return is hea
   expect(screen.queryByText("Connecting you to the studio sound…")).not.toBeInTheDocument();
 });
 
+it("moves the studio level meter with the sound the page receives", async () => {
+  let amplitude = 0.1;
+  const heard: unknown[] = [];
+  const disconnected = vi.fn();
+  const closed = vi.fn(async () => {});
+  vi.stubGlobal(
+    "MediaStream",
+    class {
+      constructor(public tracks: unknown[]) {}
+    },
+  );
+  vi.stubGlobal(
+    "AudioContext",
+    class {
+      state = "running";
+      createMediaStreamSource(stream: { tracks: unknown[] }) {
+        heard.push(...stream.tracks);
+        return { connect: () => {}, disconnect: disconnected };
+      }
+      createAnalyser() {
+        return { fftSize: 0, getFloatTimeDomainData: (buffer: Float32Array) => buffer.fill(amplitude) };
+      }
+      // The speaker test of the preflight, on the same constructor.
+      destination = {};
+      createOscillator() {
+        return { frequency: { value: 0 }, connect: (next: unknown) => next, start: () => {}, stop: () => {}, addEventListener: () => {} };
+      }
+      createGain() {
+        return { gain: { value: 0 }, connect: (next: unknown) => next };
+      }
+      close = closed;
+    },
+  );
+  await joined();
+  const mediaStreamTrack = { id: "return-audio" };
+  const mix = { kind: "audio", attach: () => {}, detach: () => {}, mediaStreamTrack };
+  const publication = { kind: "audio", trackName: "mixminus:guest-ada:aux-2", setSubscribed: async () => {} };
+  // The server's level for the sender stays at zero, as it does while it counts nobody as speaking.
+  const router = { identity: "return-router-main", audioLevel: 0 };
+  emit("trackSubscribed", mix, publication, router);
+
+  const meter = () => screen.getByRole("meter", { name: "Studio sound level" });
+  // -20 dBFS on a meter that starts at -60.
+  await waitFor(() => expect(meter()).toHaveAttribute("aria-valuenow", "67"));
+  amplitude = 0;
+  await waitFor(() => expect(meter()).toHaveAttribute("aria-valuenow", "0"));
+  expect(heard).toEqual([mediaStreamTrack]);
+
+  emit("trackUnsubscribed", mix, publication, router);
+  expect(disconnected).toHaveBeenCalled();
+  cleanup();
+  expect(closed).toHaveBeenCalled();
+});
+
 // Fifteen seconds on air without the return says so, in plain words; the timer is captured rather than waited for.
 const STALL = "The studio sound isn't reaching you yet. The producer can see this; you can keep talking.";
 function captureStallTimers() {
@@ -1364,7 +1418,7 @@ describe("the guest page when the studio cannot be reached", () => {
       });
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await joined();
-    const router: { identity: string; audioLevel?: number } = { identity: "return-router-main" };
+    const router = { identity: "return-router-main" };
     emit(
       "trackSubscribed",
       { kind: "audio", attach: () => {}, detach: () => {} },
@@ -1376,16 +1430,6 @@ describe("the guest page when the studio cannot be reached", () => {
       await vi.advanceTimersByTimeAsync(100);
     });
     expect(meter).toHaveAttribute("aria-valuenow", "0");
-    router.audioLevel = Number.NaN;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(100);
-    });
-    expect(meter).toHaveAttribute("aria-valuenow", "0");
-    router.audioLevel = 7;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(100);
-    });
-    expect(meter).toHaveAttribute("aria-valuenow", "100");
   });
 
   it("keeps the shown program feed when the other one leaves", async () => {

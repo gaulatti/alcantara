@@ -12,6 +12,7 @@ import { mediaErrorHelp, type MediaHelp } from '../utils/guestMediaHelp';
 import { GUEST_RETURN_COPY, RETURN_STALL_MS, guestReturnState, returnFeedHealthFor } from '../components/guest/guestReturnCopy';
 import { GuestOnAirState, guestOnAirBannerVisible, type GuestCue } from '../components/guest/GuestOnAirState';
 import { GuestReturnLevel } from '../components/guest/GuestReturnLevel';
+import { createReturnLevel, type ReturnLevel } from '../components/guest/returnLevel';
 import type { Route } from './+types/guest';
 
 type GuestStatus = 'preflight' | 'ready' | 'joining' | 'waiting' | 'live' | 'reconnecting' | 'left' | 'ended' | 'error';
@@ -101,8 +102,10 @@ export default function GuestRoute() {
   const [returnEverPlayed, setReturnEverPlayed] = useState(false);
   // True once the return has been missing for RETURN_STALL_MS on air: the guest is then told it is not reaching them.
   const [returnStalled, setReturnStalled] = useState(false);
-  // The return participant whose audio is playing, read for the level meter.
-  const returnLevelSource = useRef<RemoteParticipant | null>(null);
+  // The return audio that is playing, read for the level meter.
+  const returnLevelTrack = useRef<MediaStreamTrack | undefined>(undefined);
+  const returnLevelMeter = useRef<ReturnLevel | null>(null);
+  useEffect(() => () => returnLevelMeter.current?.close(), []);
   const [displayName, setDisplayName] = useState('Guest');
   // The studio's cue for this guest's session: live is on air. Null until the studio has said, so nothing is guessed.
   const [cue, setCue] = useState<GuestCue | null>(null);
@@ -331,6 +334,8 @@ export default function GuestRoute() {
   const join = async () => {
     // The rejoin after a drop starts from a state that is not 'ready', so the guard is the checks, not the status.
     if (!speakerChecked || !headphonesConfirmed) return;
+    // Made on the guest's click, so the browser lets it run.
+    returnLevelMeter.current ??= createReturnLevel();
     setStatus('joining');
     setError('');
     intentionalEndRef.current = false;
@@ -459,7 +464,7 @@ export default function GuestRoute() {
         if (track.kind === Track.Kind.Audio && returnAudioRef.current) {
           track.attach(returnAudioRef.current);
           void returnAudioRef.current.play();
-          returnLevelSource.current = participant;
+          returnLevelTrack.current = track.mediaStreamTrack;
         }
         setReturnFeed(true);
       };
@@ -481,7 +486,10 @@ export default function GuestRoute() {
           return;
         }
         track.detach();
-        if (track.kind === Track.Kind.Audio) returnLevelSource.current = null;
+        if (track.kind === Track.Kind.Audio) {
+          returnLevelTrack.current = undefined;
+          returnLevelMeter.current?.clear();
+        }
         setReturnFeed(false);
       });
       room.on(RoomEvent.ConnectionStateChanged, (state) => {
@@ -738,7 +746,9 @@ export default function GuestRoute() {
           {(status === 'live' || status === 'reconnecting') && returnFeed ? (
             <div className='absolute bottom-4 left-4 z-10 flex items-center gap-3 rounded-lg bg-zinc-950/70 px-3 py-2 text-sm'>
               <span role='status'>{GUEST_RETURN_COPY.playing}</span>
-              <GuestReturnLevel read={() => returnLevelSource.current?.audioLevel ?? 0} />
+              <GuestReturnLevel
+                read={() => returnLevelMeter.current?.read(returnLevelTrack.current) ?? 0}
+              />
             </div>
           ) : null}
           {status === 'waiting' ? (
