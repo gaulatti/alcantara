@@ -82,6 +82,8 @@ infra/helix/return-runner-up.sh --from-container <backend-ssh-target> <ssh-targe
 
 `cumulus/compose.contribution.yml` runs the station's one producer for Palazzo's live input beside Palazzo: it mixes the guests cued live and the host's `onair:host` mic from the program's call room and pushes them to Palazzo over RTMP on the `broadcast-control` network, only while someone is on air. It publishes nothing on the host and is capped at 256 MB and half a core. Palazzo must already listen on the address (its `RTMP_URL`, `rtmp://0.0.0.0:1935/live/contribution` inside its container); that is a Palazzo deploy, done once in the low-listener window.
 
+**Contract with Palazzo's live input (gaulatti/palazzo#73):** audio must arrive within 0.5 s of connecting. The worker sends AAC 48 kHz mono and no video (`ffmpegArgs` in `cumulus/contribution/worker.mjs`), with audio from its first packet; keep it so. Palazzo identifies the stream from that first half second, and refuses a publisher whose audio is not in it (video only, or audio starting later): it closes the connection and its playback state reads `live.rejected: "no-audio"`. Retrying does not help such a publisher.
+
 ```bash
 infra/cumulus/contribution-up.sh <cumulus-ssh-target>
 ```
