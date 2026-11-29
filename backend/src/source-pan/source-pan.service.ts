@@ -29,11 +29,19 @@ export class SourcePanService {
   }
 
   /** Stores one source's pan. Unknown keys and out-of-range positions are a 400, and nothing is written. */
-  async set(programId: string, rawKey: unknown, rawPan: unknown): Promise<SourcePan> {
+  async set(
+    programId: string,
+    rawKey: unknown,
+    rawPan: unknown,
+  ): Promise<SourcePan> {
     const sourceKey = parseSourceKey(rawKey);
-    if (!sourceKey) throw new BadRequestException('sourceKey must be guest:<slot> or external:<id>');
+    if (!sourceKey)
+      throw new BadRequestException(
+        'sourceKey must be guest:<slot> or external:<id>',
+      );
     const pan = parsePan(rawPan);
-    if (pan === null) throw new BadRequestException('pan must be a number from -1 to 1');
+    if (pan === null)
+      throw new BadRequestException('pan must be a number from -1 to 1');
     const row = await this.prisma.sourcePan.upsert({
       where: { programId_sourceKey: { programId, sourceKey } },
       create: { programId, sourceKey, pan },

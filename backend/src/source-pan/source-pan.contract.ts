@@ -9,7 +9,8 @@ export const PAN_CENTRE = 0;
 
 const GUEST_SLOTS = 6;
 const GUEST_KEY = /^guest:([1-9]\d*)$/;
-const EXTERNAL_KEY = /^external:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const EXTERNAL_KEY =
+  /^external:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export type SourceKey = `guest:${number}` | `external:${string}`;
 
@@ -28,7 +29,8 @@ export interface ProgramPans {
 export function parseSourceKey(value: unknown): SourceKey | null {
   if (typeof value !== 'string') return null;
   const guest = GUEST_KEY.exec(value);
-  if (guest) return Number(guest[1]) <= GUEST_SLOTS ? (value as SourceKey) : null;
+  if (guest)
+    return Number(guest[1]) <= GUEST_SLOTS ? (value as SourceKey) : null;
   return EXTERNAL_KEY.test(value) ? (value as SourceKey) : null;
 }
 
