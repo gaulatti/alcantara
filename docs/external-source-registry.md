@@ -56,6 +56,11 @@ Preview or Program.
 - Reads answer `roomProgramId` and follow LiveKit: inactive is `waiting`,
   buffering `provisioning`, publishing `connected`, error `degraded`, complete
   `offline`. When LiveKit cannot be asked, the stored state stands.
+- The TAKE gate and the routes read the stored state, so every 5 s the backend
+  asks LiveKit about started sources (not offline or revoked) and writes a row
+  only when its lifecycle or health changed, plus `lastConnectedAt` at most once
+  a minute while it stays connected. A change counts as
+  `action="sync",result="success"` and a failed pass as `result="failure"`.
 
 On `/sources`, an operator adds an HLS or MP4 source (name, type, public `https`
 address, programs), starts it on the selected program and stops it. A push source

@@ -666,11 +666,16 @@ describe('ExternalSourcesService coverage', () => {
       jest.doMock('./external-source.security', () => ({
         ExternalSourceSecurity: undefined,
       }));
+      jest.doMock('../playout/playout-lease.service', () => ({
+        PlayoutLease: undefined,
+        startWhenActive: undefined,
+      }));
       const { ExternalSourcesService: Isolated } =
         require('./external-sources.service') as {
           ExternalSourcesService: new (...args: never[]) => unknown;
         };
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
+        Object,
         Object,
         Object,
         Object,
