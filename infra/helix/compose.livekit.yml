@@ -83,8 +83,7 @@ services:
   ingress:
     image: livekit/ingress:v1.5.0
     container_name: alcantara-livekit-ingress
-    # Off by default: WHIP/HLS ingress needs its own ingress.yaml, which the
-    # deploy does not write yet. Start it with `--profile ingress` once it does.
+    # gaulatti/alcantara#896: only infra/helix/ingress-up.sh starts it, after writing ingress.yaml.
     profiles: ['ingress']
     environment:
       INGRESS_CONFIG_FILE: /etc/ingress.yaml
@@ -100,4 +99,17 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-T', '2', '-O', '/dev/null', 'http://127.0.0.1:8081/']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # One transcode is about 0.6 of a CPU (ADR 001).
+    cpus: 4.0
+    mem_limit: 2g
+    logging:
+      driver: local
+      options:
+        max-size: '10m'
+        max-file: '3'
     restart: always

@@ -14,7 +14,7 @@ Defined in [`helix/compose.livekit.yml`](helix/compose.livekit.yml), Compose pro
   - It is limited to one CPU and 1 GiB, because Helix also runs other services.
 - **`ingress` (`livekit/ingress:v1.5.0`)**: Ingest service normalizing external media streams (WHIP, HLS, RTMP, SRT) into LiveKit rooms.
   - It is behind the `ingress` compose profile, so `docker compose up -d` starts only `redis` and `livekit`.
-  - Start it with `--profile ingress` once an `ingress.yaml` is written.
+  - Only [`helix/ingress-up.sh`](helix/ingress-up.sh) starts it (see "External sources (Ingress)" below).
 
 All three use `restart: always`, so Docker brings them back after a reboot.
 
@@ -71,6 +71,24 @@ and 4 GiB. A file whose upload fails stays in `~/.alcantara-livekit/egress-backu
 - Stop: `docker stop alcantara-livekit-egress` (recordings in progress lose their current files)
 
 Locally, `docker compose up` runs Egress and its Redis against the private bucket `alcantara-call-recordings-local`.
+
+## External sources (Ingress)
+
+External sources (gaulatti/alcantara#896) reach a program room through LiveKit Ingress. Locally, `docker compose up`
+runs it: HLS and MP4 are pulled from public `https` addresses (the backend refuses private ones, and checks every
+redirect), and WHIP is pushed to `http://localhost:8085/w`.
+
+On Helix it is **not started yet**. Ingress fetches pull sources by itself, so a redirect or an HLS segment can point
+somewhere the backend did not check: Helix must first block the Ingress container's traffic to private address ranges.
+After that, from this repository:
+
+```bash
+infra/helix/ingress-up.sh <helix ssh target>
+```
+
+It writes `ingress.yaml` on Helix from the `livekit.yaml` already there and starts only Ingress, with at most 4 CPUs
+and 2 GiB. WHIP from outside also needs its public address (LiveKit's `ingress.whip_base_url` and nginx), not set up
+yet. Health: `docker inspect -f '{{.State.Health.Status}}' alcantara-livekit-ingress`.
 
 ## Return runner
 
