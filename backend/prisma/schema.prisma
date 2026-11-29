@@ -974,3 +974,13 @@ model AsRunRecord {
   @@index([flightSequenceId])
 }
 
+// gaulatti/alcantara#902: a source's stereo pan, keyed by the routing contract's SourceKey. A missing row is centre.
+model SourcePan {
+  id        Int      @id @default(autoincrement())
+  programId String
+  sourceKey String
+  pan       Float
+  updatedAt DateTime @updatedAt
+
+  @@unique([programId, sourceKey])
+}
