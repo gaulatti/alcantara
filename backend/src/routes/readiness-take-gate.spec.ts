@@ -1,0 +1,144 @@
+import {
+  externalReadiness,
+  guestReadiness,
+  ReadinessTakeGate,
+} from './readiness-take-gate';
+
+const connected = (patch: Record<string, unknown> = {}) => ({
+  slotNumber: 2,
+  connectionState: 'connected',
+  screening: false,
+  tracks: [{ muted: false }],
+  ...patch,
+});
+
+describe('guest readiness', () => {
+  it('is ready when connected, admitted and publishing an unmuted track', () => {
+    expect(guestReadiness(connected())).toEqual({ ready: true });
+  });
+
+  it.each([
+    [undefined, 'guest is not in the room'],
+    [connected({ connectionState: 'reconnecting' }), 'guest is not connected'],
+    [connected({ screening: true }), 'guest is not admitted yet'],
+    [
+      connected({ tracks: [{ muted: true }] }),
+      'guest publishes no unmuted track',
+    ],
+    [connected({ tracks: [] }), 'guest publishes no unmuted track'],
+  ])('refuses with a named reason', (participant, reason) => {
+    expect(guestReadiness(participant as never)).toEqual({
+      ready: false,
+      reason,
+    });
+  });
+});
+
+describe('external readiness', () => {
+  const linked = {
+    revokedAt: null,
+    lifecycle: 'connected',
+    health: 'healthy',
+    programs: [{}],
+  };
+
+  it('is ready when connected or degraded, linked, not revoked and not unavailable', () => {
+    expect(externalReadiness(linked)).toEqual({ ready: true });
+    expect(externalReadiness({ ...linked, lifecycle: 'degraded' })).toEqual({
+      ready: true,
+    });
+  });
+
+  it.each([
+    [null, 'source is not linked to this program'],
+    [{ ...linked, programs: [] }, 'source is not linked to this program'],
+    [{ ...linked, revokedAt: new Date() }, 'source is revoked'],
+    [{ ...linked, lifecycle: 'waiting' }, 'source is not connected'],
+    [{ ...linked, health: 'unavailable' }, 'source is unavailable'],
+  ])('refuses with a named reason', (source, reason) => {
+    expect(externalReadiness(source as never)).toEqual({
+      ready: false,
+      reason,
+    });
+  });
+});
+
+describe('ReadinessTakeGate', () => {
+  function build(participants: unknown, source: unknown = null) {
+    const webrtc = {
+      listParticipants: jest.fn(async () => {
+        if (participants instanceof Error) throw participants;
+        return { participants };
+      }),
+    };
+    const prisma = {
+      externalSource: { findUnique: jest.fn(async () => source) },
+    };
+    return {
+      gate: new ReadinessTakeGate(webrtc as never, prisma as never),
+      webrtc,
+      prisma,
+    };
+  }
+
+  it('answers each source in order and reads guests once', async () => {
+    const { gate, webrtc } = build([
+      connected({ slotNumber: 1 }),
+      connected({ slotNumber: 2, connectionState: 'offline' }),
+    ]);
+    const checks = await gate.check('show-1', ['guest:1', 'guest:2']);
+    expect(checks).toEqual([
+      { sourceKey: 'guest:1', ready: true },
+      { sourceKey: 'guest:2', ready: false, reason: 'guest is not connected' },
+    ]);
+    expect(webrtc.listParticipants).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails closed when guest state cannot be read', async () => {
+    const { gate } = build(new Error('room down'));
+    expect(await gate.check('show-1', ['guest:1'])).toEqual([
+      {
+        sourceKey: 'guest:1',
+        ready: false,
+        reason: 'guest state could not be read',
+      },
+    ]);
+  });
+
+  it('reads an external source scoped to the program', async () => {
+    const id = '3f2b8c1e-0a4d-4e5f-9b6a-7c8d9e0f1a2b';
+    const { gate, prisma } = build([], {
+      revokedAt: null,
+      lifecycle: 'connected',
+      health: 'healthy',
+      programs: [{}],
+    });
+    expect(await gate.check('show-1', [`external:${id}`])).toEqual([
+      { sourceKey: `external:${id}`, ready: true },
+    ]);
+    expect(prisma.externalSource.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id },
+        include: { programs: { where: { programId: 'show-1' } } },
+      }),
+    );
+  });
+
+  it('fails closed when an external source cannot be read', async () => {
+    const { gate, prisma } = build([]);
+    prisma.externalSource.findUnique.mockRejectedValueOnce(
+      new Error('db down'),
+    );
+    expect(
+      await gate.check('show-1', [
+        'external:3f2b8c1e-0a4d-4e5f-9b6a-7c8d9e0f1a2b',
+      ]),
+    ).toEqual([
+      {
+        sourceKey: 'external:3f2b8c1e-0a4d-4e5f-9b6a-7c8d9e0f1a2b',
+        ready: false,
+        reason: 'source state could not be read',
+      },
+    ]);
+  });
+});

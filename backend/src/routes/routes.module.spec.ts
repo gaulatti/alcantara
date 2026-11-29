@@ -4,16 +4,21 @@ import { WebrtcModule } from '../webrtc/webrtc.module';
 import { RoutesController } from './routes.controller';
 import { RoutesModule } from './routes.module';
 import { RoutesService } from './routes.service';
-import { NoReadinessTakeGate, TAKE_GATE } from './take-gate';
+import { ReadinessTakeGate } from './readiness-take-gate';
+import { TAKE_GATE } from './take-gate';
 import { TakeGateModule } from './take-gate.module';
 
 describe('RoutesModule (gaulatti/alcantara#899)', () => {
-  it('binds the TAKE gate seam to the no-readiness gate until #8 binds its own', async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [TakeGateModule],
-    }).compile();
-    expect(moduleRef.get(TAKE_GATE)).toBeInstanceOf(NoReadinessTakeGate);
-    await moduleRef.close();
+  it('binds the TAKE gate seam to readiness (#900) through the webrtc module', () => {
+    expect(Reflect.getMetadata('imports', TakeGateModule)).toEqual([
+      WebrtcModule,
+    ]);
+    expect(Reflect.getMetadata('providers', TakeGateModule)).toEqual(
+      expect.arrayContaining([
+        { provide: TAKE_GATE, useClass: ReadinessTakeGate },
+      ]),
+    );
+    expect(Reflect.getMetadata('exports', TakeGateModule)).toEqual([TAKE_GATE]);
   });
 
   it('wires the routes API to the program, the call room and the gate', () => {
