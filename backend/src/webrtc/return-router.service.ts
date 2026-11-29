@@ -22,6 +22,7 @@ export type ChainState = 'ok' | 'down' | 'unknown';
  * `/return-router/<programId>` page per program), and issues the program-audio grant the router mixes in when no
  * program feed is in the room. A program needs a router while an admitted guest is in its room, and for
  * RETURN_ROUTER_LINGER_MS after the last one leaves, so a guest who reconnects finds their return still there.
+ * It also needs one while an external source is on Program of a public output (gaulatti/alcantara#905).
  */
 @Injectable()
 export class ReturnRouterService {
@@ -131,9 +132,15 @@ export class ReturnRouterService {
     const now = this.now();
     if (this.cached && now - this.cached.at < WANTED_CACHE_MS)
       return this.cached.programs;
-    this.pending ??= this.webrtc.programsWithAdmittedGuests().finally(() => {
-      this.pending = null;
-    });
+    this.pending ??= Promise.all([
+      this.webrtc.programsWithAdmittedGuests(),
+      // A list that cannot be read never costs the guests their returns.
+      this.webrtc.programsWithPublicSources().catch(() => []),
+    ])
+      .then(([guests, sources]) => [...guests, ...sources])
+      .finally(() => {
+        this.pending = null;
+      });
     const present = await this.pending;
     const at = this.now();
     for (const programId of present) this.lastGuestSeen.set(programId, at);

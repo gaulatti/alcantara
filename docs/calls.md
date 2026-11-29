@@ -149,7 +149,9 @@ minute per program, 503 without LiveKit; the room holds at most 24. Counted in
 `POST /webrtc/public-output-state` (renderer key) what is on Program, joins with `renderer-token` role
 `public-output` (publish only), and publishes those tracks as `guest-slot-<n>`. A guest is on Program only when the
 scene on air (never Preview) draws their slot, the program is not faded to black, they are cued live, and their Program
-route and the studio's mute allow the track.
+route and the studio's mute allow the track. An external source is on Program when its own Program route is (Preview
+never counts); it is published as `source-<id>`, and the runner opens a router for a public output with such a source
+even with no guest on a call.
 
 ## Local development
 

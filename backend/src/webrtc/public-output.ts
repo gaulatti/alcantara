@@ -25,10 +25,13 @@ export const PUBLIC_OUTPUT_TOKEN_RESULTS = [
 export type PublicOutputTokenResult =
   (typeof PUBLIC_OUTPUT_TOKEN_RESULTS)[number];
 
-/** What one guest slot may send into the public output. */
+/** What one source may send into the public output. */
 export interface PublicOutputSlot {
   participantIdentity: string;
-  slotNumber: number;
+  /** The name its tracks carry in the public room. */
+  trackName: string;
+  /** A guest's slot; null for an external source. */
+  slotNumber: number | null;
   video: boolean;
   audio: boolean;
 }
@@ -72,9 +75,11 @@ function sceneGuestSlot(
 
 /**
  * What is on Program, and so all that may be forwarded to the public output.
- * Everything must hold: the scene on air (never the staged one) draws the
- * guest's slot, the program is not faded to black, the guest is cued live, and
- * the slot's Program route and the studio's mute allow the track.
+ * Nothing while faded to black. A guest needs every one of these: the scene on
+ * air (never the staged one) draws their slot, they are cued live, and the
+ * slot's Program route and the studio's mute allow the track. An external
+ * source needs its own Program route, which only TAKE turns on; Preview never
+ * counts.
  */
 export function publicOutputSlots(
   program: PublicOutputProgram,
@@ -86,24 +91,34 @@ export function publicOutputSlots(
   }>,
 ): PublicOutputSlot[] {
   if (program.fadeToBlack) return [];
+  const slots: PublicOutputSlot[] = [];
   const slotNumber = sceneGuestSlot(program.activeScene);
   const guest = guests.find(
     (candidate) => candidate.onAir && candidate.slotNumber === slotNumber,
   );
-  if (!guest) return [];
-  const route = routes.find(
-    (candidate) => candidate.sourceKey === `guest:${guest.slotNumber}`,
-  );
-  const video = route?.programVideo ?? true;
-  const audio = (route?.programAudio ?? true) && !guest.sourceMuted;
-  return video || audio
-    ? [
-        {
-          participantIdentity: guest.participantIdentity,
-          slotNumber: guest.slotNumber,
-          video,
-          audio,
-        },
-      ]
-    : [];
+  if (guest) {
+    const route = routes.find(
+      (candidate) => candidate.sourceKey === `guest:${guest.slotNumber}`,
+    );
+    slots.push({
+      participantIdentity: guest.participantIdentity,
+      trackName: `guest-slot-${guest.slotNumber}`,
+      slotNumber: guest.slotNumber,
+      video: route?.programVideo ?? true,
+      audio: (route?.programAudio ?? true) && !guest.sourceMuted,
+    });
+  }
+  for (const route of routes) {
+    if (!route.sourceKey.startsWith('external:')) continue;
+    // The participant LiveKit Ingress publishes a source as.
+    const identity = `source-${route.sourceKey.slice('external:'.length)}`;
+    slots.push({
+      participantIdentity: identity,
+      trackName: identity,
+      slotNumber: null,
+      video: route.programVideo,
+      audio: route.programAudio,
+    });
+  }
+  return slots.filter((slot) => slot.video || slot.audio);
 }
