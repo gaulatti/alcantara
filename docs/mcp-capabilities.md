@@ -929,3 +929,16 @@ on the operator's own device and has no capability; Cue next and Clear cue arm o
 
 Parity with the desk, as of the MCP parity audit: cue a guest live and wrap them is `webrtc_control_participant` with type `cue` (live, wrap, standby). The on-air list is `get_on_air` `webrtc_health` is the desk's call-chain health line, and `webrtc_list_participants` gives each guest's cue (`cueState`), studio-sound state (`returnReaching`) and whether they are waiting (`screening`). Host "Mic on air" can be taken off by `webrtc_host_mic_off`, which mutes the published track on the server. Turning it on remotely has no capability: the microphone is published from the browser, and that stays a separate decision.
 
+## A program's source routes (gaulatti/alcantara#899)
+
+File: `backend/src/mcp/capabilities/routes.ts`, registered in `RoutesModule`. Each row is the `/calls` page's Routing
+panel and its route: `GET`, `PATCH /program/:programId/routes/:sourceKey` and `POST /program/:programId/routes/take`.
+A change reads the routes first, plans from them, names the routes version in its confirm target and sends that
+version: routes that changed since the dry run are refused with a conflict, and nothing is written. Both changes are A,
+because taking a source off Program or a TAKE changes what is on air at once. The routing rules are in `docs/calls.md`.
+
+| Capability | Permission | Tier | What it does |
+|---|---|---|---|
+| `program_get_routes` | `alcantara:program:read` | R | Lists every known source of a program (`guest:<slot>`, `external:<id>`), its connection and its route (Preview and Program video and audio, audio-follow-video, or null when never routed), and the routes version. |
+| `program_update_route` | `alcantara:program:operate` | A | Sets a source's Preview video or audio, or audio-follow-video, or takes it off Program. Program can only be set to false here; only a TAKE puts a source on Program. |
+| `program_take_routes` | `alcantara:program:operate` | A | Copies Preview into Program for the listed sources, or for every source with a Preview field on. All or none: the TAKE gate is asked first, and one source not ready refuses the whole TAKE. |

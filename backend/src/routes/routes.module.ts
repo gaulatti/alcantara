@@ -4,6 +4,7 @@ import { ProgramModule } from '../program/program.module';
 import { WebrtcModule } from '../webrtc/webrtc.module';
 import { RoutesController } from './routes.controller';
 import { RoutesService } from './routes.service';
+import { RoutesMcpTools } from '../mcp/capabilities/routes';
 import { TakeGateModule } from './take-gate.module';
 
 /**
@@ -13,7 +14,7 @@ import { TakeGateModule } from './take-gate.module';
 @Module({
   imports: [TakeGateModule, ProgramModule, WebrtcModule],
   controllers: [RoutesController],
-  providers: [RoutesService, PrismaService],
+  providers: [RoutesService, PrismaService, RoutesMcpTools],
   exports: [TakeGateModule, RoutesService],
 })
 export class RoutesModule {}
