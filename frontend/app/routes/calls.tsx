@@ -13,6 +13,7 @@ import { CallHealthBanner } from '../components/CallHealthBanner';
 import { GuestStrip } from '../components/GuestStrip';
 import { WaitingGuest } from '../components/WaitingGuest';
 import { HostMicOnAir } from '../components/HostMicOnAir';
+import { StudioChat } from '../components/call-chat/StudioChat';
 import { HeadphonesToggle } from '../components/LocalAudioGuard';
 import { callFailureReason, roomIcePath, type CallFailure, type IcePath } from '../utils/callTelemetry';
 import { useGuestSolo } from '../components/calls/useGuestSolo';
@@ -530,6 +531,13 @@ function CallsDesk({ programId }: { programId: string }) {
                 <p className='text-xs text-text-secondary'>No one is waiting to join.</p>
               )}
             </section>
+            {livekitEnabled ? (
+              <StudioChat
+                programId={programId}
+                guests={activeInvitations.map((invitation) => ({ id: invitation.id, displayName: invitation.displayName }))}
+                canOperate={canOperate}
+              />
+            ) : null}
             <Card variant='outlined' className='p-5'>
               <h2 className='text-base font-medium'>Create invitation</h2>
               <div className='mt-4 space-y-4'>
