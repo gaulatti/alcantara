@@ -17,6 +17,8 @@ import { StudioChat } from '../components/call-chat/StudioChat';
 import { HeadphonesToggle } from '../components/LocalAudioGuard';
 import { callFailureReason, roomIcePath, type CallFailure, type IcePath } from '../utils/callTelemetry';
 import { useGuestSolo } from '../components/calls/useGuestSolo';
+import { useGuestPan } from '../components/calls/useGuestPan';
+import { guestSourceKey, panOf } from '../models/pan';
 import { currentCue, deskSlots, emptySlotLabel, stripState, type Cue, type CueState } from '../utils/callerDesk';
 import '../components/CallerDesk.css';
 import { publicOrigin } from '../utils/publicOrigin';
@@ -117,12 +119,17 @@ function CallsDesk({ programId }: { programId: string }) {
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [roomReturn, setRoomReturn] = useState<RoomReturn | null>(null);
-  // The operator's own monitor: solo plays a guest alone in this browser. Nothing goes to air or to the guest.
-  const guestIdentities = useMemo(
-    () => participants.filter((participant) => participant.connectionState === 'connected').map((participant) => participant.identity),
+  // The operator's own monitor: solo plays a guest alone in this browser, panned to the guest's stored position.
+  // Nothing goes to air or to the guest.
+  const guestList = useMemo(
+    () =>
+      participants
+        .filter((participant) => participant.connectionState === 'connected')
+        .map((participant) => ({ identity: participant.identity, slot: participant.slotNumber })),
     [participants],
   );
-  const solo = useGuestSolo(programId, guestIdentities);
+  const guestPan = useGuestPan(programId);
+  const solo = useGuestSolo(programId, guestList, guestPan.pans);
   // The show's kind decides what a live cue means, so it is read for the show on screen.
   const [programType, setProgramType] = useState<'tv' | 'radio' | 'both' | null>(null);
   useEffect(() => {
@@ -622,6 +629,8 @@ function CallsDesk({ programId }: { programId: string }) {
                     onRevoke={() => void mutateInvitation(invitation.id, 'revoke')}
                     soloed={solo.soloed.has(participant.identity)}
                     onSolo={() => solo.toggle(participant.identity)}
+                    pan={panOf(guestPan.pans, guestSourceKey(participant.slotNumber))}
+                    onPan={(value) => void guestPan.setPan(guestSourceKey(participant.slotNumber), value)}
                   />
                 );
               })

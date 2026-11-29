@@ -82,4 +82,18 @@ describe("guest strip solo control", () => {
     renderStrip({}, { onSolo: undefined });
     expect(screen.queryByRole("button", { name: /Solo .* in your monitor/ })).toBeNull();
   });
+
+  it("moves the guest's pan and reports the new position", () => {
+    const onPan = vi.fn();
+    renderStrip({}, { pan: 0, onPan });
+    const slider = screen.getByRole("slider", { name: "Pan Lucía Ferrer" }) as HTMLInputElement;
+    expect(slider.getAttribute("aria-valuetext")).toBe("centre");
+    fireEvent.change(slider, { target: { value: "-0.5" } });
+    expect(onPan).toHaveBeenCalledWith(-0.5);
+  });
+
+  it("omits the pan slider where pan is not offered", () => {
+    renderStrip({}, { onPan: undefined });
+    expect(screen.queryByRole("slider", { name: /Pan / })).toBeNull();
+  });
 });

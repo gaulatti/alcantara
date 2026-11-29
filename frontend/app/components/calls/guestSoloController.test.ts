@@ -30,6 +30,7 @@ function fakeMonitor() {
   return {
     addGuest: vi.fn(),
     removeGuest: vi.fn(),
+    setPan: vi.fn(),
     update: vi.fn(),
     dispose: vi.fn(async () => {}),
   } satisfies Record<keyof SoloMonitor, unknown>;
@@ -65,7 +66,7 @@ describe("solo controller", () => {
     createSoloController(room as never, monitor as never).setSolo(toggleSolo(NO_SOLO, "ana"), ["ana"]);
     const mediaStreamTrack = { id: "m" } as unknown as MediaStreamTrack;
     room.emit(RoomEvent.TrackSubscribed, { mediaStreamTrack }, ana, { identity: "ana" });
-    expect(monitor.addGuest).toHaveBeenCalledWith("ana", mediaStreamTrack, expect.any(Set), ["ana"]);
+    expect(monitor.addGuest).toHaveBeenCalledWith("ana", mediaStreamTrack, expect.any(Set), ["ana"], 0);
   });
 
   it("ignores a subscribed track that is not a microphone, and a guest who is not soloed", () => {
@@ -108,5 +109,19 @@ describe("solo controller", () => {
     createSoloController(room as never, monitor as never).setSolo(toggleSolo(NO_SOLO, "ana"), ["ana"]);
     expect(Object.keys(ana)).not.toContain("publishTrack");
     expect(ana.setSubscribed.mock.calls).toEqual([[true]]);
+  });
+
+  it("opens a soloed lane at the guest's stored pan, and applies a later pan to it", () => {
+    const ana = publication();
+    const room = fakeRoom({ ana: [ana] });
+    const monitor = fakeMonitor();
+    const controller = createSoloController(room as never, monitor as never);
+    controller.setPan("ana", -0.5);
+    controller.setSolo(toggleSolo(NO_SOLO, "ana"), ["ana"]);
+    const mediaStreamTrack = { id: "m" } as unknown as MediaStreamTrack;
+    room.emit(RoomEvent.TrackSubscribed, { mediaStreamTrack }, ana, { identity: "ana" });
+    expect(monitor.addGuest).toHaveBeenCalledWith("ana", mediaStreamTrack, expect.any(Set), ["ana"], -0.5);
+    controller.setPan("ana", 0.25);
+    expect(monitor.setPan).toHaveBeenLastCalledWith("ana", 0.25);
   });
 });

@@ -44,7 +44,7 @@ describe("useGuestSolo", () => {
 
   it("joins the operator room with autoSubscribe off on the first solo, and never publishes", async () => {
     const { useGuestSolo } = await import("./useGuestSolo");
-    const { result } = renderHook(() => useGuestSolo("show-1", ["ana", "ben"]));
+    const { result } = renderHook(() => useGuestSolo("show-1", [{ identity: "ana", slot: 1 }, { identity: "ben", slot: 2 }], new Map()));
     act(() => result.current.toggle("ana"));
     await waitFor(() => expect(roomState.instances).toHaveLength(1));
     expect(authFetch).toHaveBeenCalledWith("/webrtc/operator-token", expect.objectContaining({ method: "POST" }));
@@ -55,7 +55,7 @@ describe("useGuestSolo", () => {
 
   it("leaves the room when the last solo is cleared", async () => {
     const { useGuestSolo } = await import("./useGuestSolo");
-    const { result } = renderHook(() => useGuestSolo("show-1", ["ana"]));
+    const { result } = renderHook(() => useGuestSolo("show-1", [{ identity: "ana", slot: 1 }], new Map()));
     act(() => result.current.toggle("ana"));
     await waitFor(() => expect(roomState.instances).toHaveLength(1));
     await waitFor(() => expect(result.current.soloed.size).toBe(1));
@@ -67,7 +67,7 @@ describe("useGuestSolo", () => {
   it("shows a named error and stays silent when the studio room is unavailable", async () => {
     authFetch.mockResolvedValueOnce({ ok: false, json: async () => ({}) });
     const { useGuestSolo } = await import("./useGuestSolo");
-    const { result } = renderHook(() => useGuestSolo("show-1", ["ana"]));
+    const { result } = renderHook(() => useGuestSolo("show-1", [{ identity: "ana", slot: 1 }], new Map()));
     act(() => result.current.toggle("ana"));
     await waitFor(() => expect(result.current.error).toBe("The studio room is not available for solo."));
     expect(result.current.soloed.size).toBe(0);

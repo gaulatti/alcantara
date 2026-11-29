@@ -1,10 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Room } from "livekit-client";
 import { authFetch } from "../../services/api";
 import { subscribeLocalAudio } from "../../utils/localAudio";
 import { createGuestSoloMonitor, type SoloAudioContext } from "./guestSoloMonitor";
 import { createSoloController, type SoloController } from "./guestSoloController";
 import { NO_SOLO, toggleSolo, clearSolo, pruneSolo, type SoloState } from "./guestSolo";
+import { guestSourceKey, panOf as storedPan } from "../../models/pan";
+import type { SourceKey } from "../../models/routes";
+
+/** A guest in the room: its LiveKit identity and its slot, which is the routing contract's key (guest:<slot>). */
+export interface PresentGuest {
+  identity: string;
+  slot: number;
+}
 
 // The operator's solo control on /calls (gaulatti/alcantara#901). The first solo joins the operator's room with
 // autoSubscribe off and plays only soloed guests' microphones into this browser. Clearing the last solo leaves the
@@ -20,7 +28,21 @@ export interface GuestSoloApi {
 /** A new AudioContext for the monitor; created inside the click so the browser lets it play. */
 const newAudioContext = (): SoloAudioContext => new AudioContext() as unknown as SoloAudioContext;
 
-export function useGuestSolo(programId: string, present: readonly string[]): GuestSoloApi {
+export function useGuestSolo(
+  programId: string,
+  guests: readonly PresentGuest[],
+  pans: ReadonlyMap<SourceKey, number>,
+): GuestSoloApi {
+  const present = useMemo(() => guests.map((guest) => guest.identity), [guests]);
+  // Each guest's stored pan, read by slot. The monitor takes it when the guest's lane opens and when it changes.
+  const applyPans = useCallback(
+    (controller: SoloController) => {
+      for (const guest of guests) controller.setPan(guest.identity, storedPan(pans, guestSourceKey(guest.slot)));
+    },
+    [guests, pans],
+  );
+  const applyPansRef = useRef(applyPans);
+  applyPansRef.current = applyPans;
   const [soloed, setSoloed] = useState<SoloState>(NO_SOLO);
   const [error, setError] = useState<string | null>(null);
   const soloRef = useRef<SoloState>(NO_SOLO);
@@ -73,6 +95,7 @@ export function useGuestSolo(programId: string, present: readonly string[]): Gue
       const controller = createSoloController(room as never, createGuestSoloMonitor(context));
       roomRef.current = room;
       controllerRef.current = controller;
+      applyPansRef.current(controller);
       return controller;
     })();
     try {
@@ -124,6 +147,11 @@ export function useGuestSolo(programId: string, present: readonly string[]): Gue
       if (pruned.size === 0) void tearDown();
     }
   }, [present, commit, tearDown]);
+
+  // A pan change, or a guest joining or leaving, is applied to the live monitor.
+  useEffect(() => {
+    if (controllerRef.current) applyPans(controllerRef.current);
+  }, [applyPans]);
 
   // A local microphone change (mic opened or closed, headphones) re-applies mute to the monitor.
   useEffect(

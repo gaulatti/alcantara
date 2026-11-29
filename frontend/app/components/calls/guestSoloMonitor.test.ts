@@ -18,6 +18,7 @@ class FakeNode {
 function fakeContext() {
   const sources: { node: FakeNode; stream: MediaStream }[] = [];
   const gains: FakeNode[] = [];
+  const panners: (FakeNode & { pan: { value: number } })[] = [];
   const context = {
     destination: { name: "destination" },
     createMediaStreamSource(stream: MediaStream) {
@@ -30,10 +31,16 @@ function fakeContext() {
       gains.push(node);
       return node;
     },
+    createStereoPanner() {
+      const node = new FakeNode() as FakeNode & { pan: { value: number } };
+      node.pan = { value: 0 };
+      panners.push(node);
+      return node;
+    },
     resume: vi.fn(async () => {}),
     close: vi.fn(async () => {}),
   };
-  return { context: context as unknown as SoloAudioContext, sources, gains, raw: context };
+  return { context: context as unknown as SoloAudioContext, sources, gains, panners, raw: context };
 }
 
 const track = () => ({ id: "t" }) as unknown as MediaStreamTrack;
@@ -102,5 +109,23 @@ describe("guest solo monitor", () => {
     expect(raw.resume).toHaveBeenCalledOnce();
     await monitor.dispose();
     expect(raw.close).toHaveBeenCalledOnce();
+  });
+
+  it("pans each lane to its guest's position and leaves centre as the default", () => {
+    const { context, panners } = fakeContext();
+    const monitor = createGuestSoloMonitor(context);
+    monitor.addGuest('ana', track(), NO_SOLO, ['ana']);
+    monitor.addGuest('ben', track(), NO_SOLO, ['ana', 'ben'], -0.5);
+    expect(panners.map((p) => p.pan.value)).toEqual([0, -0.5]);
+  });
+
+  it('setPan moves a live lane and does nothing for an identity with no lane', () => {
+    const { context, panners } = fakeContext();
+    const monitor = createGuestSoloMonitor(context);
+    monitor.addGuest('ana', track(), NO_SOLO, ['ana']);
+    monitor.setPan('ana', 0.75);
+    monitor.setPan('nobody', -1);
+    expect(panners[0].pan.value).toBe(0.75);
+    expect(panners).toHaveLength(1);
   });
 });

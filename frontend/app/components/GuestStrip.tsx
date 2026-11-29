@@ -87,6 +87,8 @@ export function GuestStrip({
   onRevoke,
   soloed = false,
   onSolo,
+  pan = 0,
+  onPan,
 }: {
   participant: StripParticipant;
   expiresAt: string;
@@ -110,6 +112,10 @@ export function GuestStrip({
   soloed?: boolean;
   /** Toggles this guest's solo; omitted where solo is not offered. */
   onSolo?: () => void;
+  /** This guest's stereo position in [-1, 1] (gaulatti/alcantara#902); centre is 0. */
+  pan?: number;
+  /** Saves a new position; omitted where pan is not offered. */
+  onPan?: (value: number) => void;
 }) {
   const cue = currentCue(participant);
   const state = stripState(participant.connectionState, cue);
@@ -296,6 +302,22 @@ export function GuestStrip({
           >
             <Headphones size={13} /> {soloed ? "Soloed" : "Solo"}
           </Button>
+        ) : null}
+        {onPan ? (
+          <label className="guest-strip-pan" title="Stereo position in the stereo program and your monitor. Radio air stays mono.">
+            <span className="text-xs">Pan</span>
+            <input
+              type="range"
+              min={-1}
+              max={1}
+              step={0.05}
+              value={pan}
+              disabled={!canOperate}
+              aria-label={`Pan ${participant.name}`}
+              aria-valuetext={pan === 0 ? "centre" : pan < 0 ? `${Math.round(-pan * 100)}% left` : `${Math.round(pan * 100)}% right`}
+              onChange={(event) => onPan(Number(event.target.value))}
+            />
+          </label>
         ) : null}
       </div>
       <div className="guest-strip-row">

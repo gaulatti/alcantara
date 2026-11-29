@@ -9,7 +9,8 @@ import { NO_SOLO, pruneSolo, type SoloState } from "./guestSolo";
 
 /** What the controller needs from the monitor, so tests can supply a fake. */
 export interface SoloMonitor {
-  addGuest(identity: string, track: MediaStreamTrack, state: SoloState, guests: readonly string[]): void;
+  addGuest(identity: string, track: MediaStreamTrack, state: SoloState, guests: readonly string[], pan?: number): void;
+  setPan(identity: string, pan: number): void;
   removeGuest(identity: string): void;
   update(state: SoloState, guests: readonly string[]): void;
   dispose(): Promise<void>;
@@ -20,6 +21,8 @@ export interface SoloController {
   setSolo(next: SoloState, present: readonly string[]): SoloState;
   /** Re-reads mute and solo after the room or the local mic changes. */
   refresh(present: readonly string[]): void;
+  /** Sets one guest's pan in the monitor; it moves at once and is kept for the guest's next subscription. */
+  setPan(identity: string, pan: number): void;
   dispose(): Promise<void>;
 }
 
@@ -27,11 +30,13 @@ export function createSoloController(room: PreListenRoom, monitor: SoloMonitor):
   let solo: SoloState = NO_SOLO;
   let present: string[] = [];
   const subscribed = new Map<string, PreListenPublication>();
+  // The stored pan per guest, so a lane opened later starts at its guest's position.
+  const panOf = new Map<string, number>();
 
   const onSubscribed = (track: { mediaStreamTrack?: MediaStreamTrack }, publication: PreListenPublication, participant: PreListenParticipant) => {
     if (publication.source !== Track.Source.Microphone) return;
     if (!solo.has(participant.identity) || !track.mediaStreamTrack) return;
-    monitor.addGuest(participant.identity, track.mediaStreamTrack, solo, present);
+    monitor.addGuest(participant.identity, track.mediaStreamTrack, solo, present, panOf.get(participant.identity) ?? 0);
   };
   room.on(RoomEvent.TrackSubscribed, onSubscribed);
 
@@ -64,6 +69,10 @@ export function createSoloController(room: PreListenRoom, monitor: SoloMonitor):
       present = [...guests];
       solo = pruneSolo(solo, present);
       sync();
+    },
+    setPan(identity, pan) {
+      panOf.set(identity, pan);
+      monitor.setPan(identity, pan);
     },
     async dispose() {
       room.off(RoomEvent.TrackSubscribed, onSubscribed);
