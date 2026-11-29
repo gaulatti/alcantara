@@ -1,0 +1,9 @@
+# Opt-in for a browser on macOS with Colima (gaulatti/alcantara#903). LiveKit advertises its container address for
+# media, which the Mac cannot reach, so pages join a call but carry no sound or picture. This makes LiveKit advertise
+# the loopback address, where Compose publishes 7881/tcp and 7882/udp; host-networked workers in the VM reach it there
+# too. Local only: no production file uses it.
+#
+#   docker compose -f compose.yml -f compose.colima.yml up --build
+services:
+  livekit:
+    command: ["--config", "/etc/livekit.yaml", "--bind", "0.0.0.0", "--node-ip", "127.0.0.1"]

@@ -137,15 +137,15 @@ cd e2e && pnpm bus-proof
 
 Settings: `ALCANTARA_API_URL`, `ALCANTARA_APP_URL`, `BUS_PROGRAM` (default `main`), `BUS_RENDERER_KEY` (default the program's fictional Compose key), `AIR_SINK_PORT` (default 1935), `BUS_WORKER_HEALTH_PORT` (default 18091), `ALCANTARA_OPERATOR_TOKEN`, `WEBRTC_TIMEOUT_MS`, `WEBRTC_HEADED=1`. It needs ffmpeg on `PATH`.
 
-**macOS with Colima:** LiveKit advertises its container address for media, which a browser on the Mac cannot reach, so the pages join but carry no sound. For a proof run, have LiveKit advertise the loopback address in a `compose.override.yml` (do not commit it):
+**macOS with Colima:** LiveKit advertises its container address for media, which a browser on the Mac cannot reach, so the pages join but carry no sound or picture. Start the stack with the opt-in `compose.colima.yml`, which makes LiveKit advertise the loopback address (`compose-colima.test.mjs` keeps it to that one change):
 
-```yaml
-services:
-  livekit:
-    command: ["--config", "/etc/livekit.yaml", "--bind", "0.0.0.0", "--node-ip", "127.0.0.1"]
+```sh
+docker compose -f compose.yml -f compose.colima.yml up --build
 ```
 
-Measured on a Compose stack (2026-11-29, macOS with Colima and the override above): 6 runs. The first two passed; the third failed because the router of the run before was still in the room (the proof opened it by hand then). With the router opened as the runner does, and the Monitor taking the newest router, the next 3 runs passed. A TAKE was heard on Program after 530 to 557 ms. `three-guest-proof.mjs` stayed green beside it (mix-minus off air and cued live).
+Any proof that checks media (sound, a level, a playing picture) needs it on macOS; a proof that only checks pages and state does not.
+
+Measured on a Compose stack (2026-11-29, macOS with Colima and `compose.colima.yml`): 6 runs. The first two passed; the third failed because the router of the run before was still in the room (the proof opened it by hand then). With the router opened as the runner does, and the Monitor taking the newest router, the next 3 runs passed. A TAKE was heard on Program after 530 to 557 ms. `three-guest-proof.mjs` stayed green beside it (mix-minus off air and cued live).
 
 ## Per-source routes (`source-routes-proof.mjs`, alcantara#899)
 

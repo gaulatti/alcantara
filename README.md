@@ -490,6 +490,10 @@ services:
       - "17882:7882/udp"
 ```
 
+On macOS with Colima, a browser on the Mac cannot reach the container address LiveKit advertises for media: start
+with `docker compose -f compose.yml -f compose.colima.yml up --build` so it advertises the loopback address (see
+[e2e/README.md](e2e/README.md)).
+
 Compose's `!override` tag replaces the port list. Only the host side moves. The backend still advertises `ws://localhost:7880` (`LIVEKIT_WS_URL` in `compose.yml`), so a browser cannot reach LiveKit through the moved port until that value follows the mapping. Keep the other ports in `.env` matched to what you publish, and set `VITE_API_BASE_URL` in `frontend/.env` to `http://localhost:<BACKEND_PORT>`.
 
 Source directories are mounted so changes are reflected immediately. On Colima a
