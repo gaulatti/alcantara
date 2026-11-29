@@ -10,6 +10,7 @@ function build() {
     prepareRecoveryPlaylist: jest.fn(),
     setRecoveryAutomation: jest.fn(),
     stopSong: jest.fn(),
+    instantForRoutePlay: jest.fn().mockResolvedValue({ assetId: null, updatedAt: new Date(0), audioUrl: 'u' }),
     playInstant: jest.fn(),
     stopAllInstants: jest.fn(),
     getPalazzoStatus: jest.fn(),
@@ -290,7 +291,7 @@ describe('RadioController coverage', () => {
         'u',
         0.5,
         undefined,
-        1,
+        expect.objectContaining({ audioUrl: 'u' }),
       );
     });
   });

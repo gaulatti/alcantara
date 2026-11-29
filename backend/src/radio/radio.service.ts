@@ -1115,20 +1115,48 @@ export class RadioService {
     }
   }
 
+  /**
+   * The instant a route play names (gaulatti/palazzo#64): its id must be a positive integer of this program's team,
+   * and the audio must be that instant's own. Anything else is a 400, before anything is sent to Palazzo.
+   */
+  async instantForRoutePlay(
+    programId: string,
+    instantId: unknown,
+    audioUrl: string,
+  ): Promise<{ assetId: string | null; updatedAt: Date; audioUrl: string }> {
+    if (
+      typeof instantId !== 'number' ||
+      !Number.isInteger(instantId) ||
+      instantId < 1
+    ) {
+      throw new BadRequestException('instantId must be a positive integer');
+    }
+    const teamId = (await readProgramTeam(this.prisma, programId)) ?? 0;
+    const instant = await this.prisma.instant.findUnique({
+      where: { id: instantId },
+    });
+    if (!instant || (instant.teamId ?? 0) !== teamId) {
+      throw new BadRequestException('instantId does not belong to this program');
+    }
+    if (instant.audioUrl !== audioUrl) {
+      throw new BadRequestException('audioUrl is not the instant\'s audio');
+    }
+    return instant;
+  }
+
+  /**
+   * Plays one instant. The caller passes the instant row it is playing, so its content key is the one of the audio
+   * that airs (gaulatti/palazzo#64); nothing is looked up here, so no lookup can stop an instant.
+   */
   async playInstant(
     programId: string,
     audioUrl: string,
     volume?: number,
     playbackRequestId?: string,
-    instantId?: number,
+    instant?: { assetId: string | null; updatedAt: Date } | null,
   ): Promise<void> {
     const settings = await this.requireRadioSettings(programId);
     const requestId = playbackRequestId?.trim() || randomUUID();
-    // The instant's content key (gaulatti/palazzo#64): Palazzo keys its cue measurement by it.
-    const instant =
-      instantId === undefined
-        ? null
-        : await this.prisma.instant.findUnique({ where: { id: instantId } });
     try {
       await this.palazzo.playInstant(this.palazzoUrl(settings), programId, {
         playbackId: requestId,

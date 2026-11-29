@@ -116,6 +116,7 @@ function build() {
       setRecoveryAutomation: answers(recovery),
       stopSong: answers(undefined),
       refuseStartWhileEngineUnavailable: answers(undefined),
+      instantForRoutePlay: answers({ assetId: null, updatedAt: new Date(0), audioUrl: 'https://cdn.example/i.mp3' }),
       playInstant: answers(undefined),
       stopAllInstants: answers(undefined),
       getPalazzoStatus: answers({ running: true, uptime: null }),

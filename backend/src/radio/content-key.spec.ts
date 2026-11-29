@@ -141,8 +141,10 @@ describe('PalazzoMachineClient content key on the wire', () => {
 });
 
 describe('RadioController instant route (gaulatti/palazzo#64)', () => {
-  it('passes the instant id on, so the service can name its content key', async () => {
+  it('hands the validated instant row on, so the service names its content key', async () => {
+    const row = { assetId: 'asset-9', updatedAt: UPDATED, audioUrl: 'https://media.example/i.mp3' };
     const radioService = {
+      instantForRoutePlay: jest.fn().mockResolvedValue(row),
       playInstant: jest.fn().mockResolvedValue(undefined),
     };
     const controller = new RadioController(
@@ -160,12 +162,18 @@ describe('RadioController instant route (gaulatti/palazzo#64)', () => {
         volume: 0.5,
       }),
     ).resolves.toEqual({ ok: true });
+    expect(radioService.instantForRoutePlay).toHaveBeenCalledWith(
+      'radio-1',
+      7,
+      'https://media.example/i.mp3',
+    );
     expect(radioService.playInstant).toHaveBeenCalledWith(
       'radio-1',
       'https://media.example/i.mp3',
       0.5,
       undefined,
-      7,
+      row,
     );
   });
+
 });

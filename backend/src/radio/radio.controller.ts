@@ -226,12 +226,17 @@ export class RadioController {
     if (!data.audioUrl) {
       throw new BadRequestException('audioUrl is required');
     }
+    const instant = await this.radioService.instantForRoutePlay(
+      programId,
+      data.instantId,
+      data.audioUrl,
+    );
     await this.radioService.playInstant(
       programId,
       data.audioUrl,
       data.volume,
       undefined,
-      data.instantId,
+      instant,
     );
     return { ok: true };
   }

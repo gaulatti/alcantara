@@ -242,19 +242,24 @@ describe('RadioService settings', () => {
     expect(palazzo.getPlaybackState).toHaveBeenCalled();
   });
 
-  it('keys an instant by its content key when its id is named (gaulatti/palazzo#64)', async () => {
-    const updatedAt = new Date('2026-11-28T10:00:00.000Z');
+  // gaulatti/palazzo#64: the key comes from the instant row being played, and a route play names only an instant of
+  // its own program's team with its own audio; anything else is a 400 and nothing is sent.
+  function instantFixture(teamId: number | null = 3) {
+    const instantRow = {
+      id: 7,
+      teamId,
+      assetId: 'asset-9',
+      audioUrl: 'https://media.example/i.mp3',
+      updatedAt: new Date('2026-11-28T10:00:00.000Z'),
+    };
     const prisma = {
       programState: {
         findUnique: jest.fn().mockResolvedValue({
           radioSettings: { palazzoUrl: 'http://palazzo:3100' },
         }),
       },
-      instant: {
-        findUnique: jest
-          .fn()
-          .mockResolvedValue({ id: 7, assetId: 'asset-9', updatedAt }),
-      },
+      program: { findUnique: jest.fn().mockResolvedValue({ teamId: 3 }) },
+      instant: { findUnique: jest.fn().mockResolvedValue(instantRow) },
     };
     const palazzo = {
       playInstant: jest.fn().mockResolvedValue({ playbackRequestId: 'r-7' }),
@@ -266,15 +271,21 @@ describe('RadioService settings', () => {
       new RadioMetricsService(),
       { teamId: 0 } as never,
     );
+    return { prisma, palazzo, service, instantRow };
+  }
+
+  it('keys the instant being played by its content key, without looking it up again', async () => {
+    const { prisma, palazzo, service, instantRow } = instantFixture();
 
     await service.playInstant(
       'radio-1',
       'https://media.example/i.mp3',
       0.5,
       'r-7',
-      7,
+      instantRow,
     );
 
+    expect(prisma.instant.findUnique).not.toHaveBeenCalled();
     expect(palazzo.playInstant).toHaveBeenCalledWith(
       'http://palazzo:3100',
       'radio-1',
@@ -283,6 +294,49 @@ describe('RadioService settings', () => {
         contentKey: 'asset:asset-9:2026-11-28T10:00:00.000Z',
       }),
     );
+  });
+
+  it('a route play names an instant of its program with its own audio, and returns that instant', async () => {
+    const { service, instantRow } = instantFixture();
+    await expect(
+      service.instantForRoutePlay('radio-1', 7, instantRow.audioUrl),
+    ).resolves.toEqual(instantRow);
+  });
+
+  it('a route play with a bad instant id is a 400 and never a 500, and sends nothing', async () => {
+    const { prisma, palazzo, service } = instantFixture();
+    for (const instantId of [0, -1, 1.5, '7', undefined, null, Number.NaN]) {
+      await expect(
+        service.instantForRoutePlay('radio-1', instantId, 'https://media.example/i.mp3'),
+      ).rejects.toMatchObject({ status: 400 });
+    }
+    expect(prisma.instant.findUnique).not.toHaveBeenCalled();
+    expect(palazzo.playInstant).not.toHaveBeenCalled();
+  });
+
+  it('a route play of an instant that is not found, or of another team, is a 400', async () => {
+    const missing = instantFixture();
+    missing.prisma.instant.findUnique.mockResolvedValue(null);
+    await expect(
+      missing.service.instantForRoutePlay('radio-1', 99, 'https://media.example/i.mp3'),
+    ).rejects.toMatchObject({ status: 400 });
+
+    const otherTeam = instantFixture();
+    otherTeam.prisma.instant.findUnique.mockResolvedValue({
+      ...otherTeam.instantRow,
+      teamId: 9,
+    });
+    await expect(
+      otherTeam.service.instantForRoutePlay('radio-1', 7, 'https://media.example/i.mp3'),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('a route play whose audio is not the instant\'s own audio is a 400', async () => {
+    const { palazzo, service } = instantFixture();
+    await expect(
+      service.instantForRoutePlay('radio-1', 7, 'https://media.example/other.mp3'),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(palazzo.playInstant).not.toHaveBeenCalled();
   });
 
   it('rejects an invalid bumper interval', async () => {

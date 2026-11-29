@@ -1265,13 +1265,13 @@ describe('ProgramService part 3 (scene/media/stinger/instant/stream)', () => {
           type: 'instant_play',
           instant: { id: 1, name: 'n', audioUrl: 'u', volume: 0.5 },
         });
-        // The played instant's id travels with it, so its content key reaches Palazzo (gaulatti/palazzo#64).
+        // The played instant row travels with it, so its content key reaches Palazzo (gaulatti/palazzo#64).
         expect(radio.playInstant).toHaveBeenCalledWith(
           'main',
           'u',
           0.5,
           undefined,
-          1,
+          expect.objectContaining({ id: 1 }),
         );
       });
 
