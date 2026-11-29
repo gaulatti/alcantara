@@ -116,7 +116,9 @@ describe('broadcast destination API contract (e2e)', () => {
             signal: AbortSignal.timeout(300),
           })
         ).ok;
-      } catch {}
+      } catch {
+        // Not ready yet: the next attempt tries again.
+      }
       if (ready) break;
       await new Promise((resolve) => setTimeout(resolve, 30));
     }

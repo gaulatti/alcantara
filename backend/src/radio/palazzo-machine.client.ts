@@ -604,7 +604,7 @@ export class PalazzoMachineClient {
       requestedState: body.requestedState,
       actualState: body.actualState,
       filler: {
-        activeVersion: filler.activeVersion as string | null,
+        activeVersion: filler.activeVersion,
         ready: filler.ready,
       },
     };

@@ -830,7 +830,7 @@ describe('PalazzoProgramClient', () => {
             : Response.json(next),
         ),
       );
-      const { client, callbacks, metrics } = createClient(request);
+      const { client, callbacks } = createClient(request);
       client.start();
       await settle();
       expect(callbacks.onEvent).not.toHaveBeenCalled();

@@ -58,8 +58,7 @@ describe("the radio's song reads through the team-scoped client, against Postgre
     otherIds = [];
   });
 
-  const scoped = () =>
-    forTeam(prisma as PrismaService, team) as unknown as PrismaService;
+  const scoped = () => forTeam(prisma, team) as unknown as PrismaService;
 
   type Resolve = {
     findSongForAnalysis(

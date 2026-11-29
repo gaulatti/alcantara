@@ -89,7 +89,7 @@ describe('every write a viewer may not make answers 403 (HTTP)', () => {
           get: (_target, property) =>
             property === 'then'
               ? undefined
-              : (..._args: unknown[]) => {
+              : () => {
                   calls.push(`${name}.${String(property)}`);
                 },
         },

@@ -316,9 +316,7 @@ export function parsePalazzoState(
 /** Bounded capability names; anything malformed reads as no capability. */
 function parseCapabilities(value: unknown): string[] {
   if (!Array.isArray(value) || value.length > 32) return [];
-  return value.every((entry) => boundedString(entry, 64))
-    ? [...(value as string[])]
-    : [];
+  return value.every((entry) => boundedString(entry, 64)) ? [...value] : [];
 }
 
 function parsePalazzoTrack(value: unknown): PalazzoTrackState | null {
