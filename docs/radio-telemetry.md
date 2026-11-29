@@ -238,7 +238,19 @@ or falling through to a different playlist song.
   synthetic stop, or sends another song.
 - Recovery reconciles the authoritative snapshot before any command resumes.
   An idle snapshot while a commanded song is active is treated as an
-  authoritative track end and advances exactly once.
+  authoritative track end and advances exactly once, except while the song may
+  still be starting (next bullet).
+- A song that was commanded and has not started is not ended by a reading
+  without it (gaulatti/alcantara#890): Palazzo reads `idle`, or still names the
+  song before, while it prepares a command, and the client reads the state every
+  2 s while the event stream reconnects. It is protected for
+  `SONG_START_BOUND_MS` (34 s: Palazzo's 3 s prepare limit, 29 s request limit
+  and 2 s) from the command, and only against the Palazzo process it was sent
+  to. Nothing else changes: `playout.request_failed` and a failed command end it
+  at once, a command answered as a duplicate is not protected, an outage drops
+  the protection (the first reading after it judges the command), and the
+  playback watchdog (45 s) still recovers a lost command. Each protected reading
+  counts `alcantara_radio_track_transitions_total{result="ignored-starting"}`.
 
 The `af97b09` invariant is preserved: autoplay, shuffle, and bumper handoffs
 never publish an intermediate `stopped` now-playing state when a successor

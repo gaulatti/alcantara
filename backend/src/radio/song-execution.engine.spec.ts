@@ -2473,6 +2473,12 @@ describe('SongExecutionEngine concurrent queue claims and appliance reconciliati
   it('treats an authoritative idle snapshot as a missed lifecycle end and advances exactly once', async () => {
     const f = fixture();
     await reconcile(f);
+    // The song started; only its end is lost. Before its start an idle reading
+    // is not its end (#890).
+    f.engine.handlePalazzoEvent('radio-1', {
+      type: 'track.started',
+      data: { playbackRequestId: f.radioService.playSong.mock.calls[0][4] },
+    });
     f.engine.handlePalazzoSnapshot(
       'radio-1',
       idleSnapshot('instance', 'boot', 2),

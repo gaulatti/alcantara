@@ -124,6 +124,7 @@ export type TrackTransitionResult =
   | 'adopted'
   | 'unidentified'
   | 'command-failed'
+  | 'ignored-starting'
   | 'published-stopped'
   | 'rotation-ended'
   | 'aired-cursor-passed'
@@ -465,6 +466,7 @@ const TRANSITION_RESULTS: TrackTransitionResult[] = [
   'adopted',
   'unidentified',
   'command-failed',
+  'ignored-starting',
   'published-stopped',
   'rotation-ended',
   'aired-cursor-passed',

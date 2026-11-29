@@ -254,6 +254,14 @@ export const WATCHDOG_INTERVAL_MS = 10_000;
 export const TELEMETRY_STALE_MS = 15_000;
 export const NO_PLAYBACK_BOUND_MS = 45_000;
 /**
+ * How long a commanded song that has not started is taken as still starting, so
+ * a reading without it is not its end (gaulatti/alcantara#890). Palazzo's own
+ * bound for a pending command: its 3 s prepare limit, its 29 s request limit
+ * (SONG_REQUEST_TIMEOUT_MS) and 2 s. Below NO_PLAYBACK_BOUND_MS, so the
+ * watchdog still recovers a command that is lost.
+ */
+export const SONG_START_BOUND_MS = 34_000;
+/**
  * An announced spot on air (instant.started seen, instant.ended not yet) is
  * playback for the watchdog for at most this long: Palazzo cuts a spot at 60 s
  * (gaulatti/palazzo#50), so past this the watchdog judges as usual even if the
@@ -331,6 +339,8 @@ interface ActiveSong {
   actor?: Actor | null;
   /** Promoted from an announcement: Palazzo started it, no command was sent. */
   promoted?: boolean;
+  /** When this engine sent its song command, and to which Palazzo process. */
+  commanded?: { at: number; bootId: string | null };
   /** Commanded for a Play Next claim saved before a restart, under the ID it was claimed with. */
   restoredClaim?: boolean;
   /**
@@ -1817,6 +1827,7 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
       queueEntryId: null,
       highRotation: playlistSong?.highRotation === true,
       actor,
+      commanded: { at: Date.now(), bootId: state.palazzoBootId },
     };
     this.rememberSong(state, playbackRequestId, state.activeSong.songId);
     if (replacedQueueEntryId) {
@@ -2034,6 +2045,10 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
       status.connection === 'instance-conflict';
     if (unavailable && !state.frozen) {
       state.frozen = true;
+      // A command sent before an outage is judged by the first reading after
+      // it, as before: that reading may be the only one (#890 covers a command
+      // Palazzo is preparing while it can be heard).
+      if (state.activeSong) state.activeSong.commanded = undefined;
       this.logger.warn(
         `Freezing radio automation for ${programId}: Palazzo ${status.connection}`,
       );
@@ -3527,6 +3542,7 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
     state.noPlaybackSince = null;
     song.playbackRequestId = playbackRequestId;
     song.promoted = false;
+    song.commanded = { at: Date.now(), bootId: state.palazzoBootId };
     this.rememberSong(state, playbackRequestId, song.songId);
     this.logger.log(
       `Announced song was not ready on ${programId}; commanding it (${playbackRequestId})`,
@@ -4180,6 +4196,27 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
     this.refreshAnnouncement(programId);
   }
 
+  /**
+   * Whether the song was commanded to this Palazzo process, has not started and
+   * may still be starting. Not covered: a duplicate answer, which may have
+   * aired already (gaulatti/alcantara#815), and a command an outage followed.
+   */
+  private stillStarting(
+    state: SongEngineState,
+    song: ActiveSong,
+    bootId: string | null,
+  ): boolean {
+    const commanded = song.commanded;
+    return (
+      !!commanded &&
+      song.authoritativeStartedAt === null &&
+      !song.unconfirmedDuplicate &&
+      state.pendingRequestIds.has(song.playbackRequestId) &&
+      (commanded.bootId === null || commanded.bootId === bootId) &&
+      Date.now() - commanded.at < SONG_START_BOUND_MS
+    );
+  }
+
   private reconcileIdleSnapshot(
     programId: string,
     state: SongEngineState,
@@ -4216,6 +4253,16 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
       }
       state.activeSong = null;
       this.stopProgress(programId);
+    } else if (
+      requestId &&
+      state.activeSong &&
+      this.stillStarting(state, state.activeSong, snapshot.bootId)
+    ) {
+      // Palazzo reads idle (or still names the song before) while it prepares
+      // a command: that is not this song's end (#890). Nothing else is done,
+      // so no second command goes out over it.
+      this.metrics.recordTrackTransition('ignored-starting');
+      return;
     } else if (requestId && state.activeSong) {
       // Authoritative idle state while we believe our song is active: the
       // song ended without a lifecycle event reaching us (e.g. SSE loss).
@@ -5103,7 +5150,9 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
       queueEntryId: queueEntry?.id ?? null,
       highRotation: resolved.highRotation === true,
       cycleReset: !queueEntry && state.pendingCycleReset ? true : undefined,
-      ...(promote ? { promoted: true } : {}),
+      ...(promote
+        ? { promoted: true }
+        : { commanded: { at: Date.now(), bootId: state.palazzoBootId } }),
       // A head that was already claimed, not by this call and not under an ID this process sent, was claimed before a
       // restart.
       ...(!promote &&
