@@ -755,6 +755,13 @@ describe('radio writes', () => {
     expect(b.s.radio.stopSong).toHaveBeenLastCalledWith('main', 'B');
   });
 
+  it('stops without a playback id when the engine knows no active song (gaulatti/palazzo#84)', async () => {
+    const b = build();
+    b.s.engine.activeSongPlaybackId.mockReturnValueOnce(null);
+    await b.spec('radio_stop_song').run({ program_id: 'main' }, ctx);
+    expect(b.s.radio.stopSong).toHaveBeenLastCalledWith('main', undefined);
+  });
+
   it("confirms a song or instant against the program's live stamp", async () => {
     const b = build();
     const spec = b.spec('radio_stop_song');
