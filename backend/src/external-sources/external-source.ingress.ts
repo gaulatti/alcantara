@@ -13,11 +13,11 @@ import {
 import type { SourceTransport } from './external-source.security';
 
 /**
- * What a source may be ingested over when EXTERNAL_SOURCE_INGRESS_TRANSPORTS
- * says nothing. RTMP is off because Ingress 1.5.0 logs the stream key, and SRT
- * because it is not certified (docs/adr-001-livekit-external-source-ingress.md).
+ * What a source may be ingested over. Each of the others joins this list when
+ * its endpoint is reachable and its gate in
+ * docs/adr-001-livekit-external-source-ingress.md is met.
  */
-export const DEFAULT_INGRESS_TRANSPORTS = ['whip', 'hls', 'mp4'] as const;
+export const INGRESS_TRANSPORTS: readonly string[] = ['hls', 'mp4'];
 
 /** The program room a source publishes into (the same name calls use). */
 export const programRoomName = (programId: string) => `alcantara-${programId}`;
@@ -74,12 +74,7 @@ export class ExternalSourceIngress {
   }
 
   enabled(transport: string): boolean {
-    const raw = this.config.get<string>('EXTERNAL_SOURCE_INGRESS_TRANSPORTS');
-    const list: readonly string[] =
-      raw === undefined || raw.trim() === ''
-        ? DEFAULT_INGRESS_TRANSPORTS
-        : raw.split(',').map((item) => item.trim().toLowerCase());
-    return list.includes(transport);
+    return INGRESS_TRANSPORTS.includes(transport);
   }
 
   async create(request: IngressRequest): Promise<RunningIngress> {
