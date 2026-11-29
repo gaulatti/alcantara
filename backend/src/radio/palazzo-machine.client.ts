@@ -100,7 +100,7 @@ export type PalazzoNextSongCommand = Omit<PalazzoSongCommand, 'intro'> & {
    * starts at the spot's own end (gaulatti/palazzo#50). Sent only to a
    * Palazzo that lists the `next.bumper` capability.
    */
-  bumper?: { playbackId: string; url: string };
+  bumper?: { playbackId: string; url: string; contentKey?: string };
 };
 
 /**
@@ -127,6 +127,8 @@ export interface PalazzoInstantCommand {
   playbackId: string;
   url: string;
   volume?: number;
+  /** The content key of the instant's file (gaulatti/palazzo#64); absent when it has none. */
+  contentKey?: string;
 }
 
 interface RequestOptions {
@@ -328,6 +330,9 @@ export class PalazzoMachineClient {
             bumper: {
               playbackId: command.bumper.playbackId,
               url: command.bumper.url,
+              ...(command.bumper.contentKey !== undefined && {
+                contentKey: command.bumper.contentKey,
+              }),
             },
           }),
         },
@@ -454,6 +459,9 @@ export class PalazzoMachineClient {
           playbackId: command.playbackId,
           url: command.url,
           volume: command.volume,
+          ...(command.contentKey !== undefined && {
+            contentKey: command.contentKey,
+          }),
         },
       },
     );
