@@ -24,6 +24,7 @@ import {
   isRecordedSource,
   objectKey,
 } from './call-recording.service';
+import { sourceParticipantIdentity } from '../external-sources/external-source.ingress';
 
 type Row = Record<string, any>;
 
@@ -197,6 +198,7 @@ describe('call recording', () => {
       'guest-abc',
       'operator-host-mic-main',
       'desktop-program-feed-main',
+      sourceParticipantIdentity('0b5c'),
     ])
       expect(isRecordedSource('main', identity)).toBe(true);
     for (const identity of [
