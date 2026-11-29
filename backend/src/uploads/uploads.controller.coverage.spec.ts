@@ -115,13 +115,11 @@ describe('UploadsModule (coverage)', () => {
 
     expect(moduleRef.get(UploadsController)).toBeInstanceOf(UploadsController);
     expect(moduleRef.get(UploadsService)).toBeInstanceOf(UploadsService);
-    expect(
-      (
-        moduleRef.get(UploadsController) as unknown as {
-          uploadsService: unknown;
-        }
-      ).uploadsService,
-    ).toBe(moduleRef.get(UploadsService));
+    const uploadsService: unknown = Reflect.get(
+      moduleRef.get(UploadsController),
+      'uploadsService',
+    );
+    expect(uploadsService).toBe(moduleRef.get(UploadsService));
     await moduleRef.close();
   });
 });

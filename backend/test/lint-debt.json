@@ -358,7 +358,6 @@
     "@typescript-eslint/no-unsafe-assignment": 5,
     "@typescript-eslint/no-unsafe-member-access": 2,
     "@typescript-eslint/no-unsafe-return": 1,
-    "@typescript-eslint/no-unused-vars": 1,
     "@typescript-eslint/require-await": 2
   },
   "src/program/program.branding.spec.ts": {
@@ -501,7 +500,6 @@
     "@typescript-eslint/require-await": 1
   },
   "src/radio/radio-monitor.service.spec.ts": {
-    "@typescript-eslint/no-unused-vars": 1,
     "@typescript-eslint/require-await": 1
   },
   "src/radio/radio-monitor.stream.http.spec.ts": {
@@ -529,12 +527,8 @@
   },
   "src/radio/song-execution.engine.flow.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 4,
-    "@typescript-eslint/no-unused-vars": 1,
     "@typescript-eslint/require-await": 2,
     "@typescript-eslint/unbound-method": 1
-  },
-  "src/radio/song-execution.engine.handoff.spec.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": 1
   },
   "src/radio/song-execution.engine.remove-leaves.spec.ts": {
     "@typescript-eslint/no-unsafe-call": 2,
@@ -543,7 +537,6 @@
   "src/radio/song-execution.engine.spec.ts": {
     "@typescript-eslint/await-thenable": 1,
     "@typescript-eslint/no-unsafe-assignment": 1,
-    "@typescript-eslint/no-unused-vars": 1,
     "@typescript-eslint/require-await": 5
   },
   "src/radio/song-execution.engine.telemetry.spec.ts": {
@@ -626,7 +619,6 @@
     "@typescript-eslint/require-await": 4
   },
   "src/uploads/uploads.controller.coverage.spec.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": 1,
     "@typescript-eslint/no-unsafe-assignment": 1,
     "@typescript-eslint/no-unsafe-member-access": 1
   },

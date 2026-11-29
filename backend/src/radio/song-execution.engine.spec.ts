@@ -989,7 +989,8 @@ describe('SongExecutionEngine authoritative playback', () => {
       reconciled: true,
       radio: true,
     });
-    const { mode: _mode, ...withoutMode } = SEQUENCE;
+    const withoutMode = { ...SEQUENCE };
+    Reflect.deleteProperty(withoutMode, 'mode');
 
     engine.handleSequenceUpdated('radio-1', withoutMode);
     engine.handlePalazzoSnapshot(
