@@ -147,6 +147,20 @@ Any proof that checks media (sound, a level, a playing picture) needs it on macO
 
 Measured on a Compose stack (2026-11-29, macOS with Colima and `compose.colima.yml`): 6 runs. The first two passed; the third failed because the router of the run before was still in the room (the proof opened it by hand then). With the router opened as the runner does, and the Monitor taking the newest router, the next 3 runs passed. A TAKE was heard on Program after 530 to 557 ms. `three-guest-proof.mjs` stayed green beside it (mix-minus off air and cued live).
 
+## Audio follows video (`afv-proof.mjs`, alcantara#904)
+
+With the same router and `/calls` Monitor as the bus proof (helpers in `bus-listen.mjs`), one guest with a 520 Hz tone, measured on `bus:program`:
+
+1. **AFV on, TAKE.** A TAKE of the guest's picture also turns its Program audio on, and the tone is on `bus:program`.
+2. **Picture off.** Program audio goes off with it, and the tone leaves `bus:program`.
+3. **Negative control.** With AFV off, the same TAKE leaves Program audio off and `bus:program` silent.
+
+```sh
+cd e2e && pnpm afv-proof
+```
+
+Settings: `ALCANTARA_API_URL`, `ALCANTARA_APP_URL`, `AFV_PROGRAM` (default `main`), `AFV_RENDERER_KEY`, `ALCANTARA_OPERATOR_TOKEN`, `WEBRTC_TIMEOUT_MS`, `WEBRTC_HEADED=1`. On macOS with Colima it needs `compose.colima.yml`. Measured twice on 2026-11-29: the tone at 0.17 after the TAKE, then 0 after the picture went off and in the negative control.
+
 ## Per-source routes (`source-routes-proof.mjs`, alcantara#899)
 
 This proof checks a guest's own Preview and Program route, outside scenes, on program `tv-demo`. It makes a scene with one `webrtc-guest` slot, joins one synthetic guest into that slot, puts the scene on air and opens the output page with the program's renderer key:

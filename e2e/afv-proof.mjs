@@ -1,90 +1,195 @@
 #!/usr/bin/env node
-// Audio follows video, against a running local Alcántara (gaulatti/alcantara#904), for the routing box's API state and
-// the program stream master, which is the path that is on air today:
+// Audio follows video, against a running local Alcántara (gaulatti/alcantara#904), checked in the routes and by tone
+// on the Program bus (`bus:program`, #903), where the operator's /calls Monitor hears it:
 //
-//   1. with audioFollowsVideo on, a TAKE of a guest's picture also turns its Program audio on (API state);
-//   2. the tone of that guest is on the program stream master after the TAKE (probe);
-//   3. turning the picture off takes the tone off the program stream master (probe);
-//   4. negative control: with audioFollowsVideo off, the same TAKE leaves Program audio off and no tone reaches the
-//      program stream master (probe).
+//   1. with audioFollowsVideo on, a TAKE of a guest's picture also turns its Program audio on, and its tone is on
+//      bus:program;
+//   2. turning the picture off turns Program audio off, and the tone leaves bus:program;
+//   3. negative control: with audioFollowsVideo off, the same TAKE leaves Program audio off and no tone reaches
+//      bus:program.
 //
-// Steps 2 to 4 measure the program stream master. The Preview and Program audio buses (#903) do not exist yet, so the
-// measurement moves to bus:program when #903 lands (Dot holds #903 and switches this file). Until a probe can read the
-// program stream master, its step fails: it does not pass silently.
+// One guest calls in with a 520 Hz tone. The proof opens the program's return router as the runner does and the
+// operator's /calls, listening on Program. It prints one JSON line per step and exits non-zero on the first failure.
+// Nothing secret is printed. It puts the guest's route back off, as found, and revokes the invitation.
 //
-// It prints one JSON line per step and exits non-zero on the first failure. Configuration: ALCANTARA_API_URL (default
-// http://localhost:3000), ALCANTARA_APP_URL (default http://localhost:5173), AFV_PROGRAM (default radio-demo.fm),
-// ALCANTARA_OPERATOR_TOKEN (else the local test-auth session). It leaves the program's routes as it found them.
+// On macOS with Colima, start the stack with compose.colima.yml (see e2e/README.md), or the pages carry no sound.
+// Configuration (environment): ALCANTARA_API_URL (default http://localhost:3000), ALCANTARA_APP_URL (default
+// http://localhost:5173), AFV_PROGRAM (default main, the operator's default program on /calls), AFV_RENDERER_KEY
+// (default the program's fictional Compose key), ALCANTARA_OPERATOR_TOKEN (else the local test-auth session),
+// WEBRTC_TIMEOUT_MS (default 60000), WEBRTC_HEADED=1.
 
-const API = process.env.ALCANTARA_API_URL ?? "http://localhost:3000";
-const PROGRAM = process.env.AFV_PROGRAM ?? "radio-demo.fm";
-const SOURCE = "guest:1";
+import { chromium } from "playwright";
+import {
+  api,
+  joinGuest,
+  localRendererKey,
+  openDesk,
+  openRouter,
+  until,
+} from "./bus-listen.mjs";
 
-async function api(path, { method = "GET", body, token } = {}) {
-  const response = await fetch(`${API}${path}`, {
-    method,
-    headers: {
-      ...(body ? { "content-type": "application/json" } : {}),
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const text = await response.text();
-  const json = text ? JSON.parse(text) : null;
-  if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}`);
-  return json;
-}
+const PROGRAM = process.env.AFV_PROGRAM || "main";
+const RENDERER_KEY = process.env.AFV_RENDERER_KEY || localRendererKey(PROGRAM);
+const HZ = 520;
+const program = encodeURIComponent(PROGRAM);
 
-function step(name, passed, detail = {}) {
-  console.log(JSON.stringify({ step: name, passed, ...detail }));
-  if (!passed) process.exit(1);
-}
-
-/** The program stream master's tone level, from the output page. Not built yet: fails until a probe reads it (see header). */
-async function programToneLevel() {
-  throw new Error("no probe reads the program stream master yet: bus:program waits for #903");
-}
-
-async function routeOf(token, sourceKey) {
-  const routes = await api(`/program/${encodeURIComponent(PROGRAM)}/routes`, { token });
-  return routes.sources.find((source) => source.sourceKey === sourceKey)?.route ?? null;
-}
+const report = (step, details = {}) =>
+  console.log(
+    JSON.stringify({ step, at: new Date().toISOString(), ...details }),
+  );
+class CheckFailed extends Error {}
 
 async function main() {
-  const token = process.env.ALCANTARA_OPERATOR_TOKEN || (await api("/__test/session?identity=operator-a")).accessToken;
-  const start = await api(`/program/${encodeURIComponent(PROGRAM)}/routes`, { token });
-  const setRoute = (body, version) =>
-    api(`/program/${encodeURIComponent(PROGRAM)}/routes/${SOURCE}`, { method: "PATCH", token, body: { version, ...body } });
-  const takeRoute = (version) =>
-    api(`/program/${encodeURIComponent(PROGRAM)}/routes/take`, { method: "POST", token, body: { version, sourceKeys: [SOURCE] } });
-
-  // 1. AFV on, preview the picture, TAKE it: Program audio follows.
-  let version = start.version;
-  version = (await setRoute({ audioFollowsVideo: true, previewVideo: true }, version)).version;
-  version = (await takeRoute(version)).version;
-  const onProgram = await routeOf(token, SOURCE);
-  step("afv-on-take-program-audio", onProgram?.programVideo === true && onProgram?.programAudio === true, { route: onProgram });
-  step("afv-on-take-tone-on-program-master", await programToneLevel().then(() => true, () => false), {
-    note: "probe pending #903",
+  const token =
+    process.env.ALCANTARA_OPERATOR_TOKEN ||
+    (await api("/__test/session?identity=operator-a")).accessToken;
+  const browser = await chromium.launch({
+    headless: process.env.WEBRTC_HEADED !== "1",
+    args: [
+      "--use-fake-ui-for-media-stream",
+      "--autoplay-policy=no-user-gesture-required",
+      "--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests",
+    ],
   });
+  let guest = null;
+  try {
+    guest = await joinGuest(browser, token, {
+      program: PROGRAM,
+      name: "AFV",
+      hz: HZ,
+    });
+    const source = guest.sourceKey;
+    await openRouter(browser, PROGRAM, RENDERER_KEY);
+    const { listen, bus } = await openDesk(
+      browser,
+      source.slice("guest:".length),
+      [HZ],
+    );
+    await listen("Program");
+    report("ready", { ok: true, program: PROGRAM, source });
 
-  // 3. Picture off: its tone leaves with it (probe-gated as above).
-  version = (await setRoute({ programVideo: false }, version)).version;
-  const offProgram = await routeOf(token, SOURCE);
-  step("afv-on-picture-off-program-audio-off", offProgram?.programVideo === false && offProgram?.programAudio === false, { route: offProgram });
+    const routeOf = async () =>
+      (await api(`/program/${program}/routes`, { token })).sources.find(
+        (entry) => entry.sourceKey === source,
+      )?.route ?? null;
+    const version = async () =>
+      (await api(`/program/${program}/routes`, { token })).version;
+    const set = async (fields) =>
+      api(`/program/${program}/routes/${encodeURIComponent(source)}`, {
+        method: "PATCH",
+        token,
+        body: { version: await version(), ...fields },
+      });
+    const take = async () =>
+      api(`/program/${program}/routes/take`, {
+        method: "POST",
+        token,
+        body: { version: await version(), sourceKeys: [source] },
+      });
+    const check = (step, routeOk, route, heard) => {
+      const ok = routeOk && heard.ok;
+      report(step, {
+        ok,
+        route: route && {
+          programVideo: route.programVideo,
+          programAudio: route.programAudio,
+        },
+        tone: heard.verdicts[HZ],
+        afterMs: heard.afterMs,
+      });
+      if (!ok) throw new CheckFailed(step);
+    };
 
-  // 4. Negative control: AFV off, the same TAKE leaves Program audio off.
-  version = (await setRoute({ audioFollowsVideo: false, previewVideo: true, previewAudio: false }, version)).version;
-  version = (await takeRoute(version)).version;
-  const controlProgram = await routeOf(token, SOURCE);
-  step("afv-off-negative-control-audio-stays-off", controlProgram?.programVideo === true && controlProgram?.programAudio === false, { route: controlProgram });
+    // 1. AFV on, the picture on Preview, TAKE: Program audio follows, and the tone is on the Program bus.
+    await set({
+      audioFollowsVideo: true,
+      previewVideo: true,
+      previewAudio: false,
+      programVideo: false,
+      programAudio: false,
+    });
+    await take();
+    let route = await routeOf();
+    check(
+      "afv-on-take-heard-on-program",
+      route?.programVideo === true && route?.programAudio === true,
+      route,
+      await until(bus(), { [HZ]: true }, 10_000),
+    );
 
-  // Restore: take the picture off and clear Preview, as found.
-  version = (await setRoute({ programVideo: false, previewVideo: false, audioFollowsVideo: false }, version)).version;
-  console.log(JSON.stringify({ done: true, restoredVersion: version }));
+    // 2. The picture off: its sound leaves with it.
+    await set({ programVideo: false });
+    route = await routeOf();
+    check(
+      "afv-on-picture-off-leaves-program",
+      route?.programVideo === false && route?.programAudio === false,
+      route,
+      await until(bus(), { [HZ]: false }, 10_000),
+    );
+
+    // 3. Negative control: AFV off, the same TAKE leaves Program audio off and the bus silent.
+    await set({
+      audioFollowsVideo: false,
+      previewVideo: true,
+      previewAudio: false,
+    });
+    await take();
+    route = await routeOf();
+    check(
+      "afv-off-negative-control-stays-silent",
+      route?.programVideo === true && route?.programAudio === false,
+      route,
+      await until(bus(), { [HZ]: false }, 10_000),
+    );
+  } finally {
+    if (guest) {
+      await api(`/program/${program}/routes`, { token })
+        .then(({ version }) =>
+          api(
+            `/program/${program}/routes/${encodeURIComponent(guest.sourceKey)}`,
+            {
+              method: "PATCH",
+              token,
+              body: {
+                version,
+                previewVideo: false,
+                previewAudio: false,
+                programVideo: false,
+                programAudio: false,
+                audioFollowsVideo: false,
+              },
+            },
+          ),
+        )
+        .catch((error) =>
+          report("cleanup", {
+            ok: false,
+            step: "route-off",
+            error: String(error.message),
+          }),
+        );
+      await guest.context.close().catch(() => undefined);
+      await api(
+        `/webrtc/invitations/${encodeURIComponent(guest.invitation.id)}`,
+        {
+          method: "DELETE",
+          token,
+        },
+      ).catch((error) =>
+        report("cleanup", {
+          ok: false,
+          step: "revoke-invitation",
+          error: String(error.message),
+        }),
+      );
+    }
+    await browser.close();
+  }
+  report("done", { ok: true });
 }
 
 main().catch((error) => {
-  console.error(JSON.stringify({ step: "afv-proof", passed: false, error: error.message }));
-  process.exit(1);
+  if (!(error instanceof CheckFailed))
+    report("error", { ok: false, error: String(error?.message ?? error) });
+  process.exitCode = 1;
 });

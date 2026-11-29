@@ -12,6 +12,7 @@
     "routing-proof": "node routing-proof.mjs",
     "source-routes-proof": "node source-routes-proof.mjs",
     "bus-proof": "node bus-proof.mjs",
+    "afv-proof": "node afv-proof.mjs",
     "test": "node --test compose-colima.test.mjs return-proof-all.test.mjs ice-path.test.mjs onair-proof.test.mjs guest-copy.test.mjs console-layout.test.mjs three-guest-tones.test.mjs routing-levels.test.mjs",
     "browsers": "playwright install chromium",
     "touch": "node touch-regressions.mjs",
