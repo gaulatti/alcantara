@@ -86,6 +86,46 @@ The operator starts and stops it per program (gaulatti/alcantara#897):
 - Storage: a private bucket, moved to Glacier Instant Retrieval after 30 days and deleted after 90
   ([infra/aws/README.md](../infra/aws/README.md)). Running Egress: [infra/README.md](../infra/README.md).
 
+## Routing
+
+A source's Preview and Program route lives outside scenes ([#899](https://github.com/gaulatti/alcantara/issues/899)).
+
+- **A source** is a guest by its slot (`guest:2`) or an external source by its id (`external:<id>`), never a LiveKit
+  identity. So a route survives a guest leaving and rejoining, or a new invitation in the same slot.
+- **A route** has `previewVideo`, `previewAudio`, `programVideo`, `programAudio` and `audioFollowsVideo`.
+  - Preview is set freely.
+  - Program is turned on only by the routes TAKE, which copies each source's Preview fields into its Program ones.
+  - Program is turned off directly ("Off Program").
+- **A source with no route keeps its behaviour from before routing.** A guest in a scene slot shows on the output, and
+  the returns are unchanged. Once it has a route, the route decides.
+- **What a route does today:**
+  - on the Program output, a slotted guest whose route has its Program picture off is hidden in place (kept warm, so
+    a TAKE shows it at once);
+  - the Preview monitor is not routed;
+  - the audio fields are stored and served; the Preview and Program buses that make them heard are
+    [#903](https://github.com/gaulatti/alcantara/issues/903);
+  - `audioFollowsVideo` is stored; its effect is [#904](https://github.com/gaulatti/alcantara/issues/904).
+  - A source still needs a slot in the active scene to appear: routing does not place it.
+- **API** (`program.operate` to change, `program.read` to read; program-scoped like `stage`):
+  - `GET /program/:programId/routes` lists every known source (its guest slots and external sources), its connection
+    (`connected`, `reconnecting`, `offline` or `unknown`) and its route or `null`.
+  - `PATCH /program/:programId/routes/:sourceKey`, body `{ version, …fields }`, sets Preview and AFV, or turns Program
+    off. A Program field set to `true` there is a 400.
+  - `POST /program/:programId/routes/take`, body `{ version, sourceKeys? }`, takes the listed sources, or every
+    source with a Preview field on.
+  - Every change names the routes `version` it starts from. A stale one is a 409 with the current routes, so two
+    operators never overwrite each other.
+- **The TAKE gate:** before a TAKE, the gate bound to `TAKE_GATE` (in `backend/src/routes/take-gate.module.ts`) answers
+  for each source. One source not ready refuses the whole TAKE (409, with the answers) and nothing changes. What
+  ready means is in "Readiness for TAKE" above ([#900](https://github.com/gaulatti/alcantara/issues/900)).
+- **Realtime:** every change emits `routes_changed` (`{ programId, version, routes }`) on the program's streams. The
+  public stream carries the Program fields only. `POST /webrtc/renderer-state` carries `programRoutes` for renderers.
+- **On `/calls`:** the Routes panel lists each source with Preview video and audio, its Program state, Off Program,
+  AFV and TAKE routes. The scene TAKE is separate, and the two never change each other.
+- **Metrics:**
+  - `alcantara_routes_changes_total{action}`, where action is `preview`, `program_off`, `take` or `take_refused`;
+  - `alcantara_routes_take_gate_total{result}`, the gate's answer per source: `ready`, `not_ready` or `unchecked`.
+
 ## Local development
 
 `docker compose up --build` starts everything in the table above with fixed local-only credentials; see
@@ -117,7 +157,7 @@ matching variables itself.
   call or why their last join failed.
 - `GET /webrtc/health?programId=…` (operator), and the MCP tool `webrtc_health`: the return runner, the contribution
   worker and LiveKit.
-- Metrics: `alcantara_webrtc_*` on the backend's private `/metrics`; `alcantara_contribution_*` on the worker
+- Metrics: `alcantara_webrtc_*` and `alcantara_routes_*` (see Routing) on the backend's private `/metrics`; `alcantara_contribution_*` on the worker
   (`:8091`, internal); `return_runner_*` on the runner (`:8090`, inside its container). Their meaning is in the
   [README](../README.md#call-telemetry) and [infra/README.md](../infra/README.md).
 - Logs: `docker logs alcantara-return-runner` (Helix), `docker logs alcantara-contribution` (cumulus),
