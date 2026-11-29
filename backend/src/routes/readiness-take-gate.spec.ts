@@ -8,7 +8,7 @@ const connected = (patch: Record<string, unknown> = {}) => ({
   slotNumber: 2,
   connectionState: 'connected',
   screening: false,
-  tracks: [{ muted: false }],
+  tracks: [{ muted: false, source: 'microphone' }],
   ...patch,
 });
 
@@ -31,6 +31,26 @@ describe('guest readiness', () => {
       ready: false,
       reason,
     });
+  });
+});
+
+describe('scene TAKE asks for video too', () => {
+  it('refuses a guest with an unmuted microphone and no video', () => {
+    expect(guestReadiness(connected(), true)).toEqual({
+      ready: false,
+      reason: 'guest publishes no unmuted video',
+    });
+  });
+  it('is ready with an unmuted camera', () => {
+    expect(
+      guestReadiness(
+        connected({ tracks: [{ muted: false, source: 'camera' }] }),
+        true,
+      ),
+    ).toEqual({ ready: true });
+  });
+  it('still ignores video when not required', () => {
+    expect(guestReadiness(connected(), false)).toEqual({ ready: true });
   });
 });
 
@@ -66,13 +86,15 @@ describe('external readiness', () => {
 describe('ReadinessTakeGate', () => {
   function build(participants: unknown, source: unknown = null) {
     const webrtc = {
-      listParticipants: jest.fn(async () => {
-        if (participants instanceof Error) throw participants;
-        return { participants };
-      }),
+      listParticipants: jest.fn(() =>
+        participants instanceof Error
+          ? Promise.reject(participants)
+          : Promise.resolve({ participants }),
+      ),
     };
     const prisma = {
-      externalSource: { findUnique: jest.fn(async () => source) },
+      program: { findUnique: jest.fn(() => Promise.resolve({ teamId: null })) },
+      externalSource: { findUnique: jest.fn(() => Promise.resolve(source)) },
     };
     return {
       gate: new ReadinessTakeGate(webrtc as never, prisma as never),

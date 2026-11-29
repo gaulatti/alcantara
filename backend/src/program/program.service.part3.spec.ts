@@ -47,6 +47,13 @@ function makeState(overrides: Record<string, unknown> = {}) {
 
 function build(opts: { metrics?: boolean; state?: any } = {}) {
   const prisma = {
+    scene: {
+      findUnique: jest.fn().mockResolvedValue({
+        metadata: null,
+        externalSourceId: null,
+        layout: { componentType: 'chyron' },
+      }),
+    },
     // The program's team (gaulatti/alcantara#122): none by default, so the library is read unscoped as before.
     program: { findUnique: jest.fn().mockResolvedValue(null) },
     $extends: jest.fn(function (this: unknown) {

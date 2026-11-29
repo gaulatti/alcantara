@@ -14,8 +14,17 @@ export interface SourceTakeCheck {
   reason?: string;
 }
 
+export interface TakeGateOptions {
+  /** A scene's TAKE also needs a guest's unmuted video (#900); a routes TAKE needs only an unmuted track. */
+  requireVideo?: boolean;
+}
+
 export interface TakeGate {
-  check(programId: string, sourceKeys: SourceKey[]): Promise<SourceTakeCheck[]>;
+  check(
+    programId: string,
+    sourceKeys: SourceKey[],
+    options?: TakeGateOptions,
+  ): Promise<SourceTakeCheck[]>;
 }
 
 export const TAKE_GATE = Symbol('TAKE_GATE');

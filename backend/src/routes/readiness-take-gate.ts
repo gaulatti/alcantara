@@ -8,18 +8,23 @@
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
+import { readProgramTeam } from '../tenancy/program-team';
+import { forTeam } from '../tenancy/scoped-prisma';
 import { WebrtcService } from '../webrtc/webrtc.service';
 import type { SourceKey } from './routes.contract';
-import type { SourceTakeCheck, TakeGate } from './take-gate';
+import type { SourceTakeCheck, TakeGate, TakeGateOptions } from './take-gate';
 
 type Participant = {
   slotNumber: number | null;
   connectionState: string;
   screening?: boolean;
-  tracks: Array<{ muted: boolean }>;
+  tracks: Array<{ muted: boolean; source: string }>;
 };
 
-export function guestReadiness(participant: Participant | undefined): {
+export function guestReadiness(
+  participant: Participant | undefined,
+  requireVideo = false,
+): {
   ready: boolean;
   reason?: string;
 } {
@@ -30,6 +35,13 @@ export function guestReadiness(participant: Participant | undefined): {
     return { ready: false, reason: 'guest is not admitted yet' };
   if (!participant.tracks.some((track) => !track.muted))
     return { ready: false, reason: 'guest publishes no unmuted track' };
+  if (
+    requireVideo &&
+    !participant.tracks.some(
+      (track) => !track.muted && track.source === 'camera',
+    )
+  )
+    return { ready: false, reason: 'guest publishes no unmuted video' };
   return { ready: true };
 }
 
@@ -63,6 +75,7 @@ export class ReadinessTakeGate implements TakeGate {
   async check(
     programId: string,
     sourceKeys: SourceKey[],
+    options: TakeGateOptions = {},
   ): Promise<SourceTakeCheck[]> {
     const guestKeys = sourceKeys.filter((key) => key.startsWith('guest:'));
     let guests: Participant[] = [];
@@ -91,13 +104,19 @@ export class ReadinessTakeGate implements TakeGate {
         const slot = Number(sourceKey.slice('guest:'.length));
         const result = guestReadiness(
           guests.find((guest) => guest.slotNumber === slot),
+          options.requireVideo === true,
         );
         checks.push({ sourceKey, ...result });
         continue;
       }
       const id = sourceKey.slice('external:'.length);
       try {
-        const source = await this.prisma.externalSource.findUnique({
+        const teamId = await readProgramTeam(this.prisma, programId);
+        const client =
+          teamId && teamId > 0
+            ? (forTeam(this.prisma, teamId) as unknown as PrismaService)
+            : this.prisma;
+        const source = await client.externalSource.findUnique({
           where: { id },
           include: { programs: { where: { programId } } },
         });

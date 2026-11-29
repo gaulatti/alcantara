@@ -24,7 +24,7 @@ A source is **ready** when:
 
 A state that cannot be read counts as not ready, with the reason "state could not be read". Reasons name a condition, never an identifier.
 
-Not yet covered: a scene TAKE (`activate`) is not gated by readiness. It still puts a scene on air whatever its guests' state.
+A scene TAKE (`activate`, and the rundown) is gated the same way when the scene puts a guest slot or an external source on Program. A guest there also needs an unmuted video track. A scene with neither takes as before, and so does the scene already on air. A guest slot that names no valid slot is refused.
 
 ## Chat
 

@@ -41,6 +41,13 @@ const buildBroadcastRow = (overrides: AnyRecord = {}) => ({
 describe('ProgramService part 1 (settings, versions, state lookup)', () => {
   const build = (withOutputConfidence = true) => {
     const prisma = {
+      scene: {
+        findUnique: jest.fn().mockResolvedValue({
+          metadata: null,
+          externalSourceId: null,
+          layout: { componentType: 'chyron' },
+        }),
+      },
       $executeRawUnsafe: jest.fn().mockResolvedValue(0),
       programState: {
         upsert: jest.fn().mockResolvedValue({}),
@@ -1070,6 +1077,7 @@ describe('ProgramService constructor metadata with unresolved imports', () => {
           'Object',
           'Object',
           'Object',
+          'ModuleRef',
         ]);
       } finally {
         jest.dontMock('../prisma.service');

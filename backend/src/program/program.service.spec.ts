@@ -21,6 +21,14 @@ describe('ProgramService switcher state', () => {
   const buildService = (programState: Record<string, unknown>) => {
     let currentState = programState;
     const prisma = {
+      scene: {
+        findUnique: jest.fn().mockResolvedValue({
+          metadata: null,
+          externalSourceId: null,
+          layout: { componentType: 'chyron' },
+        }),
+      },
+      program: { findUnique: jest.fn().mockResolvedValue({ teamId: null }) },
       programState: {
         findUnique: jest
           .fn()
@@ -390,6 +398,13 @@ describe('ProgramService switcher state', () => {
       audioMixer: null,
     };
     const prisma = {
+      scene: {
+        findUnique: jest.fn().mockResolvedValue({
+          metadata: null,
+          externalSourceId: null,
+          layout: { componentType: 'chyron' },
+        }),
+      },
       programState: {
         findUnique: jest
           .fn()
@@ -479,6 +494,13 @@ describe('ProgramService switcher state', () => {
       audioMixer: null,
     };
     const prisma = {
+      scene: {
+        findUnique: jest.fn().mockResolvedValue({
+          metadata: null,
+          externalSourceId: null,
+          layout: { componentType: 'chyron' },
+        }),
+      },
       programState: {
         findUnique: jest.fn().mockImplementation(() => currentState),
         update: jest
@@ -527,6 +549,13 @@ describe('ProgramService switcher state', () => {
       audioMixer: null,
     };
     const prisma = {
+      scene: {
+        findUnique: jest.fn().mockResolvedValue({
+          metadata: null,
+          externalSourceId: null,
+          layout: { componentType: 'chyron' },
+        }),
+      },
       programState: {
         findUnique: jest.fn().mockResolvedValue(currentState),
         update: jest.fn(),
@@ -592,6 +621,13 @@ describe('ProgramService switcher state', () => {
 
   it('prevents deletion of an Instant assigned as a song intro', async () => {
     const prisma = {
+      scene: {
+        findUnique: jest.fn().mockResolvedValue({
+          metadata: null,
+          externalSourceId: null,
+          layout: { componentType: 'chyron' },
+        }),
+      },
       instant: {
         findUnique: jest.fn().mockResolvedValue({
           id: 12,
@@ -632,6 +668,13 @@ describe('ProgramService switcher state', () => {
       mediaAsset: { upsert: jest.fn() },
     };
     const prisma = {
+      scene: {
+        findUnique: jest.fn().mockResolvedValue({
+          metadata: null,
+          externalSourceId: null,
+          layout: { componentType: 'chyron' },
+        }),
+      },
       instant: {
         aggregate: jest.fn().mockResolvedValue({ _max: { position: 2 } }),
       },
@@ -683,6 +726,13 @@ describe('ProgramService switcher state', () => {
       backgroundAudio: { defaultVolume: 0.65 },
     };
     const prisma = {
+      scene: {
+        findUnique: jest.fn().mockResolvedValue({
+          metadata: null,
+          externalSourceId: null,
+          layout: { componentType: 'chyron' },
+        }),
+      },
       programState: {
         findUnique: jest.fn().mockResolvedValue({
           id: 1,
@@ -736,6 +786,13 @@ describe('ProgramService switcher state', () => {
 
   it('keeps legacy instant-backed scene backgrounds playable', async () => {
     const prisma = {
+      scene: {
+        findUnique: jest.fn().mockResolvedValue({
+          metadata: null,
+          externalSourceId: null,
+          layout: { componentType: 'chyron' },
+        }),
+      },
       programState: {
         findUnique: jest.fn().mockResolvedValue({
           id: 1,
@@ -945,6 +1002,13 @@ describe('ProgramService timed-block audio cuts', () => {
   };
   function setup() {
     const prisma = {
+      scene: {
+        findUnique: jest.fn().mockResolvedValue({
+          metadata: null,
+          externalSourceId: null,
+          layout: { componentType: 'chyron' },
+        }),
+      },
       programState: {
         findUnique: jest
           .fn()

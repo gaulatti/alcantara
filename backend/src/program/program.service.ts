@@ -3,9 +3,13 @@ import {
   startWhenActive,
 } from '../playout/playout-lease.service';
 import { isDeployCandidate } from '../config/deploy-candidate';
+import type { SourceKey } from '../routes/routes.contract';
+import { TAKE_GATE, type TakeGate } from '../routes/take-gate';
+import { ModuleRef } from '@nestjs/core';
 import {
   BadRequestException,
   BadGatewayException,
+  ConflictException,
   GatewayTimeoutException,
   forwardRef,
   Inject,
@@ -14,7 +18,6 @@ import {
   OnModuleInit,
   OnModuleDestroy,
   NotFoundException,
-  ConflictException,
 } from '@nestjs/common';
 import { SceneAssetScope } from './scene-asset-scope';
 import { MediaAssetKind, Prisma } from '@prisma/client';
@@ -301,6 +304,8 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly sceneAssets?: SceneAssetScope,
     @Optional() private readonly programTeams?: ProgramTeamAccess,
     @Optional() private readonly lease?: PlayoutLease,
+    // Looked up when a scene's TAKE needs it: the routes module binds TAKE_GATE to readiness (#900).
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -3463,6 +3468,91 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  /**
+   * The sources a scene puts on Program: its guest slot and its external source (gaulatti/alcantara#900). A scene with
+   * neither has no sources and takes as before. A guest slot that names no valid slot is refused, not ignored.
+   */
+  sceneTakeSources(scene: {
+    metadata: string | null;
+    externalSourceId: string | null;
+    layout: { componentType: string };
+  }): SourceKey[] {
+    const components = scene.layout.componentType
+      .split(',')
+      .map((componentType) => componentType.trim())
+      .filter(Boolean);
+    const keys: SourceKey[] = [];
+    if (components.includes('webrtc-guest')) {
+      let metadata: Record<string, unknown> = {};
+      try {
+        const parsed: unknown = scene.metadata
+          ? JSON.parse(scene.metadata)
+          : {};
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          metadata = parsed as Record<string, unknown>;
+        }
+      } catch {
+        metadata = {};
+      }
+      const props = metadata['webrtc-guest'] as
+        | { slotNumber?: unknown }
+        | undefined;
+      const slot = Number(props?.slotNumber);
+      if (!Number.isInteger(slot) || slot < 1 || slot > 6) {
+        throw new ConflictException({
+          message:
+            "The scene's guest slot is not set; set a slot before taking the scene",
+        });
+      }
+      keys.push(`guest:${slot}`);
+    }
+    if (scene.externalSourceId) keys.push(`external:${scene.externalSourceId}`);
+    return keys;
+  }
+
+  /** The TAKE gate, or a refusal: a scene that needs it never takes without it (fail closed). */
+  private resolveTakeGate(): TakeGate {
+    try {
+      const gate = this.moduleRef?.get<TakeGate>(TAKE_GATE, { strict: false });
+      if (gate) return gate;
+    } catch {
+      // Not bound in this application; refused below.
+    }
+    throw new Error('The TAKE gate is not bound');
+  }
+
+  /** Refuses a scene's TAKE, changing nothing, until each guest or external source it puts on Program is ready. */
+  private async assertSceneReadyForTake(sceneId: number, programId: string) {
+    const scene = await (
+      await this.programLibraryClient(programId)
+    ).scene.findUnique({
+      where: { id: sceneId },
+      select: {
+        metadata: true,
+        externalSourceId: true,
+        layout: { select: { componentType: true } },
+      },
+    });
+    if (!scene) throw new Error('Scene not found');
+    const sources = this.sceneTakeSources(scene);
+    if (!sources.length) return;
+    const takeGate = this.resolveTakeGate();
+    const checks = await takeGate.check(programId, sources, {
+      requireVideo: true,
+    });
+    for (const check of checks) {
+      this.metrics?.recordRoutesTakeGate(
+        check.ready ? (check.reason ? 'unchecked' : 'ready') : 'not_ready',
+      );
+    }
+    if (checks.some((check) => !check.ready)) {
+      throw new ConflictException({
+        message: 'Not every source is ready for TAKE',
+        checks,
+      });
+    }
+  }
+
   async activateScene(
     sceneId: number,
     programId: string = ProgramService.DEFAULT_PROGRAM_ID,
@@ -3483,6 +3573,10 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     );
     if (!isAssigned) {
       throw new Error('Scene is not assigned to this program');
+    }
+    // A scene already on air takes nothing new; a scene that puts a guest or external source on Program must be ready (#900).
+    if (sceneId !== state.activeSceneId) {
+      await this.assertSceneReadyForTake(sceneId, normalizedProgramId);
     }
 
     try {
