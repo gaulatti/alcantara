@@ -60,12 +60,12 @@ describe("guest solo monitor", () => {
     expect(gains[0].connected).toEqual([{ name: "destination" }]);
   });
 
-  it("with no solo, every lane is at unity gain", () => {
+  it("with no solo, every lane is silent", () => {
     const { context, gains } = fakeContext();
     const monitor = createGuestSoloMonitor(context);
     monitor.addGuest("ana", track(), NO_SOLO, ["ana", "ben"]);
     monitor.addGuest("ben", track(), NO_SOLO, ["ana", "ben"]);
-    expect(gains.map((g) => g.gain.value)).toEqual([1, 1]);
+    expect(gains.map((g) => g.gain.value)).toEqual([0, 0]);
   });
 
   it("soloing one guest silences the others in the monitor", () => {

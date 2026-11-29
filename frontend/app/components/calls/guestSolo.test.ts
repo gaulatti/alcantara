@@ -4,8 +4,8 @@ import { audibleGuests, clearSolo, NO_SOLO, pruneSolo, toggleSolo } from "./gues
 const GUESTS = ["ana", "ben", "cy"];
 
 describe("guest solo rules", () => {
-  it("with no solo, every guest is audible", () => {
-    expect(audibleGuests(NO_SOLO, GUESTS)).toEqual(GUESTS);
+  it("with no solo, no guest is audible: the monitor stays silent", () => {
+    expect(audibleGuests(NO_SOLO, GUESTS)).toEqual([]);
   });
 
   it("soloing one guest leaves only that guest audible", () => {
@@ -17,15 +17,13 @@ describe("guest solo rules", () => {
     expect(audibleGuests(state, GUESTS)).toEqual(["ana", "cy"]);
   });
 
-  it("toggling a soloed guest off restores the others when no solo remains", () => {
+  it("toggling the last soloed guest off silences the monitor again", () => {
     const state = toggleSolo(toggleSolo(NO_SOLO, "ben"), "ben");
-    expect(audibleGuests(state, GUESTS)).toEqual(GUESTS);
+    expect(audibleGuests(state, GUESTS)).toEqual([]);
   });
 
-  it("clear solo restores every guest", () => {
-    const state = toggleSolo(NO_SOLO, "ana");
-    expect(audibleGuests(clearSolo(), GUESTS)).toEqual(GUESTS);
-    expect(state.size).toBe(1);
+  it("clear solo silences the monitor", () => {
+    expect(audibleGuests(clearSolo(), GUESTS)).toEqual([]);
   });
 
   it("does not mutate the previous state", () => {
@@ -41,10 +39,10 @@ describe("guest solo rules", () => {
     expect(audibleGuests(pruned, GUESTS)).toEqual(["ana"]);
   });
 
-  it("when the only soloed guest leaves, solo clears and every remaining guest is audible", () => {
+  it("when the only soloed guest leaves, solo clears and the monitor is silent", () => {
     const pruned = pruneSolo(toggleSolo(NO_SOLO, "dee"), GUESTS);
     expect(pruned.size).toBe(0);
-    expect(audibleGuests(pruned, GUESTS)).toEqual(GUESTS);
+    expect(audibleGuests(pruned, GUESTS)).toEqual([]);
   });
 
   it("prune returns the same state when nothing left the room", () => {

@@ -1,7 +1,8 @@
 /**
  * Per-guest solo for the operator's monitor (gaulatti/alcantara#901). Solo is heard only in this operator's ears.
  * It never changes Program, the mix-minus tracks, a return, or what any guest hears: nothing here publishes,
- * mutes or calls the server. Soloing guests mutes the others in the monitor; with no solo, every guest is audible.
+ * mutes or calls the server. With no solo the monitor is silent; soloing a guest plays that guest alone, and
+ * soloing several plays those guests together.
  */
 export type SoloState = ReadonlySet<string>;
 
@@ -15,17 +16,13 @@ export function toggleSolo(state: SoloState, identity: string): SoloState {
   return next;
 }
 
-/** Clears every solo, so all guests are audible in the monitor again. */
+/** Clears every solo: the monitor goes silent again. */
 export function clearSolo(): SoloState {
   return NO_SOLO;
 }
 
-/**
- * The guests the monitor plays, in the order given. With no solo, all guests play. With solo, only soloed guests play.
- * A soloed guest who has left the room is simply absent from `guests` and so drops out without error.
- */
+/** The guests the monitor plays, in the order given: exactly the soloed guests who are still in the room. */
 export function audibleGuests(state: SoloState, guests: readonly string[]): string[] {
-  if (state.size === 0) return [...guests];
   return guests.filter((identity) => state.has(identity));
 }
 

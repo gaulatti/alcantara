@@ -1,7 +1,7 @@
 import { Button, Card, Empty, ErrorState, Field, Input, PageHeader, Select, SkeletonCard } from '@gaulatti/bleecker';
 import { Copy, Link2, RefreshCw } from 'lucide-react';
 import { createLocalAudioTrack, Room } from 'livekit-client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { authFetch } from '../services/api';
 import { useFeatures } from '../hooks/useFeatures';
 import { useGlobalProgramId } from '../utils/globalProgram';
@@ -15,6 +15,7 @@ import { WaitingGuest } from '../components/WaitingGuest';
 import { HostMicOnAir } from '../components/HostMicOnAir';
 import { HeadphonesToggle } from '../components/LocalAudioGuard';
 import { callFailureReason, roomIcePath, type CallFailure, type IcePath } from '../utils/callTelemetry';
+import { useGuestSolo } from '../components/calls/useGuestSolo';
 import { currentCue, deskSlots, emptySlotLabel, stripState, type Cue, type CueState } from '../utils/callerDesk';
 import '../components/CallerDesk.css';
 import { publicOrigin } from '../utils/publicOrigin';
@@ -115,6 +116,12 @@ function CallsDesk({ programId }: { programId: string }) {
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [roomReturn, setRoomReturn] = useState<RoomReturn | null>(null);
+  // The operator's own monitor: solo plays a guest alone in this browser. Nothing goes to air or to the guest.
+  const guestIdentities = useMemo(
+    () => participants.filter((participant) => participant.connectionState === 'connected').map((participant) => participant.identity),
+    [participants],
+  );
+  const solo = useGuestSolo(programId, guestIdentities);
   // The show's kind decides what a live cue means, so it is read for the show on screen.
   const [programType, setProgramType] = useState<'tv' | 'radio' | 'both' | null>(null);
   useEffect(() => {
@@ -453,6 +460,15 @@ function CallsDesk({ programId }: { programId: string }) {
           <span data-return-sending={roomReturn ? String(roomReturn.returnSending) : 'unknown'}>
             Return {roomReturn?.returnSending ? 'sending' : '—'}
           </span>
+          {solo.soloed.size > 0 ? (
+            <span className='caller-desk-count' data-solo-active='true'>
+              Soloed in your monitor: {solo.soloed.size}
+              <Button variant='secondary' size='sm' aria-label='Clear solo' onClick={solo.clear}>
+                Clear solo
+              </Button>
+            </span>
+          ) : null}
+          {solo.error ? <span role='alert'>{solo.error}</span> : null}
           <span className='caller-desk-status-end'>
             <HostMicOnAir programId={programId} canOperate={canOperate} />
             <HeadphonesToggle label='Headphones' />
@@ -596,6 +612,8 @@ function CallsDesk({ programId }: { programId: string }) {
                     onReplace={() => void mutateInvitation(invitation.id, 'replace')}
                     onRemove={() => void remove(participant)}
                     onRevoke={() => void mutateInvitation(invitation.id, 'revoke')}
+                    soloed={solo.soloed.has(participant.identity)}
+                    onSolo={() => solo.toggle(participant.identity)}
                   />
                 );
               })

@@ -85,6 +85,8 @@ export function GuestStrip({
   onReplace,
   onRemove,
   onRevoke,
+  soloed = false,
+  onSolo,
 }: {
   participant: StripParticipant;
   expiresAt: string;
@@ -104,6 +106,10 @@ export function GuestStrip({
   onReplace: () => void;
   onRemove: () => void;
   onRevoke: () => void;
+  /** Whether this guest is soloed in the operator's own monitor (never on air). */
+  soloed?: boolean;
+  /** Toggles this guest's solo; omitted where solo is not offered. */
+  onSolo?: () => void;
 }) {
   const cue = currentCue(participant);
   const state = stripState(participant.connectionState, cue);
@@ -276,6 +282,21 @@ export function GuestStrip({
             }))}
           />
         </label>
+      </div>
+      <div className="guest-strip-row">
+        {onSolo ? (
+          <Button
+            size="xs"
+            variant={soloed ? "destructive" : "secondary"}
+            disabled={!canOperate || !connected}
+            aria-pressed={soloed}
+            aria-label={`Solo ${participant.name} in your monitor`}
+            title="Hear only this guest in your monitor. Never sent to air or to the guest."
+            onClick={onSolo}
+          >
+            <Headphones size={13} /> {soloed ? "Soloed" : "Solo"}
+          </Button>
+        ) : null}
       </div>
       <div className="guest-strip-row">
         <Button
