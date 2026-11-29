@@ -8,10 +8,12 @@ import { apiUrl } from '../utils/apiBaseUrl';
 import { AppPage } from '../components/AppPage';
 import { LibraryList, LibraryRowActions } from '../components/library/LibraryList';
 import type { LibraryStatus } from '../components/library/LibraryList';
+import { SceneSourceField, sourceNeed } from '../components/sources/SceneSourceField';
 
 interface LayoutSummary {
   id: number;
   name: string;
+  componentType?: string;
 }
 
 interface SceneSummary {
@@ -19,6 +21,7 @@ interface SceneSummary {
   name: string;
   layoutId: number;
   layout: LayoutSummary;
+  externalSourceId?: string | null;
 }
 
 export function meta({}: Route.MetaArgs) {
@@ -35,6 +38,7 @@ export default function ScenesAdmin() {
   const [editingScene, setEditingScene] = useState<SceneSummary | null>(null);
   const [nameInput, setNameInput] = useState('');
   const [layoutIdInput, setLayoutIdInput] = useState<number | null>(null);
+  const [sourceIdInput, setSourceIdInput] = useState('');
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
@@ -79,6 +83,7 @@ export default function ScenesAdmin() {
     setEditingScene(null);
     setNameInput('');
     setLayoutIdInput(layoutId);
+    setSourceIdInput('');
     setError('');
     setShowModal(true);
   };
@@ -88,6 +93,7 @@ export default function ScenesAdmin() {
     setEditingScene(scene);
     setNameInput(scene.name);
     setLayoutIdInput(scene.layoutId);
+    setSourceIdInput(scene.externalSourceId ?? '');
     setError('');
     setShowModal(true);
   };
@@ -97,8 +103,11 @@ export default function ScenesAdmin() {
     setEditingScene(null);
     setNameInput('');
     setLayoutIdInput(null);
+    setSourceIdInput('');
     setError('');
   };
+
+  const need = sourceNeed(layouts.find((layout) => layout.id === layoutIdInput)?.componentType);
 
   const saveScene = async () => {
     const normalizedName = nameInput.trim();
@@ -110,19 +119,27 @@ export default function ScenesAdmin() {
       setError('Select a layout.');
       return;
     }
+    if (need === 'required' && !sourceIdInput) {
+      setError('Choose an external source.');
+      return;
+    }
 
     setIsSaving(true);
     try {
       const isEditing = !!editingScene;
       const endpoint = isEditing ? apiUrl(`/scenes/${editingScene.id}`) : apiUrl('/scenes');
       const method = isEditing ? 'PUT' : 'POST';
+      // A layout that shows no video stream keeps no source: a left-over one would still gate the scene's TAKE.
+      const externalSourceId = need ? sourceIdInput || null : null;
+      const sourceChanged = externalSourceId !== (editingScene?.externalSourceId ?? null);
 
       const res = await fetch(endpoint, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: normalizedName,
-          layoutId: layoutIdInput
+          layoutId: layoutIdInput,
+          ...(sourceChanged ? { externalSourceId } : {})
         })
       });
 
@@ -252,6 +269,17 @@ export default function ScenesAdmin() {
                 options={layouts.map((l) => ({ value: String(l.id), label: l.name }))}
               />
             </div>
+
+            {need ? (
+              <SceneSourceField
+                required={need === 'required'}
+                value={sourceIdInput}
+                onChange={(id) => {
+                  setSourceIdInput(id);
+                  if (error) setError('');
+                }}
+              />
+            ) : null}
 
             {error ? <p className='text-sm text-terracotta'>{error}</p> : null}
 
