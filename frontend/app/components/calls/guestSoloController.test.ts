@@ -125,3 +125,36 @@ describe("solo controller", () => {
     expect(monitor.setPan).toHaveBeenLastCalledWith("ana", 0.25);
   });
 });
+
+describe("solo controller, late tracks", () => {
+  it("plays a track that arrives later only for a soloed guest's microphone", () => {
+    const room = fakeRoom({ ana: [publication()] });
+    const monitor = fakeMonitor();
+    const controller = createSoloController(room as never, monitor as never);
+    controller.setSolo(toggleSolo(NO_SOLO, "ana"), ["ana", "ben"]);
+    const track = { mediaStreamTrack: {} as MediaStreamTrack };
+    room.emit(RoomEvent.TrackSubscribed, track, publication(Track.Source.Camera), { identity: "ana" });
+    room.emit(RoomEvent.TrackSubscribed, track, publication(), { identity: "ben" });
+    room.emit(RoomEvent.TrackSubscribed, {}, publication(), { identity: "ana" });
+    expect(monitor.addGuest).not.toHaveBeenCalled();
+    room.emit(RoomEvent.TrackSubscribed, track, publication(), { identity: "ana" });
+    expect(monitor.addGuest).toHaveBeenCalledWith("ana", track.mediaStreamTrack, expect.anything(), ["ana", "ben"], 0);
+  });
+});
+
+describe("solo controller, subscriptions", () => {
+  it("subscribes a soloed microphone once, and waits for a guest who has none yet", () => {
+    const ana = publication();
+    const room = fakeRoom({ ana: [ana], ben: [] });
+    const controller = createSoloController(room as never, fakeMonitor() as never);
+    controller.setSolo(toggleSolo(NO_SOLO, "ana"), ["ana", "ben"]);
+    controller.refresh(["ana", "ben"]);
+    expect(ana.setSubscribed).toHaveBeenCalledTimes(1);
+    const late = publication();
+    controller.setSolo(toggleSolo(NO_SOLO, "ben"), ["ana", "ben"]);
+    expect(late.setSubscribed).not.toHaveBeenCalled();
+    room.remoteParticipants.get("ben")!.trackPublications.set("p0", late);
+    controller.refresh(["ana", "ben"]);
+    expect(late.setSubscribed).toHaveBeenCalledWith(true);
+  });
+});
