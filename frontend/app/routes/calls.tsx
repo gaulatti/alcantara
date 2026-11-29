@@ -18,6 +18,7 @@ import { callFailureReason, roomIcePath, type CallFailure, type IcePath } from '
 import { currentCue, deskSlots, emptySlotLabel, stripState, type Cue, type CueState } from '../utils/callerDesk';
 import '../components/CallerDesk.css';
 import { publicOrigin } from '../utils/publicOrigin';
+import { RoutesPanel } from '../components/routes/RoutesPanel';
 
 type Command = {
   id: string;
@@ -601,6 +602,8 @@ function CallsDesk({ programId }: { programId: string }) {
               })
             )}
           </section>
+          {/* gaulatti/alcantara#899: each source's Preview and Program route, outside scenes. */}
+          <RoutesPanel programId={programId} canOperate={!featuresLoading && hasPermission('alcantara:program:operate')} />
         </div>
       </div>
     </AppPage>

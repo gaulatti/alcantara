@@ -75,6 +75,12 @@ const lk = vi.hoisted(() => {
 });
 const permissions = vi.hoisted(() => ({ operate: true, loading: false }));
 
+// gaulatti/alcantara#899: the routes panel has its own tests; here it only marks where the page mounts it.
+vi.mock("../components/routes/RoutesPanel", () => ({
+  RoutesPanel: (props: { programId: string; canOperate: boolean }) => (
+    <section data-stub="RoutesPanel" data-program={props.programId} data-can-operate={String(props.canOperate)} />
+  ),
+}));
 vi.mock("livekit-client", () => ({
   Room: lk.Room,
   createLocalAudioTrack: lk.createLocalAudioTrack,
@@ -1189,4 +1195,13 @@ it("says why a guest could not be admitted", async () => {
   render(<CallsRoute />);
   fireEvent.click(await screen.findByRole("button", { name: "Admit Ada" }));
   expect(await screen.findByText("The guest has left")).toBeVisible();
+});
+
+it("mounts the routes panel for the shown program, operable with the program's operate permission (gaulatti/alcantara#899)", async () => {
+  serve();
+  const { container } = render(<CallsRoute />);
+  await screen.findByLabelText("Guest slots");
+  const panel = container.querySelector('[data-stub="RoutesPanel"]');
+  expect(panel?.getAttribute("data-program")).toBe(shown.program);
+  expect(panel?.getAttribute("data-can-operate")).toBe(String(permissions.operate && !permissions.loading));
 });

@@ -27,6 +27,12 @@ const lk = vi.hoisted(() => {
 });
 const reports = vi.hoisted(() => ({ sent: [] as unknown[], refuse: false }));
 
+// gaulatti/alcantara#899: the routes panel has its own tests; here it only marks where the page mounts it.
+vi.mock("../components/routes/RoutesPanel", () => ({
+  RoutesPanel: (props: { programId: string; canOperate: boolean }) => (
+    <section data-stub="RoutesPanel" data-program={props.programId} data-can-operate={String(props.canOperate)} />
+  ),
+}));
 vi.mock('livekit-client', () => ({ Room: lk.Room, createLocalAudioTrack: async () => ({ stop() {} }) }));
 vi.mock('../hooks/useFeatures', () => ({ useFeatures: () => ({ hasPermission: () => true }) }));
 vi.mock('../utils/globalProgram', () => ({ useGlobalProgramId: () => ['main'] }));
