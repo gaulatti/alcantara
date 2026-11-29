@@ -1021,3 +1021,36 @@ model SourcePan {
 
   @@unique([programId, sourceKey])
 }
+
+// gaulatti/alcantara#897: a call recording. One may be open per program (a partial unique index in the migration).
+model CallRecording {
+  id           String               @id @default(uuid())
+  programId    String
+  startedBy    String
+  startedAt    DateTime             @default(now())
+  stoppedAt    DateTime?
+  stoppedBy    String?
+  /// When a source was last in the room: a recording with none for long enough stops itself.
+  lastSourceAt DateTime             @default(now())
+  tracks       CallRecordingTrack[]
+
+  @@index([programId, startedAt])
+}
+
+// One egress asked for: a published track and the attempt at recording it.
+model CallRecordingTrack {
+  id                  String        @id @default(uuid())
+  recordingId         String
+  recording           CallRecording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+  participantIdentity String
+  trackId             String
+  source              String
+  attempt             Int
+  objectKey           String
+  egressId            String?
+  status              String        @default("starting")
+  createdAt           DateTime      @default(now())
+
+  @@unique([recordingId, trackId, attempt])
+  @@index([status])
+}

@@ -472,6 +472,9 @@ export class ManagedMetricsService {
   private readonly webrtcDrops: Counter;
   private readonly callChatMessages: Counter;
   private readonly webrtcRoomAdmissionRemovals: Counter;
+  private readonly callRecordingCommands: Counter<'action' | 'result'>;
+  private readonly callRecordingEgresses: Counter<'event'>;
+  private readonly callRecordingsActive: Gauge;
   private readonly returnRouterPolls: Counter;
   private readonly returnRoutersWanted: Gauge;
   private readonly returnRoutersRunning: Gauge;
@@ -751,6 +754,23 @@ export class ManagedMetricsService {
     this.webrtcRoomAdmissionRemovals = new Counter({
       name: 'alcantara_webrtc_room_admission_removals_total',
       help: 'Guests the admission check removed from a program room: no open, admitted session for them.',
+      registers: [this.registry],
+    });
+    this.callRecordingCommands = new Counter({
+      name: 'alcantara_webrtc_recording_commands_total',
+      help: 'Call recording commands, and recordings that stopped themselves for lack of sources.',
+      labelNames: ['action', 'result'],
+      registers: [this.registry],
+    });
+    this.callRecordingEgresses = new Counter({
+      name: 'alcantara_webrtc_recording_egress_total',
+      help: 'Track egresses of call recordings: started, completed, failed, or refused at start.',
+      labelNames: ['event'],
+      registers: [this.registry],
+    });
+    this.callRecordingsActive = new Gauge({
+      name: 'alcantara_webrtc_recordings_active',
+      help: 'Call recordings open at the last reconcile.',
       registers: [this.registry],
     });
     this.returnRouterPolls = new Counter({
@@ -1279,6 +1299,23 @@ export class ManagedMetricsService {
 
   recordWebrtcRoomAdmissionRemoval(): void {
     this.webrtcRoomAdmissionRemovals.inc();
+  }
+
+  recordCallRecordingCommand(
+    action: 'start' | 'stop' | 'idle_stop',
+    result: 'success' | 'unchanged' | 'unavailable',
+  ): void {
+    this.callRecordingCommands.labels(action, result).inc();
+  }
+
+  recordCallRecordingEgress(
+    event: 'started' | 'completed' | 'failed' | 'start_failed',
+  ): void {
+    this.callRecordingEgresses.labels(event).inc();
+  }
+
+  setCallRecordingsActive(count: number): void {
+    this.callRecordingsActive.set(count);
   }
 
   recordReturnRouterPoll(result: ReturnRouterPollResult): void {

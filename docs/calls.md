@@ -6,10 +6,9 @@ production on 2026-11-28.
 ## Not built
 
 - **Guest screen share.** A guest sends a camera and a microphone only.
-- **Recording of calls.** Nothing records the call room, a guest or a source: no LiveKit Egress runs, and no part of
-  Alcántara writes call media. The console's Program recording controls drive Alana's recorder
-  ([program-recording.md](program-recording.md)), which belongs to the television chain and records no call source by
-  itself. Television (Alana, Croccante) is not on air.
+- **A composite or program mix of a call, and playback in the console.** Sources are recorded one file per track
+  ([Recording](#recording)). The console's Program recording controls are a different thing: they drive Alana's
+  recorder ([program-recording.md](program-recording.md)).
 - **External sources through LiveKit Ingress** (RTMP, WHIP, HLS, SRT). The registry exists
   ([external-source-registry.md](external-source-registry.md)); the Ingress service is defined but not run
   ([infra/README.md](../infra/README.md)).
@@ -53,6 +52,26 @@ The desktop pilot can publish a program feed (`desktop-program-feed-<programId>`
 checked on a local stack; it has not yet been confirmed against production (gaulatti/alcantara#354). With no program
 feed in the room, a guest's return carries the program's own audio from the radio engine, the other guests and the
 studio's talkback.
+
+## Recording
+
+The operator starts and stops it per program (gaulatti/alcantara#897):
+`POST /webrtc/rooms/:programId/recording/start` and `/stop` (`webrtc:operate`), and `GET` on
+`/webrtc/rooms/:programId/recording` (`webrtc:read`) for the latest recording and its files.
+
+- **Recorded:** every track of admitted guests, the host mic and the desktop program feed. **Not recorded:** guests
+  in screening, the operator's talkback, return routers and renderers.
+- One LiveKit Track Egress per track, with no transcoding: audio `.ogg`, video `.webm` (VP8) or `.mp4` (H.264), each
+  with Egress's `.json` manifest. Keys:
+  `calls/<programId>/<UTC start>-<recordingId>/<participant>/<source>-<trackId>-<attempt>`.
+- The backend checks every 5 seconds, so a source that joins late is recorded. A file whose egress fails, or leaves
+  the room while still called active (a killed Egress never reports its end), is marked `failed` and the track gets a
+  new file, up to 5 per track. An egress that refuses to start is retried until it does. What a killed Egress had not
+  uploaded is lost.
+- Start is refused (503) when Egress cannot be asked. A recording whose room has had no source for 10 minutes stops
+  by itself.
+- Storage: a private bucket, moved to Glacier Instant Retrieval after 30 days and deleted after 90
+  ([infra/aws/README.md](../infra/aws/README.md)). Running Egress: [infra/README.md](../infra/README.md).
 
 ## Local development
 

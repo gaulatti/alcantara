@@ -109,6 +109,16 @@ Not checked, because they are not built: chat (general and producer 1:1) and gue
 
 On macOS with Colima, clone under your home directory. Colima shares only that with its VM, so a checkout elsewhere (for example under `/tmp`) leaves LiveKit with an empty directory where `infra/livekit.dev.yaml` should be, and it exits with `read /etc/livekit.yaml: is a directory`.
 
+## Call recording (`recording-proof.mjs`, alcantara#897)
+
+Against the local stack: records an admitted guest and a late one, checks a guest in screening gets no file, kills
+Egress mid-recording and waits for new files, stops, and decodes every completed object from the local bucket. It
+runs `docker compose` and needs `ffmpeg`.
+
+```bash
+cd e2e && COMPOSE_PROJECT_NAME=<the stack's project> pnpm recording-proof
+```
+
 ## Routing, levels and source loss (`routing-proof.mjs`, alcantara#51)
 
 This proof checks what is built against a running local stack, the same way as the three-caller proof.

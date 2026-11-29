@@ -62,6 +62,8 @@ export const TENANCY_CLASSIFICATION: Readonly<Record<string, TenancyClass>> = {
   SourceRoute: program,
   SourcePan: program,
   CallChatMessage: program,
+  // Call recordings (gaulatti/alcantara#897): a programId.
+  CallRecording: program,
   AsRunRecord: program,
   // Program fillers (gaulatti/alcantara#126): a programId, no relation.
   FillerVersion: program,
@@ -78,6 +80,7 @@ export const TENANCY_CLASSIFICATION: Readonly<Record<string, TenancyClass>> = {
   ExternalSourceCredential: childOf('ExternalSource'),
   GuestCommand: childOf('GuestInvitation'),
   GuestEvent: childOf('GuestInvitation'),
+  CallRecordingTrack: childOf('CallRecording'),
   FlightSequence: childOf('ProgramState'),
   RundownRecipe: childOf('ProgramState'),
   ProgramRendererKey: childOf('ProgramState'),
