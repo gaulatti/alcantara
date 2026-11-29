@@ -208,7 +208,11 @@ export class RadioController {
   @Post(':programId/song/stop')
   @RequirePermission(ALCANTARA_PERMISSIONS.radio.operate)
   async stopSong(@Param('programId') programId: string) {
-    await this.radioService.stopSong(programId);
+    // The newest playback the engine knows: a scoped stop names it (gaulatti/palazzo#69).
+    await this.radioService.stopSong(
+      programId,
+      this.songExecutionEngine.activeSongPlaybackId(programId) ?? undefined,
+    );
     this.songExecutionEngine.handleStopSong(programId);
     return { ok: true };
   }
