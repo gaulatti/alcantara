@@ -20,6 +20,11 @@ import {
   parseSourceKey,
 } from './routes.contract';
 import { TAKE_GATE, type TakeGate } from './take-gate';
+import {
+  programOnTake,
+  withAudioFollowsVideo,
+  type AudioRoute,
+} from './audio-follows-video';
 
 /** The Preview fields, set freely; the Program ones, turned off directly and on only by TAKE. */
 const PREVIEW_FIELDS = ['previewVideo', 'previewAudio'] as const;
@@ -154,13 +159,25 @@ export class RoutesService {
     const action = PROGRAM_FIELDS.some((field) => field in changes)
       ? 'program_off'
       : 'preview';
-    const row = await this.inVersion(programId, version, (tx) =>
-      tx.sourceRoute.upsert({
-        where: { programId_sourceKey: { programId, sourceKey } },
-        create: { programId, sourceKey, ...changes },
-        update: changes,
-      }),
-    );
+    // Audio follows video (#904): the audio the flag moves with the changes is written in the same version bump.
+    const row = await this.inVersion(programId, version, async (tx) => {
+      const where = { programId_sourceKey: { programId, sourceKey } };
+      const current: AudioRoute = (await tx.sourceRoute.findUnique({
+        where,
+      })) ?? {
+        previewVideo: false,
+        previewAudio: false,
+        programVideo: false,
+        programAudio: false,
+        audioFollowsVideo: false,
+      };
+      const write = withAudioFollowsVideo(current, changes);
+      return tx.sourceRoute.upsert({
+        where,
+        create: { programId, sourceKey, ...write },
+        update: write,
+      });
+    });
     this.metrics.recordRoutesChange(action);
     return this.changed(programId, [row]);
   }
@@ -205,10 +222,7 @@ export class RoutesService {
       // One query at a time: an interactive transaction runs its queries in order.
       for (const sourceKey of targets) {
         const row = byKey.get(sourceKey);
-        const program = {
-          programVideo: row?.previewVideo ?? false,
-          programAudio: row?.previewAudio ?? false,
-        };
+        const program = programOnTake(row);
         written.push(
           await tx.sourceRoute.upsert({
             where: { programId_sourceKey: { programId, sourceKey } },

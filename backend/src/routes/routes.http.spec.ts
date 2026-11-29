@@ -325,6 +325,69 @@ describe('per-source routes over HTTP (gaulatti/alcantara#899)', () => {
     );
   });
 
+  it('audio follows video: one version bump and one event per change, and the sound moves with the picture (#904)', async () => {
+    const start = await routesOf();
+    const before = broadcasts.length;
+    const turnedOn = await call('PATCH', `/program/${mine}/routes/guest:5`, {
+      version: start.version,
+      audioFollowsVideo: true,
+      previewVideo: true,
+    });
+    expect(turnedOn.statusCode).toBe(200);
+    const on = turnedOn.json();
+    expect(on.version).toBe(start.version + 1);
+    expect(
+      on.sources.find((s: any) => s.sourceKey === 'guest:5').route,
+    ).toMatchObject({
+      previewVideo: true,
+      previewAudio: true,
+      audioFollowsVideo: true,
+    });
+    expect(broadcasts).toHaveLength(before + 1);
+
+    const taken = await call('POST', `/program/${mine}/routes/take`, {
+      version: on.version,
+      sourceKeys: ['guest:5'],
+    });
+    expect(taken.statusCode).toBe(201);
+    const onProgram = taken.json();
+    expect(onProgram.version).toBe(on.version + 1);
+    expect(
+      onProgram.sources.find((s: any) => s.sourceKey === 'guest:5').route,
+    ).toMatchObject({
+      programVideo: true,
+      programAudio: true,
+    });
+
+    const off = await call('PATCH', `/program/${mine}/routes/guest:5`, {
+      version: onProgram.version,
+      programVideo: false,
+    });
+    expect(off.statusCode).toBe(200);
+    const offJson = off.json();
+    expect(offJson.version).toBe(onProgram.version + 1);
+    expect(
+      offJson.sources.find((s: any) => s.sourceKey === 'guest:5').route,
+    ).toMatchObject({
+      programVideo: false,
+      programAudio: false,
+    });
+    expect(broadcasts).toHaveLength(before + 3);
+
+    // Clear Preview too, so the Preview-based refusals below see only what they set up.
+    const cleared = await call('PATCH', `/program/${mine}/routes/guest:5`, {
+      version: offJson.version,
+      previewVideo: false,
+    });
+    expect(cleared.statusCode).toBe(200);
+    expect(
+      cleared.json().sources.find((s: any) => s.sourceKey === 'guest:5').route,
+    ).toMatchObject({
+      previewVideo: false,
+      previewAudio: false,
+    });
+  });
+
   it('takes a source off Program directly', async () => {
     const { version } = await routesOf();
     const response = await call('PATCH', `/program/${mine}/routes/guest:2`, {

@@ -26,6 +26,17 @@ A state that cannot be read counts as not ready, with the reason "state could no
 
 A scene TAKE (`activate`, and the rundown) is gated the same way when the scene puts a guest slot or an external source on Program. A guest there also needs an unmuted video track. A scene with neither takes as before, and so does the scene already on air. A guest slot that names no valid slot is refused.
 
+## Audio follows video (#904)
+
+A source's `audioFollowsVideo` flag ties its audio to its picture. While it is on:
+
+- Preview audio follows Preview video: turning Preview video on or off sets Preview audio to match.
+- Program audio follows Program video: a TAKE puts the picture and its sound on Program together, and turning Program video off takes its sound off too.
+- Turning the flag on brings both audio fields into line with their video fields, in one change and one version bump.
+- Turning the flag off leaves the audio fields as they are.
+
+The rule lives in the routes service, so the API, MCP and the operator row all get it. It does not apply to a scene TAKE, and it does not fade: the change is a hard cut.
+
 ## Chat
 
 The studio and guests can write to each other during a production (gaulatti/alcantara#895). It is kept in the database,
