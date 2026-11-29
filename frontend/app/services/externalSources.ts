@@ -70,6 +70,7 @@ const ACTION_MESSAGES: Record<string, string> = {
   SOURCE_REVOKED: 'the source is revoked.',
   SOURCE_CHANGED: 'the source changed meanwhile. Try again.',
   INGRESS_UNAVAILABLE: 'the ingest service is not available.',
+  EXTERNAL_SOURCE_QUOTA_EXCEEDED: 'this team already has as many sources as it may.',
 };
 
 async function failure(response: Response, fallback: string): Promise<Error> {
@@ -105,5 +106,22 @@ export async function startExternalSource(id: string, programId: string): Promis
 
 export async function stopExternalSource(id: string): Promise<void> {
   const response = await authFetch(`/external-sources/${encodeURIComponent(id)}/stop`, { method: 'POST' });
+  if (!response.ok) throw await failure(response, 'The request failed');
+}
+
+export interface NewPullSource {
+  name: string;
+  transport: 'hls' | 'mp4';
+  url: string;
+  programIds: string[];
+}
+
+/** Registers a source the server pulls. It starts nothing. */
+export async function createExternalSource({ url, ...source }: NewPullSource): Promise<void> {
+  const response = await authFetch('/external-sources', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...source, transportConfig: { url } }),
+  });
   if (!response.ok) throw await failure(response, 'The request failed');
 }

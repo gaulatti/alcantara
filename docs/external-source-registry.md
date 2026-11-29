@@ -57,6 +57,10 @@ Preview or Program.
   buffering `provisioning`, publishing `connected`, error `degraded`, complete
   `offline`. When LiveKit cannot be asked, the stored state stands.
 
+On `/sources`, an operator adds an HLS or MP4 source (name, type, public `https`
+address, programs), starts it on the selected program and stops it. A push source
+that is running shows its publish URL and stream key.
+
 HLS and MP4 may be started. WHIP, RTMP and SRT answer
 `409 SOURCE_TRANSPORT_NOT_ENABLED` until their endpoints are reachable and their
 gates in [the ADR](adr-001-livekit-external-source-ingress.md) are met; the list

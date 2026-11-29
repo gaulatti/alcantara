@@ -14,6 +14,7 @@ import {
   type PublishDetails,
 } from '../services/externalSources';
 import { useFeatures } from '../hooks/useFeatures';
+import { CreateSourceForm } from '../components/sources/CreateSourceForm';
 import {
   SourcesSubscriptionProvider,
   useSourcesSubscriptionContext,
@@ -323,6 +324,8 @@ export default function SourcesRoute({ initialSources, room: testRoom }: Sources
             </div>
           </section>
         )}
+
+        {canOperate && <CreateSourceForm currentProgramId={programId} onCreated={loadSources} />}
 
         <SourcesSubscriptionProvider room={activeRoom}>
           <SourcesManagerContent
