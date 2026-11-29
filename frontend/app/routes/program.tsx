@@ -4,6 +4,8 @@ import { PodcastPlayer } from '@gaulatti/bleecker';
 import { useSSE } from '../hooks/useSSE';
 import { useTransparentDocument } from '../hooks/useTransparentDocument';
 import { apiUrl } from '../utils/apiBaseUrl';
+import { pageRendererKey } from '../utils/rendererKey';
+import { applyRoutesChanged, guestShownOnProgram, parseProgramRoutes, type ProgramRouteMap } from '../components/routes/programRoutes';
 import {
   BroadcastLayout,
   Ticker,
@@ -164,6 +166,32 @@ export default function Program() {
 
 function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { programId: string; confidenceMode: 'preview' | 'program' | null; suppressGuestAudio: boolean }) {
   const [state, setState] = useState<ProgramState | null>(null);
+  // gaulatti/alcantara#899: what each routed source has on Program; a source with no route shows as before routing.
+  const [programRoutes, setProgramRoutes] = useState<ProgramRouteMap>(() => new Map());
+  // The routes as they are when the page opens, through the renderer's own key; `routes_changed` keeps them current.
+  // Without a key (a page opened without one) no route is known and every slotted guest shows, as before routing.
+  useEffect(() => {
+    const rendererKey = pageRendererKey();
+    if (!programId || !rendererKey) return;
+    let cancelled = false;
+    fetch(apiUrl('/webrtc/renderer-state'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Renderer-Key': rendererKey },
+      body: JSON.stringify({ programId })
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload: unknown) => {
+        if (!cancelled && payload && typeof payload === 'object') {
+          setProgramRoutes(parseProgramRoutes((payload as { programRoutes?: unknown }).programRoutes));
+        }
+      })
+      .catch(() => {
+        // The state read failed: no route is known, so guests show as before routing until a routes change arrives.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [programId]);
   const [audioBusSettings, setAudioBusSettings] = useState<ProgramAudioBusSettings | null>(null);
   const [broadcastSettings, setBroadcastSettings] = useState<BroadcastSettings | null>(null);
   const [slideshowMediaGroupsById, setSlideshowMediaGroupsById] = useState<Record<number, SlideshowMediaGroup>>({});
@@ -798,6 +826,12 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
         if (data.state && typeof data.state === 'object') {
           setState(data.state as ProgramState);
         }
+      } else if (data.type === 'routes_changed') {
+        const eventProgramId = typeof data.programId === 'string' ? data.programId : '';
+        if (eventProgramId && eventProgramId !== programId) {
+          return;
+        }
+        setProgramRoutes((current) => applyRoutesChanged(current, data.routes));
       } else if (data.type === 'scene_staged') {
         const eventProgramId = typeof data.programId === 'string' ? data.programId : '';
         if (eventProgramId && eventProgramId !== programId) {
@@ -1549,6 +1583,8 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     scene: Scene | null,
     options?: {
       forceStreamMuted?: boolean;
+      /** Program output only: a guest whose route has its Program picture off is hidden in place (kept warm). */
+      routeGuests?: boolean;
     }
   ) => {
     if (!scene) {
@@ -1716,18 +1752,26 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                     suspended={outputGain <= 0.0001}
                   />
                 );
-              case 'webrtc-guest':
+              case 'webrtc-guest': {
+                const routedOff = Boolean(options?.routeGuests) && !guestShownOnProgram(programRoutes, props.slotNumber);
                 return (
-                  <WebrtcGuestSource
+                  <div
                     key={componentType}
-                    programId={programId}
-                    slotNumber={props.slotNumber}
-                    objectFit={props.objectFit}
-                    showStatus={props.showStatus}
-                    suppressAudio={suppressGuestAudio}
-                    channelGain={options?.forceStreamMuted ? 0 : resolvedStreamMasterVolume}
-                  />
+                    className='h-full w-full'
+                    data-route-hidden={routedOff ? 'true' : undefined}
+                    style={routedOff ? { visibility: 'hidden' } : undefined}
+                  >
+                    <WebrtcGuestSource
+                      programId={programId}
+                      slotNumber={props.slotNumber}
+                      objectFit={props.objectFit}
+                      showStatus={props.showStatus}
+                      suppressAudio={suppressGuestAudio}
+                      channelGain={options?.forceStreamMuted || routedOff ? 0 : resolvedStreamMasterVolume}
+                    />
+                  </div>
                 );
+              }
               case 'scoreboard':
                 return (
                   <Scoreboard
@@ -2007,7 +2051,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
           aria-hidden={onAir ? undefined : true}
           style={{ opacity: onAir ? 1 : 0, zIndex: onAir ? 1 : 0 }}
         >
-          {renderScene(scene, { forceStreamMuted: !onAir })}
+          {renderScene(scene, { forceStreamMuted: !onAir, routeGuests: true })}
         </div>
       ))}
       {activeTransition && <SceneTransitionOverlay key={activeTransition.sequence} transition={activeTransition.preset} />}

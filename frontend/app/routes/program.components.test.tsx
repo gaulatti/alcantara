@@ -1201,3 +1201,110 @@ describe("the remaining settings of the components", () => {
     expect(overlay().style.opacity).toBe("0");
   });
 });
+
+// gaulatti/alcantara#899: a guest slot on the Program output follows its route; with no route it shows as before.
+describe("per-source routes on the Program output", () => {
+  const guestScene = () =>
+    sceneOf(["webrtc-guest"], { "webrtc-guest": { slotNumber: 3 } });
+  const wrapper = () =>
+    view.container.querySelector('[data-stub="WebrtcGuestSource"]')
+      ?.parentElement as HTMLElement;
+  const serveRoutes = (answer: () => Response) =>
+    controlServer({
+      "GET /program/main/audio-bus": () =>
+        Response.json({ songSequence: null, songQueue: [] }),
+      "GET /program/broadcast-settings": () => Response.json({}),
+      "GET /program/main/scene-instant": () =>
+        Response.json({ isPlaying: false }),
+      "GET /program/main/stingers": () => Response.json([]),
+      "POST /webrtc/renderer-state": answer,
+    });
+
+  beforeEach(() => {
+    window.location.hash = "#key=fictional-renderer-key";
+  });
+  afterEach(() => {
+    window.location.hash = "";
+    window.sessionStorage.clear();
+  });
+
+  it("hides a routed guest whose Program picture is off, in place, and shows it when a routes change turns it on", async () => {
+    serveRoutes(() =>
+      Response.json({
+        programId: "main",
+        routes: [],
+        programRoutes: [
+          { sourceKey: "guest:3", programVideo: false, programAudio: false },
+        ],
+      }),
+    );
+    await show(guestScene());
+    await advance(10);
+    expect(wrapper().getAttribute("data-route-hidden")).toBe("true");
+    expect(wrapper().style.visibility).toBe("hidden");
+    expect(stub("WebrtcGuestSource").channelGain).toBe(0);
+
+    await emit({
+      type: "routes_changed",
+      programId: "other-program",
+      routes: [{ sourceKey: "guest:3", programVideo: true, programAudio: true }],
+    });
+    expect(wrapper().getAttribute("data-route-hidden")).toBe("true");
+
+    await emit({
+      type: "routes_changed",
+      programId: "main",
+      version: 2,
+      routes: [{ sourceKey: "guest:3", programVideo: true, programAudio: true }],
+    });
+    expect(wrapper().getAttribute("data-route-hidden")).toBeNull();
+    expect(wrapper().style.visibility).toBe("");
+  });
+
+  it("shows every slotted guest when the routes can't be read", async () => {
+    serveRoutes(() => new Response("refused", { status: 401 }));
+    await show(guestScene());
+    await advance(10);
+    expect(wrapper().getAttribute("data-route-hidden")).toBeNull();
+  });
+
+  it("shows every slotted guest when the read fails, or answers no object", async () => {
+    serveRoutes(() => {
+      throw new Error("network down");
+    });
+    await show(guestScene());
+    await advance(10);
+    expect(wrapper().getAttribute("data-route-hidden")).toBeNull();
+    cleanup();
+    serveRoutes(() => Response.json(null));
+    await show(guestScene());
+    await advance(10);
+    expect(wrapper().getAttribute("data-route-hidden")).toBeNull();
+  });
+
+  it("asks nothing without a renderer key, and shows the guest", async () => {
+    window.location.hash = "";
+    window.sessionStorage.clear();
+    serveRoutes(() => {
+      throw new Error("not to be asked");
+    });
+    await show(guestScene());
+    await advance(10);
+    expect(wrapper().getAttribute("data-route-hidden")).toBeNull();
+  });
+
+  it("does not route the Preview confidence monitor", async () => {
+    serveRoutes(() =>
+      Response.json({
+        programId: "main",
+        routes: [],
+        programRoutes: [
+          { sourceKey: "guest:3", programVideo: false, programAudio: false },
+        ],
+      }),
+    );
+    await show(guestScene(), { search: "?confidence=program" });
+    await advance(10);
+    expect(wrapper().getAttribute("data-route-hidden")).toBeNull();
+  });
+});
