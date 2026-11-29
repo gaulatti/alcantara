@@ -167,7 +167,10 @@ services:
       LIVEKIT_API_KEY: devkey
       LIVEKIT_API_SECRET: devsecret-devsecret-devsecret-devsecret
       WEBRTC_SESSION_SECRET: alcantara-local-session-secret-change-me-now
-      WEBRTC_RENDERER_KEY: alcantara-local-renderer-secret-change-me-now
+      # The call workers' credentials (gaulatti/alcantara#884): fictional, local only. The seed stores each
+      # program key's hash, and the workers below present the same keys.
+      WEBRTC_FLEET_KEY: alcantara-local-fleet-key-change-me-now
+      SEED_RENDERER_KEYS: '{"main":"alrk_local-only-main","tv-demo":"alrk_local-only-tv-demo","radio-demo":"alrk_local-only-radio-demo","radio-demo.fm":"alrk_local-only-radio-demo-fm"}'
       METRICS_TOKEN_FILE: /run/secrets/alcantara-metrics-token
       PALAZZO_ALLOWED_URLS: http://palazzo:3100
       ALANA_CONTROL_TOKEN: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
@@ -304,7 +307,7 @@ services:
     network_mode: host
     environment:
       ALCANTARA_API_URL: http://localhost:${BACKEND_PORT:-3000}
-      WEBRTC_RENDERER_KEY: alcantara-local-renderer-secret-change-me-now
+      WEBRTC_PROGRAM_KEY: ${CONTRIBUTION_PROGRAM_KEY:-alrk_local-only-radio-demo-fm}
       PROGRAM_ID: ${CONTRIBUTION_PROGRAM_ID:-radio-demo.fm}
       CONTRIBUTION_RTMP_URL: rtmp://localhost:${AIR_SINK_PORT:-1935}/live/contribution
       CONTRIBUTION_HEALTH_PORT: ${CONTRIBUTION_HEALTH_PORT:-8091}
@@ -334,7 +337,8 @@ services:
     environment:
       ALCANTARA_API_URL: http://localhost:${BACKEND_PORT:-3000}
       ALCANTARA_APP_URL: http://localhost:${VITE_PORT:-5173}
-      WEBRTC_RENDERER_KEY: alcantara-local-renderer-secret-change-me-now
+      WEBRTC_FLEET_KEY: alcantara-local-fleet-key-change-me-now
+      WEBRTC_PROGRAM_KEYS: '{"main":"alrk_local-only-main","tv-demo":"alrk_local-only-tv-demo","radio-demo":"alrk_local-only-radio-demo","radio-demo.fm":"alrk_local-only-radio-demo-fm"}'
       RETURN_RUNNER_HEALTH_PORT: ${RETURN_RUNNER_HEALTH_PORT:-8090}
     init: true
     shm_size: 1g

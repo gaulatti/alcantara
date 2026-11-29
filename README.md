@@ -154,7 +154,8 @@ track LiveKit's Swift SDK publishes); while that participant is in the
 room, guests' program video and the router's program bus take it instead of
 `program-feed-<programId>`, and fall back to Alana's feed when it leaves. The
 return runner keeps the router page open (below); for local work it can still be
-opened as `/return-router/<programId>#key=<WEBRTC_RENDERER_KEY>`. The fragment is
+opened as `/return-router/<programId>#key=<that program's renderer key>` (locally, its entry in Compose's
+`SEED_RENDERER_KEYS`). The fragment is
 immediately moved to session storage and removed from browser history; it is
 never sent in a URL request.
 
@@ -290,8 +291,8 @@ links and open them in separate browser contexts. Chrome's fake-device flags
 may be used for repeatable automated media UAT. Verify all six show as connected
 without appearing on Preview/Program, assign slots to a reusable layout, then
 exercise Preview and TAKE deliberately. Restart one guest and verify its slot
-is held for 60 seconds. The machine-only return router requires the local
-`WEBRTC_RENDERER_KEY` from Compose. [`e2e/webrtc-call.mjs`](e2e/README.md) runs
+is held for 60 seconds. The machine-only return router requires the program's local
+renderer key from Compose. [`e2e/webrtc-call.mjs`](e2e/README.md) runs
 the call path as one repeatable check: an operator invitation, a fake-device
 guest on the real guest page, the operator and program receiving the guest, and
 the guest receiving the program return. It also has a guest-only mode for a

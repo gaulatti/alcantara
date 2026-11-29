@@ -12,6 +12,7 @@ import {
   syncSongAsset,
   syncTransitionAsset,
 } from '../src/media-assets/media-asset-sync';
+import { hashRendererKey } from '../src/renderer-keys/renderer-key.service';
 
 type SeedEnvironment = Readonly<Record<string, string | undefined>>;
 type DemoAudioSender = Parameters<typeof seedDemoAudio>[1];
@@ -873,6 +874,24 @@ export async function seedLocalDatabase(
     await syncImageAsset(tx, localMedia);
     await syncTransitionAsset(tx, localTransition);
   });
+
+  // The local call workers' renderer keys, one per program (gaulatti/alcantara#884). Compose gives the same
+  // fictional keys to the workers; without them the return runner and the contribution worker are refused.
+  const rendererKeys = Object.entries(
+    JSON.parse(environment.SEED_RENDERER_KEYS || '{}') as Record<string, string>,
+  );
+  for (const [programId, key] of rendererKeys) {
+    const { id: programStateId } = await prisma.programState.findUniqueOrThrow({
+      where: { programId },
+      select: { id: true },
+    });
+    const keyHash = hashRendererKey(key);
+    await prisma.programRendererKey.upsert({
+      where: { programStateId },
+      update: { keyHash },
+      create: { programStateId, keyHash },
+    });
+  }
 
   console.log('Seeding complete!');
 }

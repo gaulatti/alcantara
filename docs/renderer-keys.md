@@ -45,6 +45,12 @@ The MCP rotation never returns the new key, so a key never lands in a client's t
 issue a key to hand out from the Console panel above, which shows it once. The rotation is recorded as an operator change
 like the console's, under the capability `webrtc_rotate_renderer_key`.
 
+## Local development
+
+Compose gives the backend a fictional fleet key and one fictional key per seeded program (`SEED_RENDERER_KEYS`); the
+seed stores their hashes on every start, and the return runner and the contribution worker are given the same keys. To
+serve another program with the contribution worker, set `CONTRIBUTION_PROGRAM_ID` and its `CONTRIBUTION_PROGRAM_KEY`.
+
 ## Checks on the calls endpoints
 
 Each endpoint reads `X-Renderer-Key` and the program it acts on (`backend/src/renderer-keys/renderer-auth.service.ts`):

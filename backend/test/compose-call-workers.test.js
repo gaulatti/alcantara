@@ -14,7 +14,8 @@ const service = (name) => {
   return found[1];
 };
 const value = (block, key) => new RegExp(`\\n {6}${key}: (.+)\\n`).exec(block)?.[1];
-const rendererKey = () => value(service('backend'), 'WEBRTC_RENDERER_KEY');
+const quoted = (block, key) => JSON.parse(value(block, key).slice(1, -1));
+const seededKeys = () => quoted(service('backend'), 'SEED_RENDERER_KEYS');
 
 for (const [name, context] of [
   ['contribution', './infra/cumulus/contribution'],
@@ -25,10 +26,23 @@ for (const [name, context] of [
     assert.doesNotMatch(block, /profiles:/);
     assert.ok(block.includes(`      context: ${context}\n`));
     assert.equal(value(block, 'ALCANTARA_API_URL'), 'http://localhost:${BACKEND_PORT:-3000}');
-    assert.equal(value(block, 'WEBRTC_RENDERER_KEY'), rendererKey());
+    assert.doesNotMatch(block, /WEBRTC_RENDERER_KEY/);
     assert.doesNotMatch(block, /env_file:/);
   });
 }
+
+// gaulatti/alcantara#884: each worker presents the keys the backend seeds and checks.
+test('the return runner holds the fleet key and every seeded program key', () => {
+  const runner = service('return-runner');
+  assert.equal(value(runner, 'WEBRTC_FLEET_KEY'), value(service('backend'), 'WEBRTC_FLEET_KEY'));
+  assert.deepEqual(quoted(runner, 'WEBRTC_PROGRAM_KEYS'), seededKeys());
+});
+
+test("the contribution worker holds the seeded key of the program it serves", () => {
+  const block = service('contribution');
+  const program = /^\$\{CONTRIBUTION_PROGRAM_ID:-(.+)\}$/.exec(value(block, 'PROGRAM_ID'))[1];
+  assert.equal(value(block, 'WEBRTC_PROGRAM_KEY'), `\${CONTRIBUTION_PROGRAM_KEY:-${seededKeys()[program]}}`);
+});
 
 test('the contribution worker pushes only to the local sink, published on loopback', () => {
   assert.equal(
