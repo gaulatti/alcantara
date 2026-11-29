@@ -17,6 +17,7 @@ import { HeadphonesToggle } from '../components/LocalAudioGuard';
 import { callFailureReason, roomIcePath, type CallFailure, type IcePath } from '../utils/callTelemetry';
 import { currentCue, deskSlots, emptySlotLabel, stripState, type Cue, type CueState } from '../utils/callerDesk';
 import '../components/CallerDesk.css';
+import { publicOrigin } from '../utils/publicOrigin';
 
 type Command = {
   id: string;
@@ -270,7 +271,7 @@ function CallsDesk({ programId }: { programId: string }) {
     const created = (await response.json()) as Invitation & {
       invitationPath: string;
     };
-    return { slotNumber: created.slotNumber, url: `${window.location.origin}${created.invitationPath}` };
+    return { slotNumber: created.slotNumber, url: `${publicOrigin()}${created.invitationPath}` };
   };
 
   const screen = (id: string, answer: 'admit' | 'decline') =>
@@ -290,7 +291,7 @@ function CallsDesk({ programId }: { programId: string }) {
         const replacement = (await response.json()) as Invitation & {
           invitationPath: string;
         };
-        setCreatedUrl(`${window.location.origin}${replacement.invitationPath}`);
+        setCreatedUrl(`${publicOrigin()}${replacement.invitationPath}`);
         setNotice(`Replacement link for slot ${replacement.slotNumber} is ready. Copy it now.`);
       }
     });
