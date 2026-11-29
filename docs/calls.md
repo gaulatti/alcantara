@@ -13,6 +13,19 @@ production on 2026-11-28.
   ([external-source-registry.md](external-source-registry.md)); the Ingress service is defined but not run
   ([infra/README.md](../infra/README.md)).
 
+## Readiness for TAKE (#900)
+
+A routes TAKE (`POST /program/:programId/routes/take`) puts a source on Program only when every source it names is ready. A refused TAKE answers 409 with each source's check, and changes nothing.
+
+A source is **ready** when:
+
+- `guest:<slot>`: the slot's guest is connected, admitted (not screening) and publishes at least one unmuted track.
+- `external:<id>`: the source is linked to this program, not revoked, its lifecycle is `connected` or `degraded`, and its health is not `unavailable`.
+
+A state that cannot be read counts as not ready, with the reason "state could not be read". Reasons name a condition, never an identifier.
+
+Not yet covered: a scene TAKE (`activate`) is not gated by readiness. It still puts a scene on air whatever its guests' state.
+
 ## Chat
 
 The studio and guests can write to each other during a production (gaulatti/alcantara#895). It is kept in the database,
