@@ -188,6 +188,58 @@ describe('the guests on air', () => {
     );
   });
 
+  it('puts a routed guest on air by its Program audio, and leaves the cue to the unrouted (#903)', async () => {
+    const { service, prisma, metrics } = setup();
+    const live = (id: string) => ({
+      ...cuedLive,
+      id,
+      activeSessionId: `s-${id}`,
+      cueSessionId: `s-${id}`,
+    });
+    // Cued live: Anna (slot 1, routed with Program audio off) and Cy (unrouted). Dee is not cued (slot 2, routed on).
+    prisma.guestInvitation.findMany
+      .mockResolvedValueOnce([live(ANNA), live(CY)])
+      .mockResolvedValueOnce([
+        { id: ANNA, slotNumber: 1 },
+        { id: DEE, slotNumber: 2 },
+      ]);
+    prisma.sourceRoute.findMany.mockResolvedValue([
+      { sourceKey: 'guest:1', programAudio: false },
+      { sourceKey: 'guest:2', programAudio: true },
+    ]);
+    await expect(service.onAirGuests(KEY, 'modoitaliano.fm')).resolves.toEqual({
+      programId: 'modoitaliano.fm',
+      guests: [`guest-${CY}`, `guest-${DEE}`].sort(),
+    });
+    expect(prisma.sourceRoute.findMany).toHaveBeenCalledWith({
+      where: {
+        programId: 'modoitaliano.fm',
+        sourceKey: { startsWith: 'guest:' },
+      },
+      select: { sourceKey: true, programAudio: true },
+    });
+    expect(prisma.guestInvitation.findMany).toHaveBeenLastCalledWith({
+      where: {
+        programId: 'modoitaliano.fm',
+        slotNumber: { in: [1, 2] },
+        revokedAt: null,
+        expiresAt: { gt: expect.any(Date) },
+        admittedAt: { not: null },
+        activeSessionId: { not: null },
+      },
+      select: { id: true, slotNumber: true },
+    });
+    expect(await metric(metrics, 'alcantara_webrtc_on_air_guests')).toMatch(
+      / 2$/,
+    );
+  });
+
+  it('asks for no routed invitation when no guest slot has a route (#903)', async () => {
+    const { service, prisma } = setup();
+    await service.onAirGuests(KEY, 'modoitaliano.fm');
+    expect(prisma.guestInvitation.findMany).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses without the renderer key or with a bad program id', async () => {
     const { service } = setup();
     await expect(service.onAirGuests('wrong', 'main')).rejects.toBeInstanceOf(

@@ -44,6 +44,8 @@ function setup() {
     cueSessionId: string;
   }> = [];
   const prisma = {
+    // No guest slot has a route here (gaulatti/alcantara#903): the cue alone decides.
+    sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
     guestInvitation: {
       findFirst: jest.fn().mockResolvedValue(invitation),
       findUnique: jest.fn().mockResolvedValue(invitation),
@@ -141,6 +143,23 @@ describe('the on-air stream', () => {
     expect(
       await metric(h.metrics, 'alcantara_webrtc_on_air_stream_changes_total'),
     ).toMatch(/ 3$/);
+    h.close();
+  });
+
+  it('sends the list again when the program routes change (#903), and not for another program', async () => {
+    const h = setup();
+    await h.open();
+    await settle();
+    h.setOnAir([anna]);
+    h.service.onAirChanged('other.fm');
+    await settle();
+    expect(h.lists).toHaveLength(1);
+    h.service.onAirChanged(PROGRAM);
+    await settle();
+    expect(h.lists.at(-1)).toEqual({
+      programId: PROGRAM,
+      guests: [`guest-${ANNA}`],
+    });
     h.close();
   });
 

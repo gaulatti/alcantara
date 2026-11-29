@@ -219,8 +219,10 @@ the guest was told. If the backend stops answering, the worker keeps the last li
 everybody off air.
 
 The worker learns the on-air list from `GET /webrtc/on-air/stream?programId=…` (renderer key), an event stream it
-holds open. The stream sends the list at once, again as soon as a cue, admission, new session, removal or revoke
-changes it, and at least every 5 s. A cue or a wrap therefore reaches the worker within moments, not on its next
+holds open. The list is the guests cued live, except a guest whose slot has a route: that guest is on air while its
+Program audio is on, cued or not (#903, see [docs/calls.md](docs/calls.md#routing)). The stream sends the list at
+once, again as soon as a cue, admission, new session, removal, revoke or routes change changes it, and at least
+every 5 s. A cue or a wrap therefore reaches the worker within moments, not on its next
 poll. While the stream is live (a list within the last 12 s) the worker does not poll. When the stream ends, goes
 quiet or is refused (an older backend answers 404), the worker polls `GET /webrtc/on-air?programId=…` every second
 as before, and opens the stream again: at once after one that worked, otherwise after 1, 3, then 10 s. A wrapped

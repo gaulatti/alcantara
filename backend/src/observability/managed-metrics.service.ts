@@ -427,6 +427,8 @@ export const ROUTES_CHANGE_ACTIONS = new Set([
   'take',
   'take_refused',
 ]);
+/** gaulatti/alcantara#903: the return router's two audio buses. */
+export const AUDIO_BUSES = new Set(['program', 'preview']);
 export const ROUTES_TAKE_GATE_RESULTS = new Set([
   'ready',
   'not_ready',
@@ -454,6 +456,7 @@ export class ManagedMetricsService {
   private readonly operatorChangeRecords: Counter<string>;
   private readonly rundownRecoveries: Counter<'result'>;
   private readonly routesChanges: Counter<'action'>;
+  private readonly audioBusSources: Gauge<'bus'>;
   private readonly routesTakeGate: Counter<'result'>;
   private readonly recipeExpansions: Counter<string>;
   private readonly songSequenceSaves: Counter<'result'>;
@@ -622,6 +625,13 @@ export class ManagedMetricsService {
     });
     for (const result of ROUTES_TAKE_GATE_RESULTS)
       this.routesTakeGate.inc({ result }, 0);
+    this.audioBusSources = new Gauge({
+      name: 'alcantara_audio_bus_sources',
+      help: 'Routed sources on each audio bus across all programs (gaulatti/alcantara#903): program (Program audio on) or preview (Preview audio on), recounted on every routes change and at start. An unrouted guest cued live is on the Program bus too and is counted by alcantara_webrtc_on_air_guests. Exposed from 0.',
+      labelNames: ['bus'],
+      registers: [this.registry],
+    });
+    for (const bus of AUDIO_BUSES) this.audioBusSources.set({ bus }, 0);
     this.recipeExpansions = new Counter({
       name: 'alcantara_recipe_expansions_total',
       help: 'Rundown recipe uses previewed or built, by result.',
@@ -1089,6 +1099,10 @@ export class ManagedMetricsService {
 
   recordRoutesChange(action: string): void {
     this.routesChanges.inc({ action: bounded(action, ROUTES_CHANGE_ACTIONS) });
+  }
+
+  setAudioBusSources(bus: string, count: number): void {
+    this.audioBusSources.set({ bus: bounded(bus, AUDIO_BUSES) }, count);
   }
 
   recordRoutesTakeGate(result: string): void {

@@ -53,6 +53,8 @@ describe('one answer to "is this guest on air"', () => {
         ...shape,
       };
       const prisma = {
+        // No guest slot has a route here (gaulatti/alcantara#903): the cue alone decides.
+        sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
         guestInvitation: {
           findMany: jest.fn(({ where }: { where: Where }) =>
             Promise.resolve(

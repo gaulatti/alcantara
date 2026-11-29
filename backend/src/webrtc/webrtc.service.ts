@@ -1145,7 +1145,65 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async onAirList(programId: string) {
-    const rows = await this.prisma.guestInvitation.findMany({
+    const [rows, routed] = await Promise.all([
+      this.cuedLiveRows(programId),
+      this.routedOnAir(programId),
+    ]);
+    // The query only narrows; guestCueState alone says who is live, for this list and everything that reports it.
+    // gaulatti/alcantara#903: a guest whose slot has a route is on air by its Program audio instead of its cue.
+    const guests = [
+      ...rows
+        .filter((row) => !routed.ids.has(row.id))
+        .filter((row) => guestCueState(row) === 'live')
+        .map((row) => this.guestIdentity(row.id)),
+      ...routed.onAir.map((id) => this.guestIdentity(id)),
+    ].sort();
+    this.metrics.setOnAirGuests(guests.length);
+    return { programId, guests };
+  }
+
+  /**
+   * The open, admitted guests in a session whose slot has a route, and which of them have Program audio on. Empty
+   * when no guest slot of the program has a route, without asking for invitations.
+   */
+  private async routedOnAir(
+    programId: string,
+  ): Promise<{ ids: Set<string>; onAir: string[] }> {
+    const routes = await this.prisma.sourceRoute.findMany({
+      where: { programId, sourceKey: { startsWith: 'guest:' } },
+      select: { sourceKey: true, programAudio: true },
+    });
+    if (!routes.length) return { ids: new Set(), onAir: [] };
+    const programAudio = new Map(
+      routes.map((route) => [route.sourceKey, route.programAudio]),
+    );
+    const slots = routes.map((route) =>
+      Number(route.sourceKey.slice('guest:'.length)),
+    );
+    const invitations = await this.prisma.guestInvitation.findMany({
+      where: {
+        programId,
+        slotNumber: { in: slots },
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+        admittedAt: { not: null },
+        activeSessionId: { not: null },
+      },
+      select: { id: true, slotNumber: true },
+    });
+    return {
+      ids: new Set(invitations.map((invitation) => invitation.id)),
+      onAir: invitations
+        .filter(
+          (invitation) =>
+            programAudio.get(`guest:${invitation.slotNumber}`) === true,
+        )
+        .map((invitation) => invitation.id),
+    };
+  }
+
+  private cuedLiveRows(programId: string) {
+    return this.prisma.guestInvitation.findMany({
       where: {
         programId,
         cue: 'live',
@@ -1162,13 +1220,14 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
         cueSessionId: true,
       },
     });
-    // The query only narrows; guestCueState alone says who is live, for this list and everything that reports it.
-    const guests = rows
-      .filter((row) => guestCueState(row) === 'live')
-      .map((row) => this.guestIdentity(row.id))
-      .sort();
-    this.metrics.setOnAirGuests(guests.length);
-    return { programId, guests };
+  }
+
+  /**
+   * gaulatti/alcantara#903: a program's routes changed, so who is on air may have: the on-air streams send their list
+   * again within moments, as for a cue.
+   */
+  onAirChanged(programId: string): void {
+    this.onAirChanges.next(programId);
   }
 
   /**
@@ -1308,11 +1367,16 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
         where: { programId, revokedAt: null, expiresAt: { gt: new Date() } },
         orderBy: { slotNumber: 'asc' },
       }),
-      // gaulatti/alcantara#899: what each routed source has on Program. A source with no route is not listed and keeps
-      // its behaviour from before routing.
+      // gaulatti/alcantara#899: what each routed source has on Program, and its Preview audio for the return router's
+      // Preview bus (#903). A source with no route is not listed and keeps its behaviour from before routing.
       this.prisma.sourceRoute.findMany({
         where: { programId },
-        select: { sourceKey: true, programVideo: true, programAudio: true },
+        select: {
+          sourceKey: true,
+          previewAudio: true,
+          programVideo: true,
+          programAudio: true,
+        },
         orderBy: { sourceKey: 'asc' },
       }),
     ]);
