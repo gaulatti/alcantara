@@ -175,10 +175,11 @@ describe('renderer key routes (HTTP)', () => {
         summarizeChange: () => null,
       }));
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { RendererKeyController: Isolated } =
-        require('./renderer-key.controller') as {
-          RendererKeyController: new (...args: never[]) => unknown;
-        };
+      const { RendererKeyController: Isolated } = jest.requireActual<
+        typeof import('./renderer-key.controller')
+      >('./renderer-key.controller') as {
+        RendererKeyController: new (...args: never[]) => unknown;
+      };
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
         Object,

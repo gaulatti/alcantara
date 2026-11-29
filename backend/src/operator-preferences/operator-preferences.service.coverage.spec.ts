@@ -718,9 +718,9 @@ describe('OperatorPreferencesService coverage', () => {
     jest.isolateModules(() => {
       jest.doMock('../prisma.service', () => ({}));
       jest.doMock('../observability/managed-metrics.service', () => ({}));
-      const {
-        OperatorPreferencesService: Isolated,
-      } = require('./operator-preferences.service');
+      const { OperatorPreferencesService: Isolated } = jest.requireActual<
+        typeof import('./operator-preferences.service')
+      >('./operator-preferences.service');
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
         Object,

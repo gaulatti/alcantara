@@ -43,7 +43,9 @@ describe('TestAuthService', () => {
           },
         };
       });
-      isolated = require('./test-auth.service');
+      isolated = jest.requireActual<typeof import('./test-auth.service')>(
+        './test-auth.service',
+      );
     });
     jest.dontMock('./permissions');
     const auth = new isolated.TestAuthService(

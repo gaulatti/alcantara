@@ -1,8 +1,4 @@
 {
-  "src/app.controller.metadata.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 1
-  },
   "src/as-run/as-run-flight-cue-migration.db.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 6,
     "@typescript-eslint/no-unsafe-call": 18,
@@ -21,37 +17,20 @@
   "src/auth/auth.controller.coverage.spec.ts": {
     "@typescript-eslint/unbound-method": 2
   },
-  "src/auth/auth.controller.metadata.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 1
-  },
-  "src/auth/pompeii-authorization.guard.coverage.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 1
-  },
   "src/auth/pompeii-authorization.guard.session-tokens.spec.ts": {
     "@typescript-eslint/unbound-method": 3
   },
   "src/auth/pompeii.service.coverage.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 1,
     "@typescript-eslint/no-unsafe-call": 11,
     "@typescript-eslint/no-unsafe-member-access": 1,
     "@typescript-eslint/no-unsafe-return": 9,
     "@typescript-eslint/unbound-method": 1
   },
   "src/auth/test-auth.controller.coverage.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 1,
     "@typescript-eslint/unbound-method": 1
   },
-  "src/auth/test-auth.service.coverage.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 1
-  },
   "src/auth/test-auth.service.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 3,
+    "@typescript-eslint/no-unsafe-assignment": 2,
     "@typescript-eslint/no-unsafe-member-access": 1,
     "@typescript-eslint/no-unsafe-return": 1
   },
@@ -78,9 +57,6 @@
     "@typescript-eslint/no-unsafe-member-access": 2,
     "@typescript-eslint/no-unsafe-return": 1
   },
-  "src/config/runtime-preflight.coverage.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1
-  },
   "src/config/runtime-secret-contract.cli.spec.ts": {
     "@typescript-eslint/only-throw-error": 1
   },
@@ -95,8 +71,6 @@
     "@typescript-eslint/no-unsafe-assignment": 1
   },
   "src/database-backup/database-backup.service.coverage.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 1,
     "@typescript-eslint/no-unsafe-return": 1
   },
   "src/external-sources/external-sources.lifecycle.spec.ts": {
@@ -124,7 +98,6 @@
     "@typescript-eslint/no-unsafe-member-access": 1
   },
   "src/identity/principals-cli.coverage.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
     "@typescript-eslint/no-unsafe-member-access": 3
   },
   "src/identity/principals-cli.defaults.coverage.spec.ts": {
@@ -141,11 +114,7 @@
     "@typescript-eslint/unbound-method": 3
   },
   "src/main.bootstrap.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
     "@typescript-eslint/no-unsafe-member-access": 5
-  },
-  "src/mcp/capabilities/dayparts.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1
   },
   "src/mcp/capabilities/program-create-team.spec.ts": {
     "@typescript-eslint/no-unsafe-member-access": 1
@@ -232,31 +201,14 @@
   "src/metrics.controller.coverage.spec.ts": {
     "@typescript-eslint/unbound-method": 5
   },
-  "src/metrics.controller.metadata.spec.ts": {
-    "@typescript-eslint/no-require-imports": 5,
-    "@typescript-eslint/no-unsafe-assignment": 2
-  },
   "src/metrics.palazzo.http.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 1,
     "@typescript-eslint/no-unsafe-member-access": 2
   },
-  "src/observability/metrics-token.guard.coverage.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 1
-  },
   "src/observability/observability.boundaries.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 1,
     "@typescript-eslint/unbound-method": 1
   },
-  "src/observability/palazzo-metrics.passthrough.metadata.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 1
-  },
   "src/operator-preferences/operator-preferences.controller.coverage.spec.ts": {
-    "@typescript-eslint/no-require-imports": 2,
-    "@typescript-eslint/no-unsafe-assignment": 2,
-    "@typescript-eslint/no-unsafe-member-access": 1,
     "@typescript-eslint/unbound-method": 3
   },
   "src/operator-preferences/operator-preferences.lifecycle.spec.ts": {
@@ -265,16 +217,12 @@
     "@typescript-eslint/no-unsafe-return": 2
   },
   "src/operator-preferences/operator-preferences.service.coverage.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 7,
+    "@typescript-eslint/no-unsafe-assignment": 6,
     "@typescript-eslint/no-unsafe-member-access": 22
   },
   "src/playout/playout-lease.service.spec.ts": {
     "@typescript-eslint/only-throw-error": 1,
     "@typescript-eslint/unbound-method": 2
-  },
-  "src/playout/playout.metadata.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1
   },
   "src/program/flight.lifecycle.spec.ts": {
     "@typescript-eslint/no-unsafe-assignment": 6,
@@ -350,19 +298,12 @@
     "@typescript-eslint/no-unsafe-return": 1
   },
   "src/program/radio-clocks.spec.ts": {
-    "@typescript-eslint/no-require-imports": 2,
-    "@typescript-eslint/no-unsafe-assignment": 2,
     "@typescript-eslint/no-unsafe-member-access": 1
   },
   "src/program/radio-daypart-planner.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 3,
+    "@typescript-eslint/no-unsafe-assignment": 2,
     "@typescript-eslint/no-unsafe-member-access": 8,
     "@typescript-eslint/no-unsafe-return": 4
-  },
-  "src/program/radio-dayparts.spec.ts": {
-    "@typescript-eslint/no-require-imports": 2,
-    "@typescript-eslint/no-unsafe-assignment": 2
   },
   "src/program/recipes.controller.spec.ts": {
     "@typescript-eslint/no-unsafe-return": 1
@@ -436,20 +377,13 @@
     "@typescript-eslint/no-unsafe-assignment": 2
   },
   "src/renderer-keys/renderer-auth.service.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 3,
     "@typescript-eslint/no-unsafe-member-access": 1,
     "@typescript-eslint/no-unsafe-return": 1
   },
   "src/renderer-keys/renderer-key.http.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
     "@typescript-eslint/no-unsafe-assignment": 1
   },
-  "src/renderer-keys/renderer-key.service.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1
-  },
   "src/renderer-keys/renderer-write.guard.spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
     "@typescript-eslint/no-unsafe-return": 1
   },
   "src/scenes/scenes.service.coverage.spec.ts": {
@@ -515,14 +449,12 @@
     "@typescript-eslint/no-unsafe-member-access": 19
   },
   "test/native-entrypoints.e2e-spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 9,
+    "@typescript-eslint/no-unsafe-assignment": 8,
     "@typescript-eslint/no-unsafe-call": 2,
     "@typescript-eslint/no-unsafe-member-access": 6
   },
   "test/native-entrypoints.failure-shapes.e2e-spec.ts": {
-    "@typescript-eslint/no-require-imports": 1,
-    "@typescript-eslint/no-unsafe-assignment": 3,
+    "@typescript-eslint/no-unsafe-assignment": 2,
     "@typescript-eslint/no-unsafe-call": 2,
     "@typescript-eslint/no-unsafe-member-access": 1
   },

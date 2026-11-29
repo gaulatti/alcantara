@@ -21,7 +21,9 @@ async function runPreflight(failure?: unknown, fail = false): Promise<Run> {
       loadRuntimeSecrets,
       validateRuntimeConfiguration,
     }));
-    require('./runtime-preflight');
+    jest.requireActual<typeof import('./runtime-preflight')>(
+      './runtime-preflight',
+    );
   });
   for (let i = 0; i < 10; i += 1) await Promise.resolve();
   return {

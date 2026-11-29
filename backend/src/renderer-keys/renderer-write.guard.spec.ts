@@ -9,10 +9,11 @@ describe('RendererWriteGuard decorator metadata', () => {
       jest.doMock('./renderer-auth.service', () => ({}));
       jest.doMock('../auth/test-auth.service', () => ({}));
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { RendererWriteGuard: Isolated } =
-        require('./renderer-write.guard') as {
-          RendererWriteGuard: new (...args: never[]) => unknown;
-        };
+      const { RendererWriteGuard: Isolated } = jest.requireActual<
+        typeof import('./renderer-write.guard')
+      >('./renderer-write.guard') as {
+        RendererWriteGuard: new (...args: never[]) => unknown;
+      };
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
         Object,

@@ -124,7 +124,8 @@ describe('daypart capabilities decorator metadata under unresolved circular impo
     ];
     jest.isolateModules(() => {
       for (const path of paths) jest.doMock(path, () => ({}));
-      const { DaypartMcpTools: Isolated } = require('./dayparts');
+      const { DaypartMcpTools: Isolated } =
+        jest.requireActual<typeof import('./dayparts')>('./dayparts');
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
         Object,

@@ -101,9 +101,9 @@ describe('OperatorPreferencesController routing', () => {
   it('records Object for the service dependency when its module is not yet defined', () => {
     jest.isolateModules(() => {
       jest.doMock('./operator-preferences.service', () => ({}));
-      const {
-        OperatorPreferencesController: Isolated,
-      } = require('./operator-preferences.controller');
+      const { OperatorPreferencesController: Isolated } = jest.requireActual<
+        typeof import('./operator-preferences.controller')
+      >('./operator-preferences.controller');
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
       ]);
@@ -121,9 +121,9 @@ describe('OperatorPreferencesController routing', () => {
     globals.Record = FakeRecord;
     try {
       jest.isolateModules(() => {
-        const {
-          OperatorPreferencesController: Isolated,
-        } = require('./operator-preferences.controller');
+        const { OperatorPreferencesController: Isolated } = jest.requireActual<
+          typeof import('./operator-preferences.controller')
+        >('./operator-preferences.controller');
         expect(
           Reflect.getMetadata(
             'design:paramtypes',

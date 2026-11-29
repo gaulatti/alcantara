@@ -231,10 +231,11 @@ describe('RendererKeyService', () => {
     jest.isolateModules(() => {
       jest.doMock('../prisma.service', () => ({}));
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { RendererKeyService: Isolated } =
-        require('./renderer-key.service') as {
-          RendererKeyService: new (...args: never[]) => unknown;
-        };
+      const { RendererKeyService: Isolated } = jest.requireActual<
+        typeof import('./renderer-key.service')
+      >('./renderer-key.service') as {
+        RendererKeyService: new (...args: never[]) => unknown;
+      };
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
       ]);

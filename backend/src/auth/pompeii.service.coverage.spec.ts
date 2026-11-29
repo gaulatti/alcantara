@@ -385,7 +385,10 @@ describe('PompeiiService', () => {
     jest.isolateModules(() => {
       jest.doMock('@nestjs/config', () => ({}));
       jest.doMock('../observability/managed-metrics.service', () => ({}));
-      const { PompeiiService: Isolated } = require('./pompeii.service');
+      const { PompeiiService: Isolated } =
+        jest.requireActual<typeof import('./pompeii.service')>(
+          './pompeii.service',
+        );
       expect(Reflect.getMetadata('design:paramtypes', Isolated)).toEqual([
         Object,
         Object,

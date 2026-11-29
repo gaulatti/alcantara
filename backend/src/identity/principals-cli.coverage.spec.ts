@@ -509,7 +509,7 @@ describe('runPrincipalMigrationCli', () => {
 
   const preferenceRef = (subject: string, deviceClass: string) => {
     const { createHash } =
-      require('node:crypto') as typeof import('node:crypto');
+      jest.requireActual<typeof import('node:crypto')>('node:crypto');
     return `OperatorPreference:preference-${createHash('sha256')
       .update(subject)
       .update('\0')

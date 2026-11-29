@@ -18,8 +18,9 @@ describe('playout decorator metadata', () => {
         typeof import('./playout-lease.service')
       >('./playout-lease.service');
 
-      const { HealthController } =
-        require('./health.controller') as typeof import('./health.controller');
+      const { HealthController } = jest.requireActual<
+        typeof import('./health.controller')
+      >('./health.controller');
       expect(Reflect.getMetadata('design:paramtypes', PlayoutLease)).toEqual([
         Object,
         Object,
