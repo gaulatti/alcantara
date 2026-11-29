@@ -111,4 +111,45 @@ describe('SourcePanService', () => {
     );
     expect(prisma.sourcePan.upsert).not.toHaveBeenCalled();
   });
+  it("stores and lists an external source's pan under its external key (#896 part 5)", async () => {
+    const prisma = {
+      sourcePan: {
+        findMany: jest.fn(() =>
+          Promise.resolve([
+            {
+              sourceKey: `external:${UUID}`,
+              pan: 0.5,
+              updatedAt: new Date('2026-11-29T10:00:00Z'),
+            },
+          ]),
+        ),
+        upsert: jest.fn(({ create }: { create: { pan: number } }) =>
+          Promise.resolve({
+            pan: create.pan,
+            updatedAt: new Date('2026-11-29T10:01:00Z'),
+          }),
+        ),
+      },
+    };
+    const service = new SourcePanService(prisma as never);
+    await expect(
+      service.set('show-1', `external:${UUID}`, 0.5),
+    ).resolves.toMatchObject({
+      sourceKey: `external:${UUID}`,
+      pan: 0.5,
+    });
+    expect(prisma.sourcePan.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          programId_sourceKey: {
+            programId: 'show-1',
+            sourceKey: `external:${UUID}`,
+          },
+        },
+      }),
+    );
+    await expect(service.list('show-1')).resolves.toMatchObject({
+      pans: [{ sourceKey: `external:${UUID}`, pan: 0.5 }],
+    });
+  });
 });

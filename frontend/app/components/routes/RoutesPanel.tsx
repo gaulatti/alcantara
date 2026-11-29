@@ -2,6 +2,8 @@ import { Button } from '@gaulatti/bleecker';
 import { useCallback, useEffect, useState } from 'react';
 import { authFetch } from '../../services/api';
 import type { ProgramRoutes, SourceKey, SourceOnline, SourceRoute } from '../../models/routes';
+import { panOf } from '../../models/pan';
+import { useGuestPan } from '../calls/useGuestPan';
 
 /**
  * A program's per-source routes on /calls (gaulatti/alcantara#899): Preview video and audio set freely, Program shown
@@ -34,7 +36,15 @@ async function readError(response: Response): Promise<{ message: string; body: u
   }
 }
 
+/** The position in words for a screen reader: centre, or the percentage left or right. */
+function panText(pan: number): string {
+  if (pan === 0) return 'centre';
+  return pan < 0 ? `${Math.round(-pan * 100)}% left` : `${Math.round(pan * 100)}% right`;
+}
+
 export function RoutesPanel({ programId, canOperate }: { programId: string; canOperate: boolean }) {
+  // The per-source pan store (gaulatti/alcantara#902): an external source's pan is set here, beside its routes.
+  const guestPan = useGuestPan(programId);
   const [routes, setRoutes] = useState<ProgramRoutes | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -173,6 +183,22 @@ export function RoutesPanel({ programId, canOperate }: { programId: string; canO
                 </Button>
               ) : null}
               {toggle(sourceKey, route, 'audioFollowsVideo', 'AFV')}
+              {sourceKey.startsWith('external:') ? (
+                <label className='flex items-center gap-2 text-xs text-text-secondary'>
+                  <span>Pan</span>
+                  <input
+                    type='range'
+                    min={-1}
+                    max={1}
+                    step={0.05}
+                    value={panOf(guestPan.pans, sourceKey)}
+                    disabled={!canOperate}
+                    aria-label={`Pan for ${sourceLabel(sourceKey)}`}
+                    aria-valuetext={panText(panOf(guestPan.pans, sourceKey))}
+                    onChange={(event) => void guestPan.setPan(sourceKey, Number(event.target.value))}
+                  />
+                </label>
+              ) : null}
             </li>
           ))}
         </ul>

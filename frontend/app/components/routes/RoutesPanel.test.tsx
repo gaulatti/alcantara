@@ -7,6 +7,8 @@ import type { ProgramRoutes } from '../../models/routes';
 const api = vi.hoisted(() => ({ calls: [] as Array<{ path: string; init?: RequestInit }>, answer: null as null | ((path: string, init?: RequestInit) => Response) }));
 vi.mock('../../services/api', () => ({
   authFetch: (path: string, init?: RequestInit) => {
+    // The per-source pan read (#902) is not a routes call: it answers with no stored pans, so the routes calls keep their order.
+    if (path.endsWith('/pan')) return Promise.resolve(Response.json({ programId: 'tv-demo', pans: [] }));
     api.calls.push({ path, init });
     return Promise.resolve(api.answer!(path, init));
   }
