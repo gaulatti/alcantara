@@ -292,6 +292,7 @@ const SOURCE_ACTIONS = new Set([
   'redirect',
   'start',
   'stop',
+  'sync',
 ]);
 const SOURCE_RESULTS = new Set(['success', 'rejected', 'not-found', 'failure']);
 const PROGRAM_SSE_SNAPSHOT_RESULTS = new Set(['success', 'failure']);

@@ -15,6 +15,7 @@ import {
   ExternalSourceSecurity,
 } from './external-source.security';
 import { ExternalSourcesService } from './external-sources.service';
+import { externalReadiness } from '../routes/readiness-take-gate';
 
 const keyring = '{"1":"YWxjYW50YXJhLWxvY2FsLXNvdXJjZS1rZXktMDAwMDA="}';
 const auth = { teamId: 1, permissions: [] };
@@ -116,6 +117,10 @@ function build(
       create: jest.fn(async () => ({})),
     },
     programState: { count: jest.fn(async () => 1) },
+    // One link per program of the source: the sync must handle the source once.
+    externalSourceProgram: {
+      findMany: jest.fn(async () => [{ source: row }, { source: row }]),
+    },
     $transaction: jest.fn(async (work: Promise<unknown>[]) =>
       Promise.all(work),
     ),
@@ -251,6 +256,121 @@ describe('external source ingest', () => {
       expect(h.record).toHaveBeenCalledWith('start', 'rejected');
     },
   );
+
+  it('lets a running source be taken: the sync stores what LiveKit reports', async () => {
+    const lk = livekit();
+    const h = build();
+    await h.service.start('source-a', 'main', auth);
+    const gate = () =>
+      externalReadiness({ ...h.row(), revokedAt: null, programs: [{}] });
+    const write = h.prisma.externalSource.updateMany;
+    write.mockClear();
+    lk.held.get('in-1')!.state!.status = 2;
+    expect(gate()).toEqual({ ready: false, reason: 'source is not connected' });
+
+    await h.service.syncStates();
+    expect(gate()).toEqual({ ready: true });
+    expect(h.row().lastConnectedAt).toBeInstanceOf(Date);
+    expect(h.record).toHaveBeenCalledWith('sync', 'success');
+    expect(h.prisma.externalSourceProgram.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          source: {
+            ingressId: { not: null },
+            lifecycle: { notIn: ['offline', 'revoked'] },
+            revokedAt: null,
+          },
+        },
+      }),
+    );
+
+    // Nothing changed and the connection was just recorded: nothing is written.
+    await h.service.syncStates();
+    expect(write).toHaveBeenCalledTimes(1);
+    h.row().lastConnectedAt = new Date(Date.now() - 61_000);
+    await h.service.syncStates();
+    expect(write).toHaveBeenCalledTimes(2);
+
+    lk.held.delete('in-1');
+    write.mockResolvedValueOnce({ count: 0 });
+    h.record.mockClear();
+    await h.service.syncStates();
+    expect(write).toHaveBeenLastCalledWith({
+      where: { id: 'source-a', ingressId: 'in-1', revokedAt: null },
+      data: { lifecycle: 'offline', health: 'unknown' },
+    });
+    // Another change won the row: nothing is counted.
+    expect(h.record).not.toHaveBeenCalled();
+  });
+
+  it('keeps the stored state when LiveKit cannot be asked, and says so once', async () => {
+    const lk = livekit();
+    const warn = jest.spyOn(Logger.prototype, 'warn');
+    const h = build();
+    await h.service.start('source-a', 'main', auth);
+    lk.list.mockRejectedValue(new Error('livekit is away'));
+    h.prisma.externalSource.updateMany.mockClear();
+    warn.mockClear();
+    await h.service.syncStates();
+    await h.service.syncStates();
+    expect(h.prisma.externalSource.updateMany).not.toHaveBeenCalled();
+    expect(h.record).toHaveBeenCalledWith('sync', 'failure');
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    h.prisma.externalSourceProgram.findMany.mockResolvedValueOnce([]);
+    lk.list.mockClear();
+    await h.service.syncStates();
+    expect(lk.list).not.toHaveBeenCalled();
+  });
+
+  it('syncs on a timer between module start and stop, one pass at a time', async () => {
+    jest.useFakeTimers();
+    try {
+      const h = build();
+      let release!: () => void;
+      h.prisma.externalSourceProgram.findMany.mockImplementation(
+        () => new Promise((resolve) => (release = () => resolve([]))),
+      );
+      await h.service.onModuleInit();
+      await jest.advanceTimersByTimeAsync(10_000);
+      expect(h.prisma.externalSourceProgram.findMany).toHaveBeenCalledTimes(1);
+      release();
+      await jest.advanceTimersByTimeAsync(5_000);
+      expect(h.prisma.externalSourceProgram.findMany).toHaveBeenCalledTimes(2);
+      release();
+      h.service.onModuleDestroy();
+      h.service.onModuleDestroy();
+      await jest.advanceTimersByTimeAsync(10_000);
+      expect(h.prisma.externalSourceProgram.findMany).toHaveBeenCalledTimes(2);
+
+      // A standby that stops before it is made active never starts the timer.
+      let activate!: () => void;
+      const standby = new ExternalSourcesService(
+        h.prisma,
+        new ConfigService({}),
+        h.security,
+        new ManagedMetricsService(),
+        h.ingress,
+        {
+          whenActive: (start: () => void) =>
+            new Promise<void>((resolve) => {
+              activate = () => {
+                start();
+                resolve();
+              };
+            }),
+        } as never,
+      );
+      const started = standby.onModuleInit();
+      standby.onModuleDestroy();
+      activate();
+      await started;
+      await jest.advanceTimersByTimeAsync(10_000);
+      expect(h.prisma.externalSourceProgram.findMany).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 
   it('refuses a revoked source and a program it is not assigned to', async () => {
     livekit();

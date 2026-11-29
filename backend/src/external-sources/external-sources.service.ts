@@ -5,6 +5,9 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -12,6 +15,10 @@ import type { ExternalSource, ExternalSourceProgram } from '@prisma/client';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
 import { PrismaService } from '../prisma.service';
+import {
+  PlayoutLease,
+  startWhenActive,
+} from '../playout/playout-lease.service';
 import {
   ExternalSourceIngress,
   programRoomName,
@@ -45,6 +52,10 @@ const PHASE_STATE: Record<IngressPhase, [lifecycle: string, health: string]> = {
   error: ['degraded', 'unavailable'],
   complete: ['offline', 'unknown'],
 };
+/** How often the stored state of running sources is brought up to what LiveKit reports. */
+const STATE_SYNC_MS = 5_000;
+/** How stale `lastConnectedAt` may grow while a source stays connected. */
+const CONNECTED_SEEN_MS = 60_000;
 const LIFECYCLES = new Set([
   'unconfigured',
   'provisioning',
@@ -58,8 +69,13 @@ const LIFECYCLES = new Set([
 const HEALTH = new Set(['unknown', 'healthy', 'degraded', 'unavailable']);
 
 @Injectable()
-export class ExternalSourcesService {
+export class ExternalSourcesService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ExternalSourcesService.name);
+
+  private syncTimer: ReturnType<typeof setInterval> | null = null;
+  private syncing = false;
+  private stopped = false;
+  private syncFailing = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -67,7 +83,101 @@ export class ExternalSourcesService {
     private readonly security: ExternalSourceSecurity,
     private readonly metrics: ManagedMetricsService,
     private readonly ingress: ExternalSourceIngress,
+    @Optional() private readonly lease?: PlayoutLease,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    // Only the active instance writes (alcantara#873).
+    await startWhenActive(this.lease, () => {
+      if (this.stopped) return;
+      this.syncTimer = setInterval(() => void this.syncStates(), STATE_SYNC_MS);
+      this.syncTimer.unref();
+    });
+  }
+
+  onModuleDestroy(): void {
+    this.stopped = true;
+    if (this.syncTimer) clearInterval(this.syncTimer);
+    this.syncTimer = null;
+  }
+
+  /**
+   * Stores what LiveKit reports for every running source, of every team. The TAKE gate and the routes read the
+   * stored state, so without this a source stays as it was when it was started. When LiveKit cannot be asked the
+   * stored state stands.
+   */
+  async syncStates(): Promise<void> {
+    if (this.syncing || !this.ingress.configured()) return;
+    this.syncing = true;
+    try {
+      // The rows are read before LiveKit is asked, so an ingress a row names already exists in the listing.
+      // Every team's rows, found through their program links; each is written through its own team's client.
+      const links = await this.prisma.externalSourceProgram.findMany({
+        where: {
+          // Started sources only: a stopped, finished or revoked one is not asked about.
+          source: {
+            ingressId: { not: null },
+            lifecycle: { notIn: ['offline', 'revoked'] },
+            revokedAt: null,
+          },
+        },
+        select: {
+          source: {
+            select: {
+              id: true,
+              teamId: true,
+              ingressId: true,
+              lifecycle: true,
+              health: true,
+              lastConnectedAt: true,
+            },
+          },
+        },
+      });
+      const rows = [
+        ...new Map(links.map(({ source }) => [source.id, source])).values(),
+      ];
+      if (!rows.length) return;
+      const running = await this.ingress.list();
+      const now = new Date();
+      let changed = false;
+      for (const row of rows) {
+        const current = running.get(row.ingressId as string);
+        const [lifecycle, health] = current
+          ? PHASE_STATE[current.phase]
+          : ['offline', 'unknown'];
+        const seen =
+          lifecycle === 'connected' &&
+          (!row.lastConnectedAt ||
+            now.getTime() - row.lastConnectedAt.getTime() >= CONNECTED_SEEN_MS);
+        if (lifecycle === row.lifecycle && health === row.health && !seen)
+          continue;
+        const written = await this.db(row.teamId).externalSource.updateMany({
+          // Only while the same ingress still runs it: a stop or a restart meanwhile wins.
+          where: { id: row.id, ingressId: row.ingressId, revokedAt: null },
+          data: {
+            lifecycle,
+            health,
+            ...(seen ? { lastConnectedAt: now } : {}),
+          },
+        });
+        if (written.count && lifecycle !== row.lifecycle) changed = true;
+      }
+      if (changed) {
+        this.metrics.recordExternalSource('sync', 'success');
+        await this.refreshInventory();
+      }
+      this.syncFailing = false;
+    } catch (error) {
+      this.metrics.recordExternalSource('sync', 'failure');
+      // Logged once per outage, not every few seconds.
+      if (!this.syncFailing)
+        this.logger.warn(`source state not synced: ${reason(error)}`);
+      this.syncFailing = true;
+    } finally {
+      this.syncing = false;
+    }
+  }
 
   /**
    * The client for a caller's team (gaulatti/alcantara#122): confined to that team's sources, or unscoped for team 0
