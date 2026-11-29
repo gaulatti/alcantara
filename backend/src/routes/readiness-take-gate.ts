@@ -63,6 +63,11 @@ export function externalReadiness(
   return { ready: true };
 }
 
+/** How long a refused guest state waits before it is read again (see check). */
+export const GUEST_RECHECK_MS = 750;
+
+type GuestRead = { guests: Participant[]; unreadable: boolean };
+
 @Injectable()
 export class ReadinessTakeGate implements TakeGate {
   private readonly logger = new Logger(ReadinessTakeGate.name);
@@ -72,24 +77,54 @@ export class ReadinessTakeGate implements TakeGate {
     private readonly prisma: PrismaService,
   ) {}
 
+  /** The room's guests as the room lists them now. A read that fails is unreadable, not empty. */
+  private async readGuests(
+    programId: string,
+    wanted: boolean,
+  ): Promise<GuestRead> {
+    if (!wanted) return { guests: [], unreadable: false };
+    try {
+      const body = (await this.webrtc.listParticipants(programId)) as {
+        participants: Participant[];
+      };
+      return { guests: body.participants, unreadable: false };
+    } catch {
+      return { guests: [], unreadable: true };
+    }
+  }
+
   async check(
     programId: string,
     sourceKeys: SourceKey[],
     options: TakeGateOptions = {},
   ): Promise<SourceTakeCheck[]> {
     const guestKeys = sourceKeys.filter((key) => key.startsWith('guest:'));
-    let guests: Participant[] = [];
-    let guestsUnreadable = false;
-    if (guestKeys.length) {
-      try {
-        const body = (await this.webrtc.listParticipants(programId)) as {
-          participants: Participant[];
-        };
-        guests = body.participants;
-      } catch {
-        guestsUnreadable = true;
-      }
+    const requireVideo = options.requireVideo === true;
+    let read = await this.readGuests(programId, guestKeys.length > 0);
+    // A guest who has just joined can be missing from the room's listing, or not yet publishing, for a moment: the
+    // same read a second later sees them. One short re-read before refusing a transient guest state keeps that from
+    // refusing a TAKE that would pass. A guest waiting to be admitted is real state, and is not re-read.
+    const transient = (reason: string | undefined) =>
+      reason === 'guest is not in the room' ||
+      reason === 'guest is not connected' ||
+      reason === 'guest publishes no unmuted track' ||
+      reason === 'guest publishes no unmuted video';
+    const guestRefusals = (current: GuestRead) =>
+      guestKeys.some((key) => {
+        const slot = Number(key.slice('guest:'.length));
+        return transient(
+          guestReadiness(
+            current.guests.find((guest) => guest.slotNumber === slot),
+            requireVideo,
+          ).reason,
+        );
+      });
+    if (!read.unreadable && guestKeys.length && guestRefusals(read)) {
+      await new Promise((resolve) => setTimeout(resolve, GUEST_RECHECK_MS));
+      read = await this.readGuests(programId, true);
     }
+    const guests = read.guests;
+    const guestsUnreadable = read.unreadable;
     const checks: SourceTakeCheck[] = [];
     for (const sourceKey of sourceKeys) {
       if (sourceKey.startsWith('guest:')) {
