@@ -17,3 +17,9 @@ test('the frontend deploy invalidates every cached SPA route', () => {
   assert.ok(workflow.includes('--paths "/*"'));
   assert.ok(!workflow.includes('--paths "/index.html"'));
 });
+
+test('the frontend deploy never deletes the desktop pilot update feed under pilot/', () => {
+  const cleanup = workflow.split('\n').find((line) => line.includes('--delete'));
+  assert.ok(cleanup, 'the cleanup sync is present');
+  assert.ok(cleanup.includes('--exclude "pilot/*"'), cleanup);
+});

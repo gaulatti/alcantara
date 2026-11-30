@@ -109,8 +109,10 @@ jobs:
             --cache-control "no-cache,no-store,must-revalidate"
           # Remove files the new build no longer has, outside assets/. Old
           # hashed assets stay so a console already open keeps loading its chunks.
+          # pilot/ holds the desktop pilot's update feed (gaulatti/carmencita), published
+          # from the operator's Mac, not by this build: never delete it.
           aws s3 sync frontend-dist/ s3://${{ vars.BUCKET_NAME }} \
-            --exclude "assets/*" --exclude "index.html" --delete --size-only \
+            --exclude "assets/*" --exclude "index.html" --exclude "pilot/*" --delete --size-only \
             --cache-control "public,max-age=300"
 
       - name: Prune old hashed assets
