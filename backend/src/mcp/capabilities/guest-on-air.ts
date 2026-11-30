@@ -28,7 +28,7 @@ export class GuestOnAirMcpTools {
         name: 'program_set_guest_on_air',
         title: 'Put a guest on Program, or take them off',
         description:
-          'on_air true takes a full-frame scene of that guest slot to Program (creating it if missing); the guest must be connected with video. on_air false returns to the scene that was on before, or goes off air. Audio moves only where the route of that guest has audio-follows-video on. Television programs only.',
+          'on_air true takes a full-frame scene of that guest slot to Program (creating it if missing); the guest must be connected with video. on_air false returns to the scene that was on before, or goes off air. Audio moves only where the route of that guest has audio-follows-video on. Refused with conflict, and nothing is done, when Program changed since the plan: someone else took another scene, or the guest is no longer on Program. Television programs only.',
         permission: permissions.operate,
         tier: 'A',
         shape: {
@@ -39,17 +39,35 @@ export class GuestOnAirMcpTools {
         load: (args) => this.guests.get(args.program_id),
         id: (args) => `${args.program_id}/guest:${args.slot}`,
         label: (args) => `guest ${args.slot} on ${args.program_id}`,
-        plan: (args) => ({
-          summary: `${args.on_air ? 'Puts' : 'Takes'} guest ${args.slot} ${args.on_air ? 'on' : 'off'} Program on ${args.program_id}. It changes what is on air at once.`,
-          affects: [
-            {
-              kind: 'source_route',
-              id: `guest:${args.slot}`,
-              name: `guest:${args.slot}`,
-            },
-          ],
-          recoverable: true,
-        }),
+        plan: (args, state) => {
+          // The scene the change cuts: the full-frame guest scene it takes, or the scene carrying the guest now.
+          const onAir = state.guests.find((guest) => guest.slot === args.slot);
+          const scene = args.on_air
+            ? {
+                kind: 'scene',
+                id: `built-in:guest:${args.slot}`,
+                name: `full-frame guest ${args.slot}`,
+              }
+            : onAir
+              ? {
+                  kind: 'scene',
+                  id: String(onAir.sceneId),
+                  name: onAir.sceneName,
+                }
+              : null;
+          return {
+            summary: `${args.on_air ? 'Puts' : 'Takes'} guest ${args.slot} ${args.on_air ? 'on' : 'off'} Program on ${args.program_id}. It changes what is on air at once.`,
+            affects: [
+              {
+                kind: 'source_route',
+                id: `guest:${args.slot}`,
+                name: `guest:${args.slot}`,
+              },
+              ...(scene ? [scene] : []),
+            ],
+            recoverable: true,
+          };
+        },
         run: (args) =>
           this.guests.set(args.program_id, args.slot, { onAir: args.on_air }),
       }),

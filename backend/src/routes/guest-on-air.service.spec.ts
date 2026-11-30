@@ -427,12 +427,25 @@ describe('a guest card: put on air and take off air', () => {
       id: 'main/guest:1',
       name: 'guest 1 on main',
     });
-    expect((await write.dryRun(args, ctx)).summary).toContain(
-      'Takes guest 1 off',
-    );
+    const off = await write.dryRun(args, ctx);
+    expect(off.summary).toContain('Takes guest 1 off');
+    // The plan names the scene it cuts as well as the route.
+    expect(off.affects.map((item: { kind: string }) => item.kind)).toEqual([
+      'source_route',
+      'scene',
+    ]);
+    const onPlan = await write.dryRun({ ...args, on_air: true }, ctx);
+    expect(onPlan.summary).toContain('Puts guest 1 on');
+    expect(onPlan.affects[1]).toEqual({
+      kind: 'scene',
+      id: 'built-in:guest:1',
+      name: 'full-frame guest 1',
+    });
+    // A slot that is not on Program has no scene to take off.
     expect(
-      (await write.dryRun({ ...args, on_air: true }, ctx)).summary,
-    ).toContain('Puts guest 1 on');
+      (await write.dryRun({ ...args, slot: 2 }, ctx)).affects,
+    ).toHaveLength(1);
+    expect(write.description).toContain('Program changed');
     await expect(write.run(args, ctx)).resolves.toMatchObject({
       audit: { target: 'main/guest:1' },
     });
