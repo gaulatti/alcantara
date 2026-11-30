@@ -25,6 +25,18 @@ const decide = (
     ),
   );
 
+const decideRequest = (
+  method: string,
+  url: string,
+  headers: Record<string, string | string[] | undefined>,
+) =>
+  new Promise<boolean>((resolve) =>
+    corsOptions({ NODE_ENV: 'production' }).delegator(
+      { method, url, headers },
+      (_error, options) => resolve(options.origin === true),
+    ),
+  );
+
 describe('own origins', () => {
   it("defaults to today's console and desktop origins, with the API's own", () => {
     expect([...ownOrigins({})].sort()).toEqual(
@@ -166,6 +178,61 @@ describe("fifthbell's public origins", () => {
   ])('%s %s %s → %s', (origin, method, url, allowed) => {
     expect(publicPageOriginAllows(origin, method, url)).toBe(allowed);
   });
+
+  // A repeated header reaches the policy as an array; the first value decides.
+  it.each([
+    [
+      'GET',
+      { origin: ['https://cdn.fifthbell.com', 'https://unknown.example.test'] },
+      true,
+    ],
+    [
+      'GET',
+      { origin: ['https://unknown.example.test', 'https://cdn.fifthbell.com'] },
+      false,
+    ],
+    [
+      'OPTIONS',
+      {
+        origin: 'https://cdn.fifthbell.com',
+        'access-control-request-method': ['GET', 'POST'],
+      },
+      true,
+    ],
+    [
+      'OPTIONS',
+      {
+        origin: 'https://cdn.fifthbell.com',
+        'access-control-request-method': ['POST', 'GET'],
+      },
+      false,
+    ],
+  ])(
+    'reads the first of repeated headers (%s %j → %s)',
+    async (method, headers, allowed) => {
+      await expect(
+        decideRequest(method, '/program/fifthbell/state', headers),
+      ).resolves.toBe(allowed);
+    },
+  );
+
+  // A preflight that names no method asks for nothing a public page may do.
+  it.each(['/program/fifthbell/state', '/webrtc/public-output-token'])(
+    'refuses a preflight to %s that names no method',
+    async (url) => {
+      await expect(
+        decideRequest('OPTIONS', url, { origin: 'https://cdn.fifthbell.com' }),
+      ).resolves.toBe(false);
+      await expect(
+        decideRequest('OPTIONS', url, {
+          origin: 'https://cdn.fifthbell.com',
+          'access-control-request-method': url.startsWith('/webrtc')
+            ? 'POST'
+            : 'GET',
+        }),
+      ).resolves.toBe(true);
+    },
+  );
 
   it('reads a route program with a malformed escape as written', () => {
     expect(routeProgram('/program/fifthbell%E0%A4%A/state?x=1')).toBe(
