@@ -12,8 +12,5 @@
   },
   "keywords": [],
   "author": "",
-  "license": "MIT",
-  "dependencies": {
-    "@gaulatti/bleecker": "^0.1.21"
-  }
+  "license": "MIT"
 }
