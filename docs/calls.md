@@ -13,6 +13,13 @@ production on 2026-11-28.
   ([external-source-registry.md](external-source-registry.md)); the Ingress service is defined but not run
   ([infra/README.md](../infra/README.md)).
 
+## Invitation slot reuse (#909)
+
+The console's Invite and `webrtc_create_invitation` use the same invitation service. An expired link stays closed,
+but its slot can be reused. Before creating a new invitation, the service clears the chosen slot from expired
+invitations in that program, in the same database transaction as creation. Other programs and unexpired invitations
+are unchanged. An occupied slot still refuses a new invitation; without a requested slot, the first free slot is used.
+
 ## Readiness for TAKE (#900)
 
 A routes TAKE (`POST /program/:programId/routes/take`) puts a source on Program only when every source it names is ready. A refused TAKE answers 409 with each source's check, and changes nothing.

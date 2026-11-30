@@ -83,6 +83,7 @@ function jwtGrant(jwt: string) {
 
 function setup(config: Record<string, string> = baseConfig) {
   const prisma = {
+    $transaction: jest.fn(),
     sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
     sourcePan: { findMany: jest.fn().mockResolvedValue([]) },
     guestInvitation: {
@@ -108,6 +109,9 @@ function setup(config: Record<string, string> = baseConfig) {
     },
     guestEvent: { create: jest.fn().mockResolvedValue({}) },
   };
+  prisma.$transaction.mockImplementation(
+    (run: (tx: typeof prisma) => Promise<unknown>) => run(prisma),
+  );
   const livekit = {
     listRooms: jest.fn().mockResolvedValue([]),
     createRoom: jest.fn().mockResolvedValue({}),

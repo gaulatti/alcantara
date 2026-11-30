@@ -315,32 +315,40 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
     const expiresAt = new Date(Date.now() + expiresInHours * 60 * 60 * 1000);
 
     await this.ensureRoom(programId);
-    const invitation = await this.prisma.guestInvitation.create({
-      data: {
-        id,
-        tokenHash: this.hash(invitationToken),
-        programId,
-        displayName,
-        slotNumber,
-        returnVideo,
-        returnAudioBus,
-        sourceGain,
-        sourceMuted,
-        sourceDelayMs,
-        expiresAt,
-        createdByIdentity: operator.subject,
-        createdByPrincipalId: operator.principalId,
-        events: {
-          create: {
-            type: 'created',
-            details: {
-              ...this.operatorAudit(operator),
-              expiresInHours,
-              slotNumber,
+    const invitation = await this.prisma.$transaction(async (tx) => {
+      // Expiry closes the link but retains its row. Release only this program's chosen slot so the unique
+      // (programId, slotNumber) constraint permits its reuse; roll the release back if creation fails.
+      await tx.guestInvitation.updateMany({
+        where: { programId, slotNumber, expiresAt: { lte: new Date() } },
+        data: { slotNumber: null },
+      });
+      return tx.guestInvitation.create({
+        data: {
+          id,
+          tokenHash: this.hash(invitationToken),
+          programId,
+          displayName,
+          slotNumber,
+          returnVideo,
+          returnAudioBus,
+          sourceGain,
+          sourceMuted,
+          sourceDelayMs,
+          expiresAt,
+          createdByIdentity: operator.subject,
+          createdByPrincipalId: operator.principalId,
+          events: {
+            create: {
+              type: 'created',
+              details: {
+                ...this.operatorAudit(operator),
+                expiresInHours,
+                slotNumber,
+              },
             },
           },
         },
-      },
+      });
     });
     return {
       ...this.presentInvitation(invitation, new Date()),

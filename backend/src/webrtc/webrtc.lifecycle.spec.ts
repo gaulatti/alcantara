@@ -66,6 +66,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
     admittedAt: new Date(),
   };
   const prisma = {
+    $transaction: jest.fn(),
     sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
     sourcePan: { findMany: jest.fn().mockResolvedValue([]) },
     guestInvitation: {
@@ -121,6 +122,9 @@ function fixture(overrides: Record<string, unknown> = {}) {
     },
     guestEvent: { create: jest.fn() },
   };
+  prisma.$transaction.mockImplementation(
+    (run: (tx: typeof prisma) => Promise<unknown>) => run(prisma),
+  );
   const service = new WebrtcService(
     new ConfigService({ ...config, ...overrides }),
     prisma as any,

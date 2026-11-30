@@ -40,6 +40,7 @@ describe('WebrtcService', () => {
 
   function setup() {
     const prisma = {
+      $transaction: jest.fn(),
       guestInvitation: {
         findMany: jest.fn().mockResolvedValue([]),
         findUnique: jest.fn().mockResolvedValue({ ...invitation }),
@@ -66,6 +67,9 @@ describe('WebrtcService', () => {
       },
       guestEvent: { create: jest.fn().mockResolvedValue({}) },
     };
+    prisma.$transaction.mockImplementation(
+      (run: (tx: typeof prisma) => Promise<unknown>) => run(prisma),
+    );
     const livekit = {
       listRooms: jest.fn().mockResolvedValue([]),
       createRoom: jest.fn().mockResolvedValue({}),
@@ -140,6 +144,49 @@ describe('WebrtcService', () => {
       expect.objectContaining({ maxParticipants: 24, departureTimeout: 60 }),
     );
   });
+
+  it.each([undefined, 1])(
+    'releases an expired holder before creating an invitation in slot %s',
+    async (slotNumber) => {
+      const { service, prisma } = setup();
+      const holder = { slotNumber: 1 as number | null };
+      const release = jest.fn().mockImplementation(async () => {
+        await Promise.resolve();
+        holder.slotNumber = null;
+        return { count: 1 };
+      });
+      const create = jest.fn().mockImplementation(({ data }) => {
+        expect(holder.slotNumber).toBeNull();
+        return Promise.resolve({ ...invitation, ...data });
+      });
+      // Only the transaction client can release/create: neither mutation may escape the transaction.
+      prisma.$transaction.mockImplementationOnce(
+        (run: (tx: unknown) => Promise<unknown>) =>
+          run({ guestInvitation: { updateMany: release, create } }),
+      );
+
+      const created = await service.createInvitation(operator, {
+        programId: 'main',
+        displayName: 'Replacement Guest',
+        slotNumber,
+      });
+
+      expect(release).toHaveBeenCalledWith({
+        where: {
+          programId: 'main',
+          slotNumber: 1,
+          expiresAt: { lte: expect.any(Date) },
+        },
+        data: { slotNumber: null },
+      });
+      expect(release.mock.invocationCallOrder[0]).toBeLessThan(
+        create.mock.invocationCallOrder[0],
+      );
+      expect(created).toMatchObject({ slotNumber: 1, status: 'available' });
+      expect(prisma.guestInvitation.updateMany).not.toHaveBeenCalled();
+      expect(prisma.guestInvitation.create).not.toHaveBeenCalled();
+    },
+  );
 
   it('issues a short-lived credential and signed reconnect session', async () => {
     const { service, prisma } = setup();
