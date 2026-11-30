@@ -693,6 +693,41 @@ describe('MCP endpoint', () => {
     expect(broken.body.error.code).toBe(-32601);
   });
 
+  it('serves browsers the instructions page at GET /mcp and leaves protocol GETs at 405 (bastille#35)', async () => {
+    await boot();
+    const browser =
+      'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
+    const page = await request(app.getHttpServer())
+      .get('/mcp')
+      .set('Accept', browser);
+    expect(page.status).toBe(200);
+    expect(page.headers['content-type']).toMatch(/^text\/html/);
+    expect(page.headers['cache-control']).toBe('no-store');
+    expect(page.text).toContain('https://api.alcantara.gaulatti.com/mcp');
+    for (const client of ['ChatGPT', 'Claude Code', 'Codex', 'Cursor']) {
+      expect(page.text).toContain(client);
+    }
+    expect(page.text).not.toMatch(/<(script|link|img)[\s>]/i);
+    const catalogue = app.get(McpRegistry).publicCatalogue();
+    expect(catalogue.length).toBeGreaterThan(0);
+    for (const entry of catalogue) {
+      expect(page.text).toContain(`<code>${entry.name}</code>`);
+    }
+    for (const headers of [
+      { Accept: 'application/json, text/event-stream' },
+      { Accept: 'text/event-stream' },
+      { Accept: 'application/json' },
+      { Accept: browser, 'mcp-session-id': 'abc' },
+      {},
+    ]) {
+      const refused = await request(app.getHttpServer())
+        .get('/mcp')
+        .set(headers);
+      expect(refused.status).toBe(405);
+      expect(refused.headers.allow).toBe('POST');
+    }
+  });
+
   it('answers 500 without detail when something unexpected fails', async () => {
     await boot();
     jest

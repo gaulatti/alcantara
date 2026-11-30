@@ -18,7 +18,12 @@ import { Public } from '../auth/public.decorator';
 import { McpAuthService, McpHttpError } from './mcp-auth.service';
 import { McpRegistry } from './mcp-registry.service';
 import {
+  renderInstructionsPage,
+  wantsInstructionsPage,
+} from './mcp-instructions.page';
+import {
   MCP_LIMITS,
+  MCP_RESOURCE_URL,
   MCP_SERVER_NAME,
   MCP_SERVER_VERSION,
 } from './mcp.constants';
@@ -126,7 +131,28 @@ export class McpController {
    * Nest binds one HTTP method per handler, hence two handlers.
    */
   @Get()
-  async streamNotAllowed(@Res() reply: McpHttpReply) {
+  async streamNotAllowed(
+    @Req() request: McpHttpRequest,
+    @Res() reply: McpHttpReply,
+  ) {
+    // bastille#35: a browser gets the human instructions page. Every other
+    // GET (an MCP client, JSON, SSE, a session header) keeps the 405.
+    if (wantsInstructionsPage(request.headers)) {
+      await reply
+        .status(200)
+        .headers({
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        })
+        .send(
+          renderInstructionsPage(
+            MCP_RESOURCE_URL,
+            this.registry.publicCatalogue(),
+          ),
+        );
+      return;
+    }
     await this.methodNotAllowed(reply);
   }
 
