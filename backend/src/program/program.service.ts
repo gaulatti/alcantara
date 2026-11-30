@@ -3553,10 +3553,69 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private programChanged(): ConflictException {
+    return new ConflictException({
+      message: 'Program changed while you pressed: look again and retry',
+    });
+  }
+
+  /**
+   * A built-in guest scene returns to what was on before it, however it was taken (its own button, the scene strip,
+   * a countdown). So the TAKE that puts it on air records that, here; one guest replacing another keeps the first's.
+   */
+  private async rememberSceneBeforeGuest(
+    sceneId: number,
+    activeSceneId: number | null,
+    programId: string,
+  ): Promise<void> {
+    const library = await this.programLibraryClient(programId);
+    const read = async (id: number) => {
+      const scene = await library.scene.findUnique({
+        where: { id },
+        select: { metadata: true },
+      });
+      const metadata = this.parseSceneMetadataRecord(scene?.metadata);
+      const built = metadata.builtInGuest as
+        | { programId?: unknown; previousSceneId?: unknown }
+        | undefined;
+      return { metadata, built: built?.programId === programId ? built : null };
+    };
+    const next = await read(sceneId);
+    if (!next.built) return;
+    const current = activeSceneId === null ? null : await read(activeSceneId);
+    const previousSceneId = current?.built
+      ? (current.built.previousSceneId ?? null)
+      : activeSceneId;
+    await library.scene.update({
+      where: { id: sceneId },
+      data: {
+        metadata: JSON.stringify({
+          ...next.metadata,
+          builtInGuest: { ...next.built, previousSceneId },
+        }),
+      },
+    });
+  }
+
+  private parseSceneMetadataRecord(
+    value: string | null | undefined,
+  ): Record<string, unknown> {
+    try {
+      const parsed: unknown = value ? JSON.parse(value) : {};
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+
   async activateScene(
     sceneId: number,
     programId: string = ProgramService.DEFAULT_PROGRAM_ID,
     transitionId?: string | null,
+    /** The scene the caller saw on air: the TAKE is refused if Program changed since. */
+    expected?: { activeSceneId: number | null },
   ) {
     const normalizedProgramId = this.normalizeProgramId(programId);
     const state = await this.prisma.programState.findUnique({
@@ -3579,11 +3638,31 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
       await this.assertSceneReadyForTake(sceneId, normalizedProgramId);
     }
 
+    if (sceneId !== state.activeSceneId) {
+      await this.rememberSceneBeforeGuest(
+        sceneId,
+        state.activeSceneId,
+        normalizedProgramId,
+      );
+    }
+
     try {
-      await this.prisma.programState.update({
-        where: { id: state.id },
-        data: { activeSceneId: sceneId, stagedSceneId: state.activeSceneId },
-      });
+      const data = {
+        activeSceneId: sceneId,
+        stagedSceneId: state.activeSceneId,
+      };
+      if (expected) {
+        const written = await this.prisma.programState.updateMany({
+          where: { id: state.id, activeSceneId: expected.activeSceneId },
+          data,
+        });
+        if (written.count !== 1) throw this.programChanged();
+      } else {
+        await this.prisma.programState.update({
+          where: { id: state.id },
+          data,
+        });
+      }
       this.metrics?.recordSceneHandoff('success');
     } catch (error) {
       this.metrics?.recordSceneHandoff('failure');
@@ -3689,6 +3768,7 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
 
   async takeProgramOffAir(
     programId: string = ProgramService.DEFAULT_PROGRAM_ID,
+    expected?: { activeSceneId: number | null },
   ) {
     const normalizedProgramId = this.normalizeProgramId(programId);
     const state = await this.prisma.programState.findUnique({
@@ -3706,6 +3786,10 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
         ...currentState,
         version: this.getProgramTopicVersion(normalizedProgramId, 'state'),
       };
+    }
+
+    if (expected && state.activeSceneId !== expected.activeSceneId) {
+      throw this.programChanged();
     }
 
     await this.prisma.programState.update({

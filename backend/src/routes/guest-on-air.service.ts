@@ -9,8 +9,9 @@ import { ManagedMetricsService } from '../observability/managed-metrics.service'
 import { PrismaService } from '../prisma.service';
 import { ProgramService } from '../program/program.service';
 import { readProgramTeam } from '../tenancy/program-team';
+import { sceneGuestSlot } from '../webrtc/public-output';
 import { forTeam } from '../tenancy/scoped-prisma';
-import { RoutesService } from './routes.service';
+import { RoutesService, type ProgramFlags } from './routes.service';
 import type { SourceKey } from './routes.contract';
 
 /** The component a guest scene draws, and the metadata key of the scenes built here. */
@@ -22,6 +23,8 @@ interface BuiltInGuest {
   slot: number;
   /** The scene that was on air before this guest was put on, restored when they are taken off. */
   previousSceneId: number | null;
+  /** The guest's Program route as Put on air found it, when it had to turn the picture on. */
+  route: ProgramFlags | null;
 }
 
 export interface GuestOnAir {
@@ -71,21 +74,21 @@ function builtInOf(scene: { metadata: string | null }): BuiltInGuest | null {
         previousSceneId: Number.isInteger(value.previousSceneId)
           ? (value.previousSceneId as number)
           : null,
+        route:
+          typeof value.route?.programVideo === 'boolean' &&
+          typeof value.route.programAudio === 'boolean'
+            ? value.route
+            : null,
       }
     : null;
 }
 
-/** The guest slot a scene puts on Program, or null when it carries none or names no valid slot. */
-function guestSlotOf(scene: SceneRow): number | null {
-  const draws = scene.layout.componentType
-    .split(',')
-    .some((component) => component.trim() === GUEST_COMPONENT);
-  if (!draws) return null;
-  const props = metadataOf(scene)[GUEST_COMPONENT] as
-    | { slotNumber?: unknown }
-    | undefined;
-  const slot = Number(props?.slotNumber);
-  return Number.isInteger(slot) && slot >= 1 && slot <= 6 ? slot : null;
+/** The TAKE gate's refusal names the sources it checked. */
+function isNotReady(error: ConflictException): boolean {
+  const response = error.getResponse();
+  return (
+    typeof response === 'object' && response !== null && 'checks' in response
+  );
 }
 
 /**
@@ -107,7 +110,7 @@ export class GuestOnAirService {
   /** Which guest slot the scene on air carries, if any. */
   async get(programIdValue: unknown): Promise<GuestOnAirState> {
     const { programId, active } = await this.read(programIdValue);
-    const slot = active ? guestSlotOf(active) : null;
+    const slot = active ? sceneGuestSlot(active) : null;
     return {
       programId,
       guests:
@@ -155,59 +158,98 @@ export class GuestOnAirService {
 
   private async putOn(programIdValue: unknown, slot: number): Promise<void> {
     const { programId, active, assigned } = await this.read(programIdValue);
-    if (!active || guestSlotOf(active) !== slot) {
-      const scene =
-        assigned.find((row) => {
-          const built = builtInOf(row);
-          return built?.programId === programId && built.slot === slot;
-        }) ?? (await this.create(programId, slot));
-      // Replacing one guest with another keeps what was on before the first of them.
-      const current = active ? builtInOf(active) : null;
-      const previousSceneId = current
-        ? current.previousSceneId
-        : (active?.id ?? null);
-      const library = await this.library(programId);
-      await library.scene.update({
-        where: { id: scene.id },
-        data: {
-          metadata: JSON.stringify({
-            ...metadataOf(scene),
-            [BUILT_IN]: { programId, slot, previousSceneId },
-          }),
-        },
-      });
-      await this.programs.activateScene(scene.id, programId, null);
+    const sourceKey = `guest:${slot}` as SourceKey;
+    if (active && sceneGuestSlot(active) === slot) {
+      const held = await this.routes.showPicture(programId, sourceKey);
+      if (held && builtInOf(active)?.programId === programId)
+        await this.rememberRoute(programId, active, held);
+      return;
     }
-    await this.showPicture(programId, slot);
+    const scene =
+      assigned.find((row) => {
+        const built = builtInOf(row);
+        return built?.programId === programId && built.slot === slot;
+      }) ?? (await this.create(programId, slot));
+    // The route first, so the scene never reaches air with its guest hidden. It shows nowhere until the TAKE.
+    const held = await this.routes.showPicture(programId, sourceKey);
+    try {
+      await this.rememberRoute(programId, scene, held);
+      await this.programs.activateScene(scene.id, programId, null, {
+        activeSceneId: active?.id ?? null,
+      });
+    } catch (error) {
+      if (held) await this.routes.restoreProgram(programId, sourceKey, held);
+      throw error;
+    }
+    // The guest this one replaces gets their own route back.
+    if (active) await this.releaseRoute(programId, active);
+  }
+
+  private async rememberRoute(
+    programId: string,
+    scene: SceneRow,
+    route: ProgramFlags | null,
+  ): Promise<void> {
+    const built = builtInOf(scene);
+    const library = await this.library(programId);
+    await library.scene.update({
+      where: { id: scene.id },
+      data: {
+        metadata: JSON.stringify({
+          ...metadataOf(scene),
+          [BUILT_IN]: { ...built, route },
+        }),
+      },
+    });
+  }
+
+  /** Restores the route a built-in guest scene turned on, once that scene has left Program. */
+  private async releaseRoute(
+    programId: string,
+    scene: SceneRow,
+  ): Promise<void> {
+    const built = builtInOf(scene);
+    if (built?.programId !== programId || !built.route) return;
+    await this.routes.restoreProgram(
+      programId,
+      `guest:${built.slot}` as SourceKey,
+      built.route,
+    );
+    await this.rememberRoute(programId, scene, null);
   }
 
   private async takeOff(programIdValue: unknown, slot: number): Promise<void> {
     const { programId, active, assigned } = await this.read(programIdValue);
-    if (!active || guestSlotOf(active) !== slot) return;
+    if (!active || sceneGuestSlot(active) !== slot) return;
     const built = builtInOf(active);
     if (built?.programId !== programId)
       throw new ConflictException({
         message: `This guest is on air through the scene "${active.name}". Take another scene to remove them.`,
       });
+    const expected = { activeSceneId: active.id };
     const previous = assigned.find((row) => row.id === built.previousSceneId);
     if (previous) {
       try {
-        await this.programs.activateScene(previous.id, programId, null);
+        await this.programs.activateScene(
+          previous.id,
+          programId,
+          null,
+          expected,
+        );
+        await this.releaseRoute(programId, active);
         return;
       } catch (error) {
-        // The scene from before cannot be taken now (a source in it is gone): the guest still comes off.
+        // Only a refusal of the scene from before (a source in it is gone) ends in black, so the guest still comes
+        // off. A changed Program or a failure leaves Program as it is and says so.
+        if (!(error instanceof ConflictException && isNotReady(error)))
+          throw error;
         this.logger.warn(
-          `Program ${programId} could not return to its previous scene (${error instanceof Error ? error.name : 'unknown'}); going off air`,
+          `Program ${programId} could not return to its previous scene; going off air`,
         );
       }
     }
-    await this.programs.takeProgramOffAir(programId);
-  }
-
-  /** A route that holds the guest's picture off Program would leave the new scene empty: show it, audio as routed. */
-  private async showPicture(programId: string, slot: number): Promise<void> {
-    const sourceKey = `guest:${slot}` as SourceKey;
-    await this.routes.showPicture(programId, sourceKey);
+    await this.programs.takeProgramOffAir(programId, expected);
+    await this.releaseRoute(programId, active);
   }
 
   private async read(programIdValue: unknown) {

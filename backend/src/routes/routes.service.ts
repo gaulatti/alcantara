@@ -83,6 +83,11 @@ function requireVersion(body: unknown): number {
  * starts from: a stale one is a 409 with the current routes, so two operators never overwrite each other. Program is
  * turned on only by `take`, which asks `TAKE_GATE` first and changes every source or none.
  */
+export interface ProgramFlags {
+  programVideo: boolean;
+  programAudio: boolean;
+}
+
 @Injectable()
 export class RoutesService implements OnModuleInit {
   private readonly logger = new Logger(RoutesService.name);
@@ -242,22 +247,67 @@ export class RoutesService implements OnModuleInit {
   }
 
   /**
-   * Puts a routed source's picture back on Program, for a source a scene has just taken there (the guest's "Put on
-   * air"). A source with no route already shows. Audio moves only if it follows video.
+   * Puts a routed source's picture on Program, for the guest's "Put on air". A source with no route already shows.
+   * Audio moves only if it follows video. Answers what the route held before, to restore it, or null if unchanged.
    */
-  async showPicture(programId: string, sourceKey: SourceKey): Promise<void> {
-    const where = { programId_sourceKey: { programId, sourceKey } };
-    const current = await this.prisma.sourceRoute.findUnique({ where });
-    if (!current || current.programVideo) return;
-    const write = withAudioFollowsVideo(current, { programVideo: true });
+  async showPicture(
+    programId: string,
+    sourceKey: SourceKey,
+  ): Promise<ProgramFlags | null> {
+    const current = await this.prisma.sourceRoute.findUnique({
+      where: { programId_sourceKey: { programId, sourceKey } },
+    });
+    if (!current || current.programVideo) return null;
+    await this.writeProgram(
+      programId,
+      sourceKey,
+      withAudioFollowsVideo(current, { programVideo: true }),
+      'take',
+    );
+    return {
+      programVideo: current.programVideo,
+      programAudio: current.programAudio,
+    };
+  }
+
+  /** Puts a route's Program fields back as `showPicture` found them. */
+  async restoreProgram(
+    programId: string,
+    sourceKey: SourceKey,
+    flags: ProgramFlags,
+  ): Promise<void> {
+    const current = await this.prisma.sourceRoute.findUnique({
+      where: { programId_sourceKey: { programId, sourceKey } },
+    });
+    if (!current) return;
+    await this.writeProgram(
+      programId,
+      sourceKey,
+      {
+        programVideo: flags.programVideo,
+        programAudio: flags.programAudio,
+      },
+      'program_off',
+    );
+  }
+
+  private async writeProgram(
+    programId: string,
+    sourceKey: SourceKey,
+    data: Partial<ProgramFlags>,
+    action: 'take' | 'program_off',
+  ): Promise<void> {
     const [row] = await this.prisma.$transaction([
-      this.prisma.sourceRoute.update({ where, data: write }),
+      this.prisma.sourceRoute.update({
+        where: { programId_sourceKey: { programId, sourceKey } },
+        data,
+      }),
       this.prisma.programState.update({
         where: { programId },
         data: { routesVersion: { increment: 1 } },
       }),
     ]);
-    this.metrics.recordRoutesChange('take');
+    this.metrics.recordRoutesChange(action);
     await this.changed(programId, [row]);
   }
 

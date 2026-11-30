@@ -177,10 +177,11 @@ Each guest card on a television show has one control, **Put on air**. One click 
 - Underneath is an ordinary scene per show and slot (`Guest N full frame (<show>)`, layout `Guest full frame (built in)`),
   created and assigned to the show the first time, then taken with the same TAKE and readiness gate as any scene: the
   guest must be connected and sending video.
-- Taking them off returns to the scene that was on before, or goes off air if there was none (or it can no longer be
-  taken). Putting a second guest on replaces the first and keeps the same return point.
-- If a route held the guest's picture off Program, it is turned back on. Audio moves with it only where that route has
-  audio-follows-video on; otherwise audio routing is unchanged.
+- Taking them off returns to the scene that was on before (however the guest scene was taken), or goes off air if there
+  was none or one of its sources is no longer ready. If Program changed while you pressed, nothing happens and it says
+  so. Putting a second guest on replaces the first and keeps the same return point.
+- If a route held the guest's picture off Program, Put on air turns it on, and Take off air puts the route back as it
+  was. Audio moves with it only where that route has audio-follows-video on; otherwise audio routing is unchanged.
 - A guest carried by a scene you composed is shown as on air; take another scene to remove them.
 - Radio is not affected: a radio show has no such control and cues guests live as before.
 - Metric: `alcantara_guest_on_air_total{action,result}`, where action is `put_on` or `take_off` and result is `success`,

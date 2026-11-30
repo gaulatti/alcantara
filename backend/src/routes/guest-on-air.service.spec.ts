@@ -103,6 +103,22 @@ function harness(
   };
   const programs = {
     activateScene: jest.fn((id: number) => {
+      const read = (sceneId: number | null) =>
+        JSON.parse(
+          scenes.find((scene) => scene.id === sceneId)?.metadata ?? '{}',
+        ).builtInGuest;
+      const next = read(id);
+      if (next && id !== active) {
+        const current = read(active);
+        const target = scenes.find((scene) => scene.id === id)!;
+        target.metadata = JSON.stringify({
+          ...JSON.parse(target.metadata!),
+          builtInGuest: {
+            ...next,
+            previousSceneId: current ? current.previousSceneId : active,
+          },
+        });
+      }
       active = id;
       return Promise.resolve();
     }),
@@ -112,7 +128,15 @@ function harness(
     }),
     addSceneToProgram: jest.fn(() => Promise.resolve()),
   };
-  const routes = { showPicture: jest.fn(() => Promise.resolve()) };
+  const routes = {
+    showPicture: jest.fn(() =>
+      Promise.resolve<{
+        programVideo: boolean;
+        programAudio: boolean;
+      } | null>(null),
+    ),
+    restoreProgram: jest.fn(() => Promise.resolve()),
+  };
   const metrics = { recordGuestOnAir: jest.fn() };
   const service = new GuestOnAirService(
     prisma as unknown as PrismaService,
@@ -155,13 +179,19 @@ describe('a guest card: put on air and take off air', () => {
         objectFit: 'cover',
         showStatus: false,
       },
-      builtInGuest: { programId: 'main', slot: 2, previousSceneId: 1 },
+      builtInGuest: {
+        programId: 'main',
+        slot: 2,
+        previousSceneId: 1,
+        route: null,
+      },
     });
     expect(h.programs.addSceneToProgram).toHaveBeenCalledWith(built.id, 'main');
     expect(h.programs.activateScene).toHaveBeenCalledWith(
       built.id,
       'main',
       null,
+      { activeSceneId: 1 },
     );
     expect(h.routes.showPicture).toHaveBeenCalledWith('main', 'guest:2');
     expect(state).toEqual({
@@ -189,26 +219,35 @@ describe('a guest card: put on air and take off air', () => {
     const h = harness();
     await h.service.set('main', 1, on);
     await h.service.set('main', 1, off);
-    expect(h.programs.takeProgramOffAir).toHaveBeenCalledWith('main');
+    expect(h.programs.takeProgramOffAir).toHaveBeenCalledWith('main', {
+      activeSceneId: expect.any(Number),
+    });
     expect(h.active()).toBeNull();
   });
 
-  it('goes off air when the scene from before can no longer be taken', async () => {
+  const notReady = () =>
+    new ConflictException({ message: 'not ready', checks: [] });
+
+  it('goes off air only when a source of the scene from before is not ready', async () => {
     const h = harness({ scenes: [row(1)], active: 1 });
     await h.service.set('main', 1, on);
-    h.programs.activateScene.mockRejectedValueOnce(new ConflictException());
+    h.programs.activateScene.mockRejectedValueOnce(notReady());
     await h.service.set('main', 1, off);
     expect(h.programs.takeProgramOffAir).toHaveBeenCalled();
-    // And for a failure that is not an Error.
+  });
+
+  it('leaves Program as it is when the return fails for another reason', async () => {
+    const h = harness({ scenes: [row(1)], active: 1 });
     await h.service.set('main', 1, on);
-    h.setActive(h.scenes[1].id);
-    h.scenes[1].metadata = JSON.stringify({
-      'webrtc-guest': { slotNumber: 1 },
-      builtInGuest: { programId: 'main', slot: 1, previousSceneId: 1 },
-    });
-    h.programs.activateScene.mockRejectedValueOnce('gone');
-    await h.service.set('main', 1, off);
-    expect(h.programs.takeProgramOffAir).toHaveBeenCalledTimes(2);
+    for (const failure of [
+      new ConflictException({ message: 'Program changed' }),
+      new ConflictException('plain'),
+      new Error('database'),
+    ]) {
+      h.programs.activateScene.mockRejectedValueOnce(failure);
+      await expect(h.service.set('main', 1, off)).rejects.toBe(failure);
+    }
+    expect(h.programs.takeProgramOffAir).not.toHaveBeenCalled();
   });
 
   it('reuses the slot scene, and a second guest keeps the first return point', async () => {
@@ -251,13 +290,13 @@ describe('a guest card: put on air and take off air', () => {
     expect(h.programs.activateScene).not.toHaveBeenCalled();
   });
 
-  it('passes on the TAKE gate refusal and shows nothing', async () => {
+  it('passes on the TAKE gate refusal and leaves no route changed', async () => {
     const h = harness();
     h.programs.activateScene.mockRejectedValueOnce(
       new ConflictException('not ready'),
     );
     await expect(h.service.set('main', 1, on)).rejects.toThrow('not ready');
-    expect(h.routes.showPicture).not.toHaveBeenCalled();
+    expect(h.routes.restoreProgram).not.toHaveBeenCalled();
     expect(h.metrics.recordGuestOnAir).toHaveBeenCalledWith(
       'put_on',
       'refused',
@@ -301,16 +340,19 @@ describe('a guest card: put on air and take off air', () => {
     expect(h.layouts[0].name).toBe('Guest full frame (built in, team 7)');
   });
 
-  it('ignores scenes that name no valid slot or unreadable metadata', async () => {
+  // The same rule as the pages that draw it: a guest scene with no usable slot shows slot 1.
+  it('reads the slot as the output does', async () => {
     const broken = { ...row(9, null, 'webrtc-guest'), metadata: '{' };
-    const list = { ...row(8, null, 'webrtc-guest'), metadata: '[1]' };
-    for (const scene of [broken, list, composedGuest(7, 9), row(6)]) {
+    for (const scene of [broken, composedGuest(7, 9)]) {
       const h = harness({ scenes: [scene], active: scene.id });
-      await expect(h.service.get('main')).resolves.toEqual({
-        programId: 'main',
-        guests: [],
+      await expect(h.service.get('main')).resolves.toMatchObject({
+        guests: [{ slot: 1, builtIn: false }],
       });
     }
+    const plain = harness({ scenes: [row(6)], active: 6 });
+    await expect(plain.service.get('main')).resolves.toMatchObject({
+      guests: [],
+    });
     const odd = harness({
       scenes: [
         row(
@@ -386,6 +428,87 @@ describe('a guest card: put on air and take off air', () => {
   });
 });
 
+describe('a guest held off Program by a route', () => {
+  const held = { programVideo: false, programAudio: false };
+
+  it('gets the route back on Take off air', async () => {
+    const h = harness({ scenes: [row(1)], active: 1 });
+    h.routes.showPicture.mockResolvedValueOnce(held);
+    await h.service.set('main', 2, on);
+    await h.service.set('main', 2, off);
+    expect(h.routes.restoreProgram).toHaveBeenCalledWith(
+      'main',
+      'guest:2',
+      held,
+    );
+    // Once only: a later round that changed nothing restores nothing.
+    await h.service.set('main', 2, on);
+    await h.service.set('main', 2, off);
+    expect(h.routes.restoreProgram).toHaveBeenCalledTimes(1);
+  });
+
+  it('gets it back too when another guest replaces them, or there is nothing to return to', async () => {
+    const h = harness();
+    h.routes.showPicture.mockResolvedValueOnce(held);
+    await h.service.set('main', 1, on);
+    await h.service.set('main', 2, on);
+    expect(h.routes.restoreProgram).toHaveBeenCalledWith(
+      'main',
+      'guest:1',
+      held,
+    );
+    h.routes.showPicture.mockResolvedValueOnce(held);
+    await h.service.set('main', 2, on);
+    await h.service.set('main', 2, off);
+    expect(h.routes.restoreProgram).toHaveBeenCalledWith(
+      'main',
+      'guest:2',
+      held,
+    );
+  });
+
+  it('ignores a stored route that is not two flags', async () => {
+    const h = harness({
+      scenes: [
+        row(
+          4,
+          {
+            'webrtc-guest': { slotNumber: 1 },
+            builtInGuest: {
+              programId: 'main',
+              slot: 1,
+              route: { programVideo: false },
+            },
+          },
+          'webrtc-guest',
+        ),
+      ],
+      active: 4,
+    });
+    await h.service.set('main', 1, off);
+    expect(h.routes.restoreProgram).not.toHaveBeenCalled();
+  });
+
+  it('never reaches air hidden: a refused TAKE or a failed route changes nothing', async () => {
+    const h = harness({ scenes: [row(1)], active: 1 });
+    h.routes.showPicture.mockRejectedValueOnce(new Error('database'));
+    await expect(h.service.set('main', 1, on)).rejects.toThrow('database');
+    expect(h.programs.activateScene).not.toHaveBeenCalled();
+
+    h.routes.showPicture.mockResolvedValueOnce(held);
+    h.programs.activateScene.mockRejectedValueOnce(new ConflictException());
+    await expect(h.service.set('main', 1, on)).rejects.toThrow();
+    expect(h.routes.restoreProgram).toHaveBeenCalledWith(
+      'main',
+      'guest:1',
+      held,
+    );
+    h.programs.activateScene.mockRejectedValueOnce(new ConflictException());
+    await expect(h.service.set('main', 1, on)).rejects.toThrow();
+    expect(h.routes.restoreProgram).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('showing a routed guest again', () => {
   const build = (route: Record<string, unknown> | null) => {
     const sourceRoute = {
@@ -441,7 +564,10 @@ describe('showing a routed guest again', () => {
 
   it('turns only the picture on, and tells the streams', async () => {
     const h = build(hidden);
-    await h.service.showPicture('main', 'guest:1');
+    await expect(h.service.showPicture('main', 'guest:1')).resolves.toEqual({
+      programVideo: false,
+      programAudio: false,
+    });
     expect(h.prisma.sourceRoute.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: { programVideo: true } }),
     );
@@ -449,6 +575,18 @@ describe('showing a routed guest again', () => {
       'main',
       expect.objectContaining({ type: 'routes_changed' }),
     );
+  });
+
+  it('puts the route back as it was, and only a route that exists', async () => {
+    const h = build({ ...hidden, programVideo: true, programAudio: true });
+    const before = { programVideo: false, programAudio: false };
+    await h.service.restoreProgram('main', 'guest:1', before);
+    expect(h.prisma.sourceRoute.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: before }),
+    );
+    const none = build(null);
+    await none.service.restoreProgram('main', 'guest:1', before);
+    expect(none.prisma.sourceRoute.update).not.toHaveBeenCalled();
   });
 
   it('writes nothing for a source that already shows', async () => {
