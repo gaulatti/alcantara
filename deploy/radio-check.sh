@@ -7,7 +7,8 @@
 set -u
 wait_first="${1:-45}"
 attempts="${2:-8}"
-token_file='/etc/alcantara/metrics-token'
+interval="${3:-15}"
+token_file="${RADIO_CHECK_TOKEN_FILE:-/etc/alcantara/metrics-token}"
 port=3006
 if docker inspect alcantara-backend >/dev/null 2>&1; then
   port="$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' alcantara-backend | sed -n 's/^PORT=//p' | head -n 1)"
@@ -29,7 +30,7 @@ for attempt in $(seq 1 "$attempts"); do
     echo 'Radio output check passed'
     exit 0
   fi
-  sleep 15
+  sleep "$interval"
 done
 echo "Radio not confirmed audible after deploy: silent programs=${silent:-?} unrecovered dead air=${dead:-?} output rms=${rms:-not reported}"
 exit 1
