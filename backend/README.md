@@ -162,8 +162,9 @@ OIDC assumes the `alcantara-github-deploy` role and uses SSM to deploy to the
 single EC2 host tagged `Name=macondo-services`. The service-owned stack in
 `infra/aws` owns that role, the API DNS record, and the Cumulus host grants for
 media storage. Macondo grants its instance role access to the database
-secrets it provisions. Set the non-secret `ARAUCO_SECRET_ARN` and
-`MEDIA_S3_BUCKET` repository variables; the container resolves Arauco
+secrets it provisions. Set the `ARAUCO_SECRET_ARN` repository secret (an
+identifier, not a credential, kept as a secret so the public Actions log masks
+it) and the `MEDIA_S3_BUCKET` repository variable; the container resolves Arauco
 credentials through the instance profile and requires TLS for the RDS
 connection with Amazon's bundled RDS CA and full hostname verification, so
 database credentials never pass through GitHub or appear in Docker

@@ -39,10 +39,11 @@ Macondo grants the Cumulus instance role read access to the database secrets it
 provisions. Alcántara's containers receive only the non-secret Arauco secret
 identifier and resolve credentials through that instance profile. The existing
 Route 53 record must be adopted into this stack during the first deployment
-rather than duplicated. After deployment, set the GitHub repository variables
-`ARAUCO_SECRET_ARN` and `MEDIA_S3_BUCKET` to the corresponding identifiers.
-The Alcantara runtime secret identifier is code-owned; its value is not a
-GitHub secret or variable. Deploy this stack's least-privilege role update
+rather than duplicated. After deployment, set the GitHub repository secret
+`ARAUCO_SECRET_ARN` (a secret so the public Actions log masks it) and the
+repository variable `MEDIA_S3_BUCKET` to the corresponding identifiers. The
+Alcantara runtime secret identifier comes from the `ALCANTARA_CONFIG_SECRET_ID`
+repository secret. Deploy this stack's least-privilege role update
 before enabling the pre-build deployment gate.
 
 The Cumulus role may create, write, read, describe, delete and restore secrets

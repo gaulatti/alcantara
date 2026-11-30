@@ -84,7 +84,15 @@ test('preserves on-premises deployment and selects Cumulus when the gate is not 
   assert.match(workflow, /Name=tag:Name,Values=macondo-services/);
   assert.match(workflow, /Expected exactly one running Macondo service host/);
   assert.match(workflow, /secrets\.ALCANTARA_CONFIG_SECRET_ID/);
-  assert.match(workflow, /vars\.ARAUCO_SECRET_ARN/);
+  // The database secret id comes from a repository secret, which the public Actions log masks; a variable would print
+  // it in clear (3e8ca664). It still reaches the deploy script as its database secret argument.
+  assert.match(
+    workflow,
+    /DATABASE_SECRET_ID='\$\{\{ secrets\.ARAUCO_SECRET_ARN \}\}'/,
+  );
+  assert.doesNotMatch(workflow, /vars\.ARAUCO_SECRET_ARN/);
+  assert.match(workflow, /--arg databaseSecret "\$DATABASE_SECRET_ID"/);
+  assert.match(workflow, /\[\$user, \$token, \$broadcastSecret, \$databaseSecret, /);
   assert.match(workflow, /vars\.MEDIA_S3_BUCKET/);
   assert.doesNotMatch(workflow, /MacondoStack/);
   assert.doesNotMatch(workflow, /route53 change-resource-record-sets/);
