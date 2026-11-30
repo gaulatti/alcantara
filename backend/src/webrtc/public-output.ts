@@ -52,7 +52,7 @@ export interface PublicOutputGuest {
 }
 
 /** The guest slot the scene draws, or null when it draws no guest. */
-function sceneGuestSlot(
+export function sceneGuestSlot(
   scene: PublicOutputProgram['activeScene'],
 ): number | null {
   const components = scene?.layout.componentType

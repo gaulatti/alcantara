@@ -967,12 +967,13 @@ See `docs/calls.md`.
 
 ## What Program renders (#908)
 
-File: `backend/src/mcp/capabilities/program-output.ts`, registered in `RoutesModule`. No route of its own: it joins the
-program state, the call room (`webrtc_list_participants`) and the source routes (`program_get_routes`), read-only.
+File: `backend/src/mcp/capabilities/program-output.ts`, registered in `RoutesModule`. No route of its own, read-only.
+Whether a source is on Program comes from `publicOutputSlots` (`backend/src/webrtc/public-output.ts`), the rule the
+public output forwards by, fed as `WebrtcService.getPublicOutputState` feeds it.
 
 | Capability | Permission | Tier | What it does |
 |---|---|---|---|
-| `program_get_output` | `alcantara:program:read` | R | For a television program: fade to black, the scene on air and its components, each guest slot that reaches Program (through the scene or a source route) with the guest in it, whether their video and audio are live and whether Program shows them now (`rendering`), and every source routed to Program. `calls` is `unavailable` when the calls server did not answer. |
+| `program_get_output` | `alcantara:program:read` | R | For a television program: fade to black; the scene on air with its components and the guest slot it draws (anything but 1 to 6 is slot 1, as the renderer reads it); `onProgram`, every source that may be forwarded to Program now (the scene's guest only when cued live, by its route and the studio mute; each external source by its own Program route); and the scene's guest with connection, cue, live video and audio, `rendering` and, when not rendering, the first `reason` (`fade_to_black`, `no_guest_in_slot`, `not_cued_live`, `route_held_off`, `not_connected`, `no_live_video`). `calls` is `unavailable` when the calls server did not answer. |
 
 ## Stereo pan (#902)
 
