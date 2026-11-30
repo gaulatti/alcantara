@@ -158,6 +158,7 @@ export class GuestOnAirService {
     const sourceKey = `guest:${slot}` as SourceKey;
     if (active && sceneGuestSlot(active) === slot) {
       const held = await this.routes.showPicture(programId, sourceKey);
+      if (held) await this.routes.followVideoAudio(programId, sourceKey);
       if (held && builtInOf(active)?.programId === programId)
         await this.rememberRoute(programId, active, held);
       return;
@@ -178,6 +179,8 @@ export class GuestOnAirService {
       if (held) await this.routes.restoreProgram(programId, sourceKey, held);
       throw error;
     }
+    // Only now, with the scene on air, does audio that follows video reach Program.
+    if (held) await this.routes.followVideoAudio(programId, sourceKey);
     // The guest this one replaces gets their own route back.
     if (active) await this.releaseRoute(programId, active);
   }

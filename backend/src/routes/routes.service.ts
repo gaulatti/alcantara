@@ -258,16 +258,43 @@ export class RoutesService implements OnModuleInit {
       where: { programId_sourceKey: { programId, sourceKey } },
     });
     if (!current || current.programVideo) return null;
+    // The picture only: audio that follows video moves in followVideoAudio, once the scene is on air, so Program
+    // never hears a guest it does not show yet.
     await this.writeProgram(
       programId,
       sourceKey,
-      withAudioFollowsVideo(current, { programVideo: true }),
+      { programVideo: true },
       'take',
     );
     return {
       programVideo: current.programVideo,
       programAudio: current.programAudio,
     };
+  }
+
+  /** After the TAKE that shows a source: Program audio follows its Program video, where the route says it does. */
+  async followVideoAudio(
+    programId: string,
+    sourceKey: SourceKey,
+  ): Promise<void> {
+    const current = await this.prisma.sourceRoute.findUnique({
+      where: { programId_sourceKey: { programId, sourceKey } },
+    });
+    if (!current?.audioFollowsVideo) return;
+    const write = withAudioFollowsVideo(current, {
+      programVideo: current.programVideo,
+    });
+    if (
+      write.programAudio === undefined ||
+      write.programAudio === current.programAudio
+    )
+      return;
+    await this.writeProgram(
+      programId,
+      sourceKey,
+      { programAudio: write.programAudio },
+      'take',
+    );
   }
 
   /**

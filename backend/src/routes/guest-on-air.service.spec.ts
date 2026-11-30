@@ -136,6 +136,7 @@ function harness(
       } | null>(null),
     ),
     restoreProgram: jest.fn(() => Promise.resolve()),
+    followVideoAudio: jest.fn(() => Promise.resolve()),
   };
   const metrics = { recordGuestOnAir: jest.fn() };
   const service = new GuestOnAirService(
@@ -519,6 +520,43 @@ describe('a guest held off Program by a route', () => {
   });
 });
 
+describe('audio that follows video', () => {
+  const held = { programVideo: false, programAudio: false };
+
+  it('reaches Program only after the TAKE succeeds', async () => {
+    const h = harness({ scenes: [row(1)], active: 1 });
+    const order: string[] = [];
+    h.routes.showPicture.mockImplementationOnce(() => {
+      order.push('picture');
+      return Promise.resolve(held);
+    });
+    h.programs.activateScene.mockImplementationOnce((id: number) => {
+      order.push('take');
+      h.setActive(id);
+      return Promise.resolve();
+    });
+    h.routes.followVideoAudio.mockImplementationOnce(() => {
+      order.push('audio');
+      return Promise.resolve();
+    });
+    await h.service.set('main', 2, on);
+    expect(order).toEqual(['picture', 'take', 'audio']);
+  });
+
+  it('never moves when the TAKE is refused', async () => {
+    const h = harness({ scenes: [row(1)], active: 1 });
+    h.routes.showPicture.mockResolvedValueOnce(held);
+    h.programs.activateScene.mockRejectedValueOnce(new Error('refused'));
+    await expect(h.service.set('main', 2, on)).rejects.toThrow('refused');
+    expect(h.routes.followVideoAudio).not.toHaveBeenCalled();
+    expect(h.routes.restoreProgram).toHaveBeenCalledWith(
+      'main',
+      'guest:2',
+      held,
+    );
+  });
+});
+
 describe('showing a routed guest again', () => {
   const build = (route: Record<string, unknown> | null) => {
     const sourceRoute = {
@@ -613,6 +651,29 @@ describe('showing a routed guest again', () => {
     // The picture was already taken off, or there is no route: nothing is written.
     await expect(restored(hidden)).resolves.toBeUndefined();
     await expect(restored(null)).resolves.toBeUndefined();
+  });
+
+  it('moves audio that follows video only in followVideoAudio, after the TAKE', async () => {
+    const afv = { ...hidden, audioFollowsVideo: true };
+    const h = build(afv);
+    await h.service.showPicture('main', 'guest:1');
+    expect(h.prisma.sourceRoute.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { programVideo: true } }),
+    );
+    const shown = build({ ...afv, programVideo: true });
+    await shown.service.followVideoAudio('main', 'guest:1');
+    expect(shown.prisma.sourceRoute.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { programAudio: true } }),
+    );
+    for (const route of [
+      null,
+      { ...hidden, programVideo: true },
+      { ...afv, programVideo: true, programAudio: true },
+    ]) {
+      const none = build(route);
+      await none.service.followVideoAudio('main', 'guest:1');
+      expect(none.prisma.sourceRoute.update).not.toHaveBeenCalled();
+    }
   });
 
   it('writes nothing for a source that already shows', async () => {
