@@ -95,9 +95,6 @@ vi.mock("../components/RelojDigitalLoopClock", async () => ({
 vi.mock("../components/ModoItalianoProgramRow", async () => ({
   ModoItalianoProgramRow: await hoisted.standIn("ModoItalianoProgramRow"),
 }));
-vi.mock("../components/BrokawFifthBellProgramRenderer", async () => ({
-  default: await hoisted.standIn("FifthBellProgram"),
-}));
 
 import ProgramRoute from "./program";
 import { ensureProgramAudioBusTrack } from "../utils/programAudioBus";

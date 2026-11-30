@@ -1,7 +1,6 @@
 import React from 'react';
 import { cleanup, render, waitFor, configure } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import BrokawFifthBellProgramRenderer from './BrokawFifthBellProgramRenderer';
 import {
   ModoItalianoBracket,
   ModoItalianoGiorgiaChyron,
@@ -51,8 +50,3 @@ it('renders every packaged Giorgia scene without a second React', async () => {
   expect(hookErrors()).toEqual([]);
 });
 
-it('renders Brokaw’s LiveProgram without a second React', async () => {
-  const view = render(<BrokawFifthBellProgramRenderer programId='main' embedded />);
-  await waitFor(() => expect(view.container.firstChild).not.toBeNull());
-  expect(hookErrors()).toEqual([]);
-});

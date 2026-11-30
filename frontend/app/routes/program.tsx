@@ -44,7 +44,6 @@ import { normalizeSceneComponentTypes, normalizeSceneMetadata, resolveProgramRow
 import { ModoItalianoProgramRow } from '../components/ModoItalianoProgramRow';
 import RelojLoopClock from '../components/RelojLoopClock';
 import RelojDigitalLoopClock from '../components/RelojDigitalLoopClock';
-import FifthBellProgram from '../components/BrokawFifthBellProgramRenderer';
 import { SceneTransitionOverlay } from '../components/SceneTransitionOverlay';
 import type { GlobalTimeOverride } from '../utils/broadcastTime';
 import {
@@ -118,7 +117,6 @@ import {
   type ProgramUpdateTopic
 } from '../utils/programRuntime';
 
-const FIFTHBELL_DRIVER_COMPONENT_TYPES = new Set(['fifthbell', 'fifthbell-content', 'fifthbell-marquee', 'fifthbell-corner', 'fifthbell-clock']);
 
 /**
  * The on-air page reads each program snapshot with this (gaulatti/alcantara#201).
@@ -1677,7 +1675,6 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
       );
     }
 
-    const firstFifthBellComponentType = components.find((componentType) => FIFTHBELL_DRIVER_COMPONENT_TYPES.has(componentType));
 
     // Handle multi-component custom layouts
     return (
@@ -1992,14 +1989,9 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
               case 'fifthbell':
               case 'fifthbell-content':
               case 'fifthbell-marquee':
-                if (firstFifthBellComponentType !== componentType) {
-                  return null;
-                }
-                return (
-                  <div key={componentType} className='absolute inset-0'>
-                    <FifthBellProgram programId={programId} embedded sceneMetadata={metadata} activeComponents={components} masterGain={outputGain} />
-                  </div>
-                );
+                // The Fifth Bell program airs from Brokaw's page, https://cdn.fifthbell.com/html/program.html
+                // (alcantara#25): Alcántara no longer renders it or serves its presentation assets.
+                return null;
               case 'corner-bug':
                 return (
                   <div key={componentType} style={{ position: 'absolute', top: '32px', right: '32px' }}>

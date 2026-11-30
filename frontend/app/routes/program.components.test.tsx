@@ -98,10 +98,6 @@ vi.mock("../components/RelojDigitalLoopClock", async () => ({
 vi.mock("../components/ModoItalianoProgramRow", async () => ({
   ModoItalianoProgramRow: await hoisted.standIn("ModoItalianoProgramRow"),
 }));
-// The page places the Fifth Bell program through its Brokaw reader (alcantara#381).
-vi.mock("../components/BrokawFifthBellProgramRenderer", async () => ({
-  default: await hoisted.standIn("FifthBellProgram"),
-}));
 
 import ProgramRoute from "./program";
 
@@ -817,26 +813,15 @@ describe("the chyron and logo of the news program", () => {
     expect(stub("ToniLogo").callsign).toBe("");
   });
 
-  it("shows the news program once, for the first of its component types, with the scene's settings", async () => {
-    await show(
-      sceneOf(["fifthbell-marquee", "fifthbell", "ticker"], {
+  it("draws nothing for the Fifth Bell program, which airs from Brokaw's page (alcantara#25)", async () => {
+    const view = await show(
+      sceneOf(["fifthbell-marquee", "fifthbell", "fifthbell-content"], {
         fifthbell: { headline: "Fictional" },
       }),
     );
-    expect(stubs("FifthBellProgram")).toHaveLength(1);
-    expect(stub("FifthBellProgram")).toMatchObject({
-      programId: "main",
-      embedded: true,
-      masterGain: 1,
-      activeComponents: ["fifthbell-marquee", "fifthbell", "ticker"],
-      sceneMetadata: { fifthbell: { headline: "Fictional" } },
-    });
-    cleanup();
-    await show(sceneOf(["header"]), {
-      search: "?confidence=preview",
-      staged: sceneOf(["fifthbell-content"], {}, 8),
-    });
-    expect(stub("FifthBellProgram").masterGain).toBe(0);
+    expect(stubs("FifthBellProgram")).toHaveLength(0);
+    expect(document.body.textContent ?? "").not.toContain("Fictional");
+    void view;
   });
 });
 
