@@ -285,6 +285,20 @@ describe('program_get_output (#908)', () => {
     prisma.programState.findUnique.mockResolvedValue(null);
     await expect(tools.output('nope')).rejects.toThrow('Program not found');
     await expect(tools.output('  ')).rejects.toThrow('programId is required');
+    await expect(tools.output(42)).rejects.toThrow('programId is required');
+  });
+
+  it('leaves an invitation with no slot off Program', async () => {
+    given({
+      invitations: [invitation('n', null, 'live')],
+      room: [inRoom('n', [camera])],
+    });
+    const result = await tools.output('main');
+    expect(result.onProgram).toEqual([]);
+    expect(result.guest).toMatchObject({
+      invitationId: null,
+      reason: 'no_guest_in_slot',
+    });
   });
 
   it('keeps people-entered names under untrusted in the tool answer', async () => {

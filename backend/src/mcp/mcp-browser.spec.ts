@@ -21,4 +21,15 @@ describe('MCP instructions page (bastille#35)', () => {
       }),
     ).toBe(false);
   });
+
+  it('ranks a type wildcard below an exact type and reads a bad quality as 0', () => {
+    // text/* matches the event stream but not JSON; the exact text/html outranks it.
+    expect(wantsInstructionsPage({ accept: 'text/html, text/*' })).toBe(true);
+    expect(wantsInstructionsPage({ accept: 'text/html;q=0.5, text/*' })).toBe(
+      false,
+    );
+    expect(
+      wantsInstructionsPage({ accept: 'text/html, application/json;q=abc' }),
+    ).toBe(true);
+  });
 });

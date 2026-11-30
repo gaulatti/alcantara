@@ -355,7 +355,12 @@ describe('a guest card: put on air and take off air', () => {
   // The same rule as the pages that draw it: a guest scene with no usable slot shows slot 1.
   it('reads the slot as the output does', async () => {
     const broken = { ...row(9, null, 'webrtc-guest'), metadata: '{' };
-    for (const scene of [broken, composedGuest(7, 9)]) {
+    // Metadata that parses to no object is no built-in guest either.
+    const notObjects = ['null', '7', '[1]'].map((metadata, index) => ({
+      ...row(10 + index, null, 'webrtc-guest'),
+      metadata,
+    }));
+    for (const scene of [broken, ...notObjects, composedGuest(7, 9)]) {
       const h = harness({ scenes: [scene], active: scene.id });
       await expect(h.service.get('main')).resolves.toMatchObject({
         guests: [{ slot: 1, builtIn: false }],

@@ -5,6 +5,7 @@ import {
   getAllowedOrigins,
   ownOrigins,
   publicPageOriginAllows,
+  routeProgram,
 } from './cors';
 import { MCP_PUBLIC_ORIGIN } from './mcp/mcp.constants';
 
@@ -154,7 +155,23 @@ describe("fifthbell's public origins", () => {
     ['https://cdn.fifthbell.com', 'POST', '/program/fifthbell/state', false],
     ['https://cdn.fifthbell.com', 'GET', '/scenes', false],
     ['https://unknown.example.test', 'GET', '/program/fifthbell/state', false],
+    ['https://cdn.fifthbell.com', 'GET', '/program/fifth%62ell/state', true],
+    // A malformed escape is not decoded, so it names no program of fifthbell's.
+    [
+      'https://cdn.fifthbell.com',
+      'GET',
+      '/program/fifthbell%E0%A4%A/state',
+      false,
+    ],
   ])('%s %s %s → %s', (origin, method, url, allowed) => {
     expect(publicPageOriginAllows(origin, method, url)).toBe(allowed);
+  });
+
+  it('reads a route program with a malformed escape as written', () => {
+    expect(routeProgram('/program/fifthbell%E0%A4%A/state?x=1')).toBe(
+      'fifthbell%E0%A4%A',
+    );
+    expect(routeProgram('/program/fifth%62ell')).toBe('fifthbell');
+    expect(routeProgram('/scenes')).toBeNull();
   });
 });

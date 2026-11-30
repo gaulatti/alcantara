@@ -33,7 +33,7 @@ describe('GET /metrics: the source routes', () => {
     delete process.env.PALAZZO_ALLOWED_URLS;
   });
 
-  it('exports each action and gate result from 0, then what was recorded, with bounded labels only', async () => {
+  async function start() {
     process.env.METRICS_TOKEN_FILE = tokenFile;
     process.env.PALAZZO_ALLOWED_URLS = 'http://palazzo:3100';
     const moduleRef = await Test.createTestingModule({
@@ -53,6 +53,54 @@ describe('GET /metrics: the source routes', () => {
     await app.init();
     await app.getHttpAdapter().getInstance().ready();
     await listenOnLoopback(app.getHttpServer());
+  }
+
+  // A guest card's one-click control: every action and result from 0, then what was recorded, bounded.
+  it('exports the guest on air counter from 0, then what was recorded, with bounded labels only', async () => {
+    await start();
+    const scrape = async () => {
+      const response = await request(app.getHttpServer())
+        .get('/metrics')
+        .set('Authorization', `Bearer ${TOKEN}`)
+        .expect(200);
+      const samples: Record<string, number> = {};
+      for (const line of response.text.split('\n')) {
+        if (!line.startsWith('alcantara_guest_on_air_total')) continue;
+        const match =
+          /^alcantara_guest_on_air_total\{action="([a-z_]+)",result="([a-z_]+)"\} (\d+)$/.exec(
+            line,
+          );
+        expect(match).not.toBeNull();
+        samples[`${match![1]}:${match![2]}`] = Number(match![3]);
+      }
+      return samples;
+    };
+    const zero = {
+      'put_on:success': 0,
+      'put_on:refused': 0,
+      'put_on:failed': 0,
+      'take_off:success': 0,
+      'take_off:refused': 0,
+      'take_off:failed': 0,
+    };
+    expect(await scrape()).toEqual(zero);
+
+    const metrics = app.get(ManagedMetricsService);
+    metrics.recordGuestOnAir('put_on', 'success');
+    metrics.recordGuestOnAir('put_on', 'success');
+    metrics.recordGuestOnAir('take_off', 'refused');
+    // Values outside the bounded sets are counted as unknown, never as themselves.
+    metrics.recordGuestOnAir('guest:1', 'boom');
+    expect(await scrape()).toEqual({
+      ...zero,
+      'put_on:success': 2,
+      'take_off:refused': 1,
+      'unknown:unknown': 1,
+    });
+  });
+
+  it('exports each action and gate result from 0, then what was recorded, with bounded labels only', async () => {
+    await start();
     const scrape = async () => {
       const response = await request(app.getHttpServer())
         .get('/metrics')

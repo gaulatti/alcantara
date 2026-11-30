@@ -9,24 +9,39 @@ describe('source pan decorator metadata', () => {
   });
 
   it.each([
-    ['./source-pan.controller', 'SourcePanController', './source-pan.service'],
-    ['./source-pan.service', 'SourcePanService', '../prisma.service'],
+    [
+      './source-pan.controller',
+      'SourcePanController',
+      './source-pan.service',
+      0,
+    ],
+    ['./source-pan.service', 'SourcePanService', '../prisma.service', 0],
+    [
+      './source-pan.service',
+      'SourcePanService',
+      '../program/program.service',
+      1,
+    ],
     [
       '../mcp/capabilities/source-pan',
       'SourcePanMcpTools',
       './source-pan.service',
+      0,
     ],
-  ])('%s records Object for its collaborator', (path, name, dependency) => {
-    mocked = dependency;
-    jest.isolateModules(() => {
-      jest.doMock(mocked, () => ({}));
-      const loaded = require(path) as Record<string, object>;
-      // The service takes two collaborators; only the mocked one falls back.
-      expect(
-        (
-          Reflect.getMetadata('design:paramtypes', loaded[name]) as unknown[]
-        )[0],
-      ).toBe(Object);
-    });
-  });
+  ])(
+    '%s records Object for %s collaborator %s',
+    (path, name, dependency, index) => {
+      mocked = dependency;
+      jest.isolateModules(() => {
+        jest.doMock(mocked, () => ({}));
+        const loaded = require(path) as Record<string, object>;
+        // The service takes two collaborators; only the mocked one falls back.
+        expect(
+          (Reflect.getMetadata('design:paramtypes', loaded[name]) as unknown[])[
+            index
+          ],
+        ).toBe(Object);
+      });
+    },
+  );
 });

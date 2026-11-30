@@ -210,7 +210,7 @@ describe('a held guest route when its scene leaves Program', () => {
     ).resolves.toMatchObject([false, on]);
   });
 
-  function programService(options: { failTidy?: boolean } = {}) {
+  function programService(options: { tidyError?: unknown } = {}) {
     const t = table({
       programVideo: true,
       programAudio: false,
@@ -222,8 +222,10 @@ describe('a held guest route when its scene leaves Program', () => {
           Promise.resolve({ metadata: JSON.stringify(guestScene) }),
         ),
         update: jest.fn(() =>
-          options.failTidy
-            ? Promise.reject(new Error('database'))
+          'tidyError' in options
+            ? Promise.resolve().then(() => {
+                throw options.tidyError;
+              })
             : Promise.resolve(),
         ),
       },
@@ -274,9 +276,18 @@ describe('a held guest route when its scene leaves Program', () => {
 
   it('does not fail a change that is already made when the tidying fails', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    const h = programService({ failTidy: true });
-    await expect(h.target.takeProgramOffAir('main')).rejects.toBe(h.stop);
-    expect(warn).toHaveBeenCalled();
+    for (const [tidyError, named] of [
+      [new TypeError('database'), '(TypeError)'],
+      // Whatever is thrown, the warning names no more than its kind.
+      ['database', '(unknown)'],
+    ] as const) {
+      warn.mockClear();
+      const h = programService({ tidyError });
+      await expect(h.target.takeProgramOffAir('main')).rejects.toBe(h.stop);
+      expect(warn).toHaveBeenCalledWith(
+        `Program main: announcing a released route failed ${named}`,
+      );
+    }
     warn.mockRestore();
   });
 });
