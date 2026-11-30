@@ -251,8 +251,6 @@ describe('main bootstrap', () => {
         'https://alcantara.gaulatti.com',
         'https://alcantara.dev',
         'https://alcantara.gt',
-        'https://fifthbell.com',
-        'https://cdn.fifthbell.com',
         // The desktop console (bastille#32): macOS, then Windows and Linux.
         'tauri://localhost',
         'http://tauri.localhost',
@@ -261,6 +259,13 @@ describe('main bootstrap', () => {
         'http://127.0.0.1:3000',
       ]) {
         expect(check(origin)).toHaveBeenCalledWith(null, true);
+      }
+      // Fifth Bell's origins are held to their program's routes (alcantara#25), so without a request they get nothing.
+      for (const origin of [
+        'https://fifthbell.com',
+        'https://cdn.fifthbell.com',
+      ]) {
+        expect(check(origin)).toHaveBeenCalledWith(null, false);
       }
     });
 
