@@ -73,9 +73,10 @@ The public state, stream and audio bus above are the renderer's contract, `contr
   reconnects (a browser `EventSource` does so on its own), and applies the new snapshot. After a backend restart it
   also forgets the versions it saw, as described below.
 - **Origins.** The browser-facing routes answer the API's CORS policy (`backend/src/cors.ts`):
-  - Alcántara's own origins operate every program: `ALCANTARA_OWN_ORIGINS` (comma-separated), or by default the
-    console's domains and the desktop app (`tauri://localhost`, `http://tauri.localhost`). The API's own origin is
-    always included.
+  - Alcántara's own origins operate every program: the console's web domains (`ALCANTARA_OWN_ORIGINS`,
+    comma-separated, or by default `https://alcantara.gaulatti.com`, `https://alcantara.dev`, `https://alcantara.gt`),
+    plus, always, the desktop app (`tauri://localhost`, `http://tauri.localhost`) and the API's own origin. No value
+    of the setting can lock the pilot out.
   - `ALLOWED_ORIGINS` and the approved template origins are allowed on every program except `fifthbell`.
   - The Fifth Bell origins `https://fifthbell.com` and `https://cdn.fifthbell.com` may only read `fifthbell`'s own
     routes (GET and HEAD on `/program/fifthbell/...`) and request the public output token. They can't write, reach

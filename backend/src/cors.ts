@@ -3,26 +3,32 @@ import { validateProgramTemplateOrigins } from './config/runtime-secret-contract
 import { MCP_PUBLIC_ORIGIN } from './mcp/mcp.constants';
 
 /**
- * Alcántara's own browser origins, which operate every program, when `ALCANTARA_OWN_ORIGINS` is not set:
- * - the console's domains;
- * - the desktop console's WebView (the Tauri app, gaulatti/bastille#32): macOS serves its page from
- *   tauri://localhost, Windows and Linux from http://tauri.localhost. Only a native app sends these, and a native
- *   app is not bound by CORS at all, so allowing them grants nothing new.
- * The API's own origin (MCP_PUBLIC_ORIGIN) is always added: the MCP consent page (gaulatti/bastille#34) is served
- * from it and posts its form back to it, and a same-origin request is not a cross-origin one.
+ * The desktop console's WebView (the Tauri app, gaulatti/bastille#32): macOS serves its page from tauri://localhost,
+ * Windows and Linux from http://tauri.localhost. Always own origins, whatever ALCANTARA_OWN_ORIGINS says, so no
+ * configuration change can lock the pilot out. Only a native app sends these, and a native app is not bound by CORS
+ * at all, so allowing them grants nothing new.
  */
+export const PILOT_ORIGINS: readonly string[] = [
+  'tauri://localhost',
+  'http://tauri.localhost',
+];
+
+/** The console's web domains, Alcántara's own origins when `ALCANTARA_OWN_ORIGINS` is not set. */
 export const DEFAULT_OWN_ORIGINS: readonly string[] = [
   'https://alcantara.gaulatti.com',
   'https://alcantara.dev',
   'https://alcantara.gt',
-  'tauri://localhost',
-  'http://tauri.localhost',
 ];
 
 /** scheme://host[:port] and nothing else; tauri://localhost has no web origin, so URL.origin cannot check it. */
 const ORIGIN_SHAPE = /^[a-z][a-z0-9+.-]*:\/\/[a-z0-9.-]+(:\d{1,5})?$/i;
 
-/** Alcántara's own origins: `ALCANTARA_OWN_ORIGINS` (comma-separated) when set, else DEFAULT_OWN_ORIGINS. */
+/**
+ * Alcántara's own origins, which operate every program: the console's web domains (`ALCANTARA_OWN_ORIGINS`,
+ * comma-separated, when set, else DEFAULT_OWN_ORIGINS), plus, always, the pilot's PILOT_ORIGINS and the API's own
+ * origin (MCP_PUBLIC_ORIGIN: the MCP consent page, gaulatti/bastille#34, is served from it and posts its form back
+ * to it, and a same-origin request is not a cross-origin one).
+ */
 export function ownOrigins(
   environment: Record<string, string | undefined> = process.env,
 ): Set<string> {
@@ -36,6 +42,7 @@ export function ownOrigins(
   }
   return new Set<string>([
     MCP_PUBLIC_ORIGIN,
+    ...PILOT_ORIGINS,
     ...(configured.length > 0 ? configured : DEFAULT_OWN_ORIGINS),
   ]);
 }

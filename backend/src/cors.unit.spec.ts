@@ -1,5 +1,6 @@
 import {
   DEFAULT_OWN_ORIGINS,
+  PILOT_ORIGINS,
   corsOptions,
   getAllowedOrigins,
   ownOrigins,
@@ -26,35 +27,66 @@ const decide = (
 describe('own origins', () => {
   it("defaults to today's console and desktop origins, with the API's own", () => {
     expect([...ownOrigins({})].sort()).toEqual(
-      [MCP_PUBLIC_ORIGIN, ...DEFAULT_OWN_ORIGINS].sort(),
+      [MCP_PUBLIC_ORIGIN, ...PILOT_ORIGINS, ...DEFAULT_OWN_ORIGINS].sort(),
     );
     expect(DEFAULT_OWN_ORIGINS).toEqual([
       'https://alcantara.gaulatti.com',
       'https://alcantara.dev',
       'https://alcantara.gt',
+    ]);
+    expect(PILOT_ORIGINS).toEqual([
       'tauri://localhost',
       'http://tauri.localhost',
     ]);
   });
 
-  it('takes ALCANTARA_OWN_ORIGINS instead of the defaults, always keeping the API origin', () => {
+  it.each([
+    'https://console.example.test',
+    'https://alcantara.gaulatti.com',
+    'http://localhost:5173',
+  ])(
+    'always keeps the pilot origins, whatever ALCANTARA_OWN_ORIGINS says (%s)',
+    async (configured) => {
+      const environment = {
+        NODE_ENV: 'production',
+        ALCANTARA_OWN_ORIGINS: configured,
+      };
+      for (const origin of PILOT_ORIGINS) {
+        expect(ownOrigins(environment).has(origin)).toBe(true);
+        await expect(
+          decide(
+            environment,
+            origin,
+            '/program/fifthbell/scenes/1/activate',
+            'POST',
+          ),
+        ).resolves.toBe(true);
+        await expect(decide(environment, origin, '/scenes')).resolves.toBe(
+          true,
+        );
+      }
+    },
+  );
+
+  it("takes ALCANTARA_OWN_ORIGINS instead of the console's default domains, keeping the pilot and the API", () => {
     const own = ownOrigins({
       ALCANTARA_OWN_ORIGINS:
-        ' https://console.example.test , tauri://localhost ',
+        ' https://console.example.test , https://alcantara.dev ',
     });
     expect([...own].sort()).toEqual(
       [
         MCP_PUBLIC_ORIGIN,
+        ...PILOT_ORIGINS,
         'https://console.example.test',
-        'tauri://localhost',
+        'https://alcantara.dev',
       ].sort(),
     );
-    expect(own.has('https://alcantara.dev')).toBe(false);
+    expect(own.has('https://alcantara.gaulatti.com')).toBe(false);
   });
 
   it('keeps the defaults when ALCANTARA_OWN_ORIGINS is blank', () => {
     expect(
-      ownOrigins({ ALCANTARA_OWN_ORIGINS: ' , ' }).has('tauri://localhost'),
+      ownOrigins({ ALCANTARA_OWN_ORIGINS: ' , ' }).has('https://alcantara.gt'),
     ).toBe(true);
   });
 
