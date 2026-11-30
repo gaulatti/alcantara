@@ -70,6 +70,13 @@ describe('webrtc_create_invitation', () => {
       ctx,
     );
     expect(chosen.summary).toContain('slot 4');
+
+    // createInvitation keeps a program id's case (validProgramId only trims).
+    const cased = await tool.dryRun!(
+      { program_id: 'MAIN', display_name: 'Ada' } as never,
+      ctx,
+    );
+    expect(cased.summary).toContain('0 of 6 slots in use');
     expect(chosen.summary).toContain('valid 2 hour(s)');
   });
 

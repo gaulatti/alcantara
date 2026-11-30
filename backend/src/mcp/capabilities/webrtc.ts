@@ -128,7 +128,7 @@ export class WebrtcMcpTools {
         name: 'webrtc_create_invitation',
         title: 'Invite a guest to a program',
         description:
-          'The calls desk’s Invite: creates a guest invitation for a program on the first free slot of six (or slot_number), valid expires_in_hours (1 to 168, default 24), and answers its private guest link (guest_link) to you alone. Send the link only to the guest: anyone holding it can join the program room until it expires or is revoked. The link is never logged and cannot be read again; if it is lost, revoke the invitation (webrtc_revoke_invitation) and create a new one. Nothing goes on air: the guest waits in screening until admitted.',
+          'The calls desk’s Invite: creates a guest invitation for a program on the first free slot of six (or slot_number), valid expires_in_hours (1 to 168, default 24), and answers its private guest link (guest_link) to you alone. Send the link only to the guest: anyone holding it can join the program room until it expires or is revoked. The link is never logged and cannot be listed later (repeating the same call with the same idempotency_key within ten minutes returns it again, to you only); if it is lost, revoke the invitation (webrtc_revoke_invitation) and create a new one. Nothing goes on air: the guest waits in screening until admitted.',
         permission: permissions.operate,
         tier: 'A',
         shape: {
