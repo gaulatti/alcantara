@@ -8,8 +8,31 @@ export const MCP_PUBLIC_ORIGIN = 'https://api.alcantara.gaulatti.com';
 export const MCP_RESOURCE_URL = `${MCP_PUBLIC_ORIGIN}/mcp`;
 /** Where a browser opening /mcp is sent (bastille#35): the frontend's page. */
 export const MCP_CONNECT_PAGE_URL = 'https://alcantara.gaulatti.com/connect';
-/** The console origin a guest link opens (the frontend's PRODUCTION_ORIGIN). */
+/** The console origin a guest link opens when GUEST_LINK_ORIGIN is not set (the frontend's PRODUCTION_ORIGIN). */
 export const MCP_GUEST_LINK_ORIGIN = 'https://alcantara.gaulatti.com';
+
+/**
+ * The console origin a guest link opens: `GUEST_LINK_ORIGIN` (an http or
+ * https origin, nothing after it) when set, else MCP_GUEST_LINK_ORIGIN, so a
+ * local or staging backend answers links to its own console.
+ */
+export function guestLinkOrigin(
+  environment: Record<string, string | undefined> = process.env,
+): string {
+  const configured = environment.GUEST_LINK_ORIGIN?.trim();
+  if (!configured) return MCP_GUEST_LINK_ORIGIN;
+  let origin: string | undefined;
+  try {
+    const url = new URL(configured);
+    if (url.protocol === 'https:' || url.protocol === 'http:')
+      origin = url.origin;
+  } catch {
+    origin = undefined;
+  }
+  if (origin === undefined || origin !== configured.replace(/\/$/, ''))
+    throw new Error('GUEST_LINK_ORIGIN is not an http or https origin');
+  return origin;
+}
 export const MCP_RESOURCE_METADATA_URL = `${MCP_PUBLIC_ORIGIN}/.well-known/oauth-protected-resource`;
 export const MCP_REGISTRATION_URL = `${MCP_PUBLIC_ORIGIN}/register`;
 export const COGNITO_HOSTED_DOMAIN = 'https://buendia.gaulatti.com';

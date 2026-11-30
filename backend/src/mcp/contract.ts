@@ -40,6 +40,11 @@ export interface McpAuditDetails {
 export interface McpOutcome {
   result: unknown;
   audit: McpAuditDetails;
+  /**
+   * What a replay of the same idempotency key answers instead of `result`
+   * (gaulatti/alcantara#908: an invitation's id, never its guest link).
+   */
+  replay?: unknown;
 }
 
 export interface McpContext {

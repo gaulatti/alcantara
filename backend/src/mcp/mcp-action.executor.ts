@@ -325,7 +325,13 @@ export class McpActionExecutor implements McpActionExecutorContract {
           )
         : await work();
       // 8. store, after a successful run only
-      this.store.set(slot, hash, outcome.result, Date.now());
+      // A result that carries a credential stores what its replay may show instead.
+      this.store.set(
+        slot,
+        hash,
+        'replay' in outcome ? outcome.replay : outcome.result,
+        Date.now(),
+      );
       return {
         value: outcome.result,
         result: 'ok',

@@ -314,6 +314,26 @@ describe('McpActionExecutor', () => {
     });
   });
 
+  describe('replay of a result that carries a credential', () => {
+    it('answers the stored replay, not the first result, for the same key', async () => {
+      const w = fake('W');
+      const run = w.spec.run;
+      w.spec.run = async (args, ctx) => ({
+        ...(await run(args, ctx)),
+        replay: { done: 'withheld' },
+      });
+      const args = { idempotency_key: KEY, title: 't' };
+      await expect(executor.execute(w.spec, args, ctxFor())).resolves.toEqual({
+        done: 1,
+        title: 't',
+      });
+      await expect(executor.execute(w.spec, args, ctxFor())).resolves.toEqual({
+        done: 'withheld',
+      });
+      expect(w.runs).toHaveLength(1);
+    });
+  });
+
   describe('dry run', () => {
     it('writes nothing, returns the plan and the exact confirm string, and consumes nothing', async () => {
       const a = fake('A');

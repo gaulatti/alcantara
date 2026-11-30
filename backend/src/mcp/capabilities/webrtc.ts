@@ -9,7 +9,7 @@ import { McpToolError } from '../contract';
 import { identityOf } from './preferences';
 import { whyNot } from './on-air';
 import { actionSpec, present, programIdArg, readSpec } from './support';
-import { MCP_GUEST_LINK_ORIGIN } from '../mcp.constants';
+import { guestLinkOrigin } from '../mcp.constants';
 
 const permissions = ALCANTARA_PERMISSIONS.webrtc;
 
@@ -128,7 +128,7 @@ export class WebrtcMcpTools {
         name: 'webrtc_create_invitation',
         title: 'Invite a guest to a program',
         description:
-          'The calls desk’s Invite: creates a guest invitation for a program on the first free slot of six (or slot_number), valid expires_in_hours (1 to 168, default 24), and answers its private guest link (guest_link) to you alone. Send the link only to the guest: anyone holding it can join the program room until it expires or is revoked. The link is never logged and cannot be listed later (repeating the same call with the same idempotency_key within ten minutes returns it again, to you only); if it is lost, revoke the invitation (webrtc_revoke_invitation) and create a new one. Nothing goes on air: the guest waits in screening until admitted.',
+          'The calls desk’s Invite: creates a guest invitation for a program on the first free slot of six (or slot_number), valid expires_in_hours (1 to 168, default 24), and answers its private guest link (guest_link) to you alone. Send the link only to the guest: anyone holding it can join the program room until it expires or is revoked. The link is never logged and cannot be listed later (repeating the same call with the same idempotency_key answers the invitation without its link); if it is lost, revoke the invitation (webrtc_revoke_invitation) and create a new one. Nothing goes on air: the guest waits in screening until admitted.',
         permission: permissions.operate,
         tier: 'A',
         shape: {
@@ -173,10 +173,20 @@ export class WebrtcMcpTools {
         // The link the console builds (its origin and the invitation path); the bare token is not repeated.
         result: (raw) => {
           const created: Partial<Created> = { ...(raw as Created) };
-          const link = `${MCP_GUEST_LINK_ORIGIN}${created.invitationPath}`;
+          const link = `${guestLinkOrigin()}${created.invitationPath}`;
           delete created.invitation;
           delete created.invitationPath;
           return { ...created, guest_link: link };
+        },
+        // A replay of the same key answers the invitation, never its link again.
+        replay: (answered) => {
+          const invitation = { ...(answered as Record<string, unknown>) };
+          delete invitation.guest_link;
+          return {
+            ...invitation,
+            guest_link_withheld:
+              'The link is answered once. Revoke this invitation and create a new one if it was lost.',
+          };
         },
       }),
       actionSpec({

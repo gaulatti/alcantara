@@ -232,6 +232,8 @@ export interface ActionDef<S extends z.ZodRawShape, L> {
   run: (args: Args<S>, loaded: L, ctx: McpContext) => Promise<unknown>;
   /** The answer to return instead of the service's (when that is large). */
   result?: (raw: unknown, args: Args<S>) => unknown;
+  /** What a replay of the same idempotency key answers, when the answer itself must not be repeated. */
+  replay?: (answered: unknown) => unknown;
 }
 
 /**
@@ -281,9 +283,14 @@ export function actionSpec<S extends z.ZodRawShape, L>(
         throw new McpToolError('on_air', why);
       }
       const raw = await viaService(() => def.run(args, loaded, ctx));
+      const result = answer(
+        def.result ? def.result(raw, args) : raw,
+        def.untrusted,
+      );
       return {
-        result: answer(def.result ? def.result(raw, args) : raw, def.untrusted),
+        result,
         audit: { target: def.id(args, loaded) },
+        ...(def.replay ? { replay: def.replay(result) } : {}),
       };
     },
   } as McpToolSpec;

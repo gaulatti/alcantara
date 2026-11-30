@@ -1,6 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import type { McpContext } from '../contract';
-import { MCP_GUEST_LINK_ORIGIN } from '../mcp.constants';
+import { guestLinkOrigin, MCP_GUEST_LINK_ORIGIN } from '../mcp.constants';
 import { WebrtcMcpTools } from './webrtc';
 
 // gaulatti/alcantara#908: the calls desk's Invite as an MCP capability. The
@@ -108,6 +108,13 @@ describe('webrtc_create_invitation', () => {
     expect(result).not.toHaveProperty('invitationPath');
     // The guest's typed name is isolated as user text.
     expect(result.untrusted).toEqual({ displayName: 'Ada' });
+    // A replay of the same idempotency key answers the invitation, never its link.
+    expect(outcome.replay).toMatchObject({
+      id: '11111111-2222-3333-4444-555555555555',
+      slotNumber: 3,
+      guest_link_withheld: expect.stringContaining('Revoke'),
+    });
+    expect(JSON.stringify(outcome.replay)).not.toContain('fictional-secret');
     // The audit carries the program id only: never the link.
     expect(outcome.audit).toEqual({ target: 'main' });
     expect(JSON.stringify(outcome.audit)).not.toContain('fictional-secret');
@@ -122,4 +129,49 @@ describe('webrtc_create_invitation', () => {
       tool.run({ program_id: 'main', display_name: 'Ada' } as never, ctx),
     ).rejects.toMatchObject({ code: 'conflict' });
   });
+
+  it('builds the link on the configured console origin', async () => {
+    const { tool } = setup();
+    const previous = process.env.GUEST_LINK_ORIGIN;
+    process.env.GUEST_LINK_ORIGIN = 'http://localhost:5173';
+    try {
+      const outcome = await tool.run(
+        { program_id: 'main', display_name: 'Ada' } as never,
+        ctx,
+      );
+      expect((outcome.result as { guest_link: string }).guest_link).toMatch(
+        /^http:\/\/localhost:5173\/guest\//,
+      );
+    } finally {
+      if (previous === undefined) delete process.env.GUEST_LINK_ORIGIN;
+      else process.env.GUEST_LINK_ORIGIN = previous;
+    }
+  });
+});
+
+describe('guestLinkOrigin', () => {
+  it('defaults to the production console', () => {
+    expect(guestLinkOrigin({})).toBe(MCP_GUEST_LINK_ORIGIN);
+    expect(guestLinkOrigin({ GUEST_LINK_ORIGIN: '  ' })).toBe(
+      MCP_GUEST_LINK_ORIGIN,
+    );
+  });
+
+  it('takes a configured http or https origin, with or without a trailing slash', () => {
+    expect(
+      guestLinkOrigin({ GUEST_LINK_ORIGIN: 'https://staging.example.test/' }),
+    ).toBe('https://staging.example.test');
+    expect(
+      guestLinkOrigin({ GUEST_LINK_ORIGIN: 'http://localhost:5173' }),
+    ).toBe('http://localhost:5173');
+  });
+
+  it.each(['not a url', 'ftp://example.test', 'https://example.test/guest'])(
+    'refuses %s',
+    (value) => {
+      expect(() => guestLinkOrigin({ GUEST_LINK_ORIGIN: value })).toThrow(
+        'GUEST_LINK_ORIGIN is not an http or https origin',
+      );
+    },
+  );
 });
