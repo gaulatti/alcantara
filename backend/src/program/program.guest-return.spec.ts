@@ -332,7 +332,9 @@ describe('a held guest route when its scene leaves Program', () => {
     expect(removed.released).not.toHaveBeenCalled();
 
     const deleted = programService();
-    deleted.library.scene.findUnique.mockResolvedValue({ metadata: null });
+    deleted.library.scene.findUnique.mockResolvedValue({
+      metadata: null,
+    } as never);
     const updateMany = jest.fn(() => Promise.resolve({ count: 1 }));
     Object.assign(deleted.prisma.programState, { updateMany });
     Object.assign(deleted.target, {
