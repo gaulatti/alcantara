@@ -267,6 +267,34 @@ describe('a guest card: put on air and take off air', () => {
     expect(h.metrics.recordGuestOnAir).toHaveBeenCalledWith('put_on', 'failed');
   });
 
+  it('reuses the layout when a concurrent first Put on air created it first', async () => {
+    const h = harness({ active: null });
+    h.layoutApi.create.mockImplementationOnce(({ data }) => {
+      h.layouts.push({ id: 900, ...data });
+      return Promise.reject(
+        Object.assign(new Error('unique'), { code: 'P2002' }),
+      );
+    });
+    await h.service.set('main', '1', { onAir: true });
+    expect(h.sceneApi.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ layoutId: 900 }),
+      }),
+    );
+    expect(h.programs.activateScene).toHaveBeenCalled();
+  });
+
+  it('passes on any other layout failure', async () => {
+    const h = harness({ active: null });
+    h.layoutApi.create.mockImplementationOnce(() =>
+      Promise.reject(new Error('database down')),
+    );
+    await expect(h.service.set('main', '1', { onAir: true })).rejects.toThrow(
+      'database down',
+    );
+    expect(h.programs.activateScene).not.toHaveBeenCalled();
+  });
+
   it("builds in the program's team, under a layout name of its own", async () => {
     const h = harness({ teamId: 7 });
     await h.service.set('main', 1, on);

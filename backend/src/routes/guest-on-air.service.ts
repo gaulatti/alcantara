@@ -91,7 +91,7 @@ function guestSlotOf(scene: SceneRow): number | null {
 /**
  * One control per guest: put them on Program full frame, or take them off, without building a scene by hand. Under it
  * is an ordinary scene per program and slot, created when missing, and the ordinary scene TAKE with its readiness gate.
- * Audio routing is left as it is. Television only: a radio program has no scenes.
+ * Audio moves only where the guest's route has audio-follows-video on. Television only: a radio program has no scenes.
  */
 @Injectable()
 export class GuestOnAirService {
@@ -252,11 +252,21 @@ export class GuestOnAirService {
       teamId > 0
         ? `Guest full frame (built in, team ${teamId})`
         : 'Guest full frame (built in)';
+    // Two first Put on air clicks (two consoles, or MCP) can both miss the layout: the loser of the unique name reuses it.
     const layout =
       (await library.layout.findFirst({ where: { name } })) ??
-      (await library.layout.create({
-        data: { name, componentType: GUEST_COMPONENT, settings: '{}' },
-      }));
+      (await library.layout
+        .create({
+          data: { name, componentType: GUEST_COMPONENT, settings: '{}' },
+        })
+        .catch(async (error: unknown) => {
+          const existing =
+            (error as { code?: unknown } | null)?.code === 'P2002'
+              ? await library.layout.findFirst({ where: { name } })
+              : null;
+          if (!existing) throw error;
+          return existing;
+        }));
     const scene = await library.scene.create({
       data: {
         name: `Guest ${slot} full frame (${programId})`,

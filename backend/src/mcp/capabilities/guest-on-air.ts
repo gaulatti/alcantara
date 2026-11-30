@@ -28,7 +28,7 @@ export class GuestOnAirMcpTools {
         name: 'program_set_guest_on_air',
         title: 'Put a guest on Program, or take them off',
         description:
-          'on_air true takes a full-frame scene of that guest slot to Program (creating it if missing); the guest must be connected with video. on_air false returns to the scene that was on before, or goes off air. Audio routing is unchanged. Television programs only.',
+          'on_air true takes a full-frame scene of that guest slot to Program (creating it if missing); the guest must be connected with video. on_air false returns to the scene that was on before, or goes off air. Audio moves only where the route of that guest has audio-follows-video on. Television programs only.',
         permission: permissions.operate,
         tier: 'A',
         shape: {
