@@ -6,6 +6,8 @@
  */
 export const MCP_PUBLIC_ORIGIN = 'https://api.alcantara.gaulatti.com';
 export const MCP_RESOURCE_URL = `${MCP_PUBLIC_ORIGIN}/mcp`;
+/** Where a browser opening /mcp is sent (bastille#35): the frontend's page. */
+export const MCP_CONNECT_PAGE_URL = 'https://alcantara.gaulatti.com/connect';
 export const MCP_RESOURCE_METADATA_URL = `${MCP_PUBLIC_ORIGIN}/.well-known/oauth-protected-resource`;
 export const MCP_REGISTRATION_URL = `${MCP_PUBLIC_ORIGIN}/register`;
 export const COGNITO_HOSTED_DOMAIN = 'https://buendia.gaulatti.com';
