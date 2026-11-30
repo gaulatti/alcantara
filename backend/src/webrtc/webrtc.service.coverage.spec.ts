@@ -1539,7 +1539,7 @@ describe('WebrtcService coverage', () => {
       ).resolves.toEqual({
         programId: 'main',
         programRoutes: [],
-      pans: [],
+        pans: [],
         routes: [
           {
             participantIdentity: IDENTITY,
