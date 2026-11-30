@@ -274,6 +274,105 @@ describe('a held guest route when its scene leaves Program', () => {
     }
   });
 
+  it('goes back when the scene on air is removed from the program or deleted', async () => {
+    const removed = programService();
+    Object.assign(removed.target, {
+      programSceneInstantPlaybackByProgramId: new Map(),
+    });
+    removed.prisma.programState.findUnique.mockResolvedValue({
+      id: 5,
+      activeSceneId: 9,
+      stagedSceneId: 9,
+    } as never);
+    Object.assign(removed.prisma, {
+      programScene: { deleteMany: jest.fn(() => Promise.resolve()) },
+    });
+    await expect(removed.target.removeSceneFromProgram(9, 'main')).rejects.toBe(
+      removed.stop,
+    );
+    expect(removed.t.route.programVideo).toBe(false);
+
+    const deleted = programService();
+    const updateMany = jest.fn(() => Promise.resolve({ count: 0 }));
+    Object.assign(deleted.prisma.programState, { updateMany });
+    Object.assign(deleted.target, {
+      programSceneInstantPlaybackByProgramId: new Map(),
+      getProgramIdsByActiveScene: () => Promise.resolve(['main']),
+    });
+    await expect(deleted.target.clearActiveScene(9)).resolves.toEqual(['main']);
+    expect(deleted.t.route.programVideo).toBe(false);
+    expect(updateMany).toHaveBeenCalled();
+  });
+
+  it('writes no route and no transaction when the scene holds none', async () => {
+    const removed = programService();
+    removed.library.scene.findUnique.mockResolvedValue({ metadata: '{}' });
+    Object.assign(removed.target, {
+      programSceneInstantPlaybackByProgramId: new Map(),
+    });
+    const update = jest.fn(() => Promise.resolve());
+    removed.prisma.programState.findUnique.mockResolvedValue({
+      id: 5,
+      activeSceneId: 9,
+      stagedSceneId: 9,
+    } as never);
+    Object.assign(removed.prisma, {
+      programScene: { deleteMany: jest.fn(() => Promise.resolve()) },
+    });
+    Object.assign(removed.prisma.programState, { update });
+    await expect(removed.target.removeSceneFromProgram(9, 'main')).rejects.toBe(
+      removed.stop,
+    );
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 5 },
+      data: { activeSceneId: null, stagedSceneId: null },
+    });
+    expect(removed.prisma.$transaction).not.toHaveBeenCalled();
+    expect(removed.t.route.programVideo).toBe(true);
+    expect(removed.released).not.toHaveBeenCalled();
+
+    const deleted = programService();
+    deleted.library.scene.findUnique.mockResolvedValue({ metadata: null });
+    const updateMany = jest.fn(() => Promise.resolve({ count: 1 }));
+    Object.assign(deleted.prisma.programState, { updateMany });
+    Object.assign(deleted.target, {
+      programSceneInstantPlaybackByProgramId: new Map(),
+      getProgramIdsByActiveScene: () => Promise.resolve(['main']),
+    });
+    await expect(deleted.target.clearActiveScene(9)).resolves.toEqual(['main']);
+    expect(deleted.prisma.$transaction).not.toHaveBeenCalled();
+    expect(deleted.t.route.programVideo).toBe(true);
+    expect(updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a held route alone when only the staged scene is removed', async () => {
+    const h = programService();
+    Object.assign(h.target, {
+      programSceneInstantPlaybackByProgramId: new Map(),
+    });
+    const update = jest.fn(() => Promise.resolve());
+    h.prisma.programState.findUnique.mockResolvedValue({
+      id: 5,
+      activeSceneId: 1,
+      stagedSceneId: 9,
+    } as never);
+    Object.assign(h.prisma, {
+      programScene: { deleteMany: jest.fn(() => Promise.resolve()) },
+    });
+    Object.assign(h.prisma.programState, { update });
+    await expect(h.target.removeSceneFromProgram(9, 'main')).rejects.toBe(
+      h.stop,
+    );
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 5 },
+      data: { stagedSceneId: null },
+    });
+    expect(h.library.scene.findUnique).not.toHaveBeenCalled();
+    expect(h.prisma.$transaction).not.toHaveBeenCalled();
+    expect(h.t.route.programVideo).toBe(true);
+    expect(h.released).not.toHaveBeenCalled();
+  });
+
   it('does not fail a change that is already made when the tidying fails', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     for (const [tidyError, named] of [

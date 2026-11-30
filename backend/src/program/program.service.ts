@@ -3069,13 +3069,28 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     }
 
     if (state.activeSceneId === sceneId || state.stagedSceneId === sceneId) {
-      await this.prisma.programState.update({
-        where: { id: state.id },
-        data: {
-          ...(state.activeSceneId === sceneId ? { activeSceneId: null } : {}),
-          ...(state.stagedSceneId === sceneId ? { stagedSceneId: null } : {}),
+      // Removing the scene on air takes it off Program, so a guest route it holds goes back with it.
+      const leaving =
+        state.activeSceneId === sceneId
+          ? await this.heldRouteLeaving(normalizedProgramId, sceneId)
+          : null;
+      await this.changeProgramScene(
+        normalizedProgramId,
+        leaving,
+        async (tx) => {
+          await tx.programState.update({
+            where: { id: state.id },
+            data: {
+              ...(state.activeSceneId === sceneId
+                ? { activeSceneId: null }
+                : {}),
+              ...(state.stagedSceneId === sceneId
+                ? { stagedSceneId: null }
+                : {}),
+            },
+          });
         },
-      });
+      );
     }
 
     const updated = await this.getProgramStateWithScenes(normalizedProgramId);
@@ -4066,6 +4081,18 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     const programIds = await this.getProgramIdsByActiveScene(sceneId);
     if (programIds.length === 0) {
       return [];
+    }
+
+    // A deleted guest scene gives its route back first, in the same transaction as clearing its program.
+    for (const programId of programIds) {
+      const leaving = await this.heldRouteLeaving(programId, sceneId);
+      if (leaving)
+        await this.changeProgramScene(programId, leaving, async (tx) => {
+          await tx.programState.updateMany({
+            where: { programId, activeSceneId: sceneId },
+            data: { activeSceneId: null },
+          });
+        });
     }
 
     await this.prisma.programState.updateMany({
