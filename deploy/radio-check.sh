@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Post-deploy radio check on Cumulus (run by Backend Deploy through SSM): Alcántara's own output-confidence verdict
 # from its metrics. Passes on the first reading with no radio program silent while playback is expected and no
-# unrecovered dead air. Confidence needs a few samples after a restart, so it waits first. Prints no secret.
+# unrecovered dead air, and, when alcantara_radio_output_rms is reported, an output level at or above Alcántara's
+# audible threshold (0.001, AUDIO_THRESHOLD). Confidence needs a few samples after a restart, so it waits first.
+# Prints no secret.
 set -u
 wait_first="${1:-45}"
 attempts="${2:-8}"
@@ -12,17 +14,22 @@ if docker inspect alcantara-backend >/dev/null 2>&1; then
   [ -n "$port" ] || port=3006
 fi
 sleep "$wait_first"
-silent='' dead=''
+silent='' dead='' rms=''
 for attempt in $(seq 1 "$attempts"); do
   metrics="$(curl -fsS -m 10 -H "Authorization: Bearer $(cat "$token_file")" "http://127.0.0.1:$port/metrics" 2>/dev/null || true)"
   silent="$(printf '%s\n' "$metrics" | awk '$1 == "alcantara_radio_output_silent_programs" { print $2 }')"
   dead="$(printf '%s\n' "$metrics" | awk '$1 == "alcantara_radio_dead_air_unrecovered_programs" { print $2 }')"
-  echo "attempt $attempt: silent programs=${silent:-?} unrecovered dead air=${dead:-?}"
-  if [ "${silent:-x}" = 0 ] && [ "${dead:-x}" = 0 ]; then
+  rms="$(printf '%s\n' "$metrics" | awk '$1 == "alcantara_radio_output_rms" { print $2 }')"
+  level_ok=1
+  if [ -n "$rms" ]; then
+    awk -v level="$rms" 'BEGIN { exit !(level + 0 >= 0.001) }' || level_ok=0
+  fi
+  echo "attempt $attempt: silent programs=${silent:-?} unrecovered dead air=${dead:-?} output rms=${rms:-not reported}"
+  if [ "${silent:-x}" = 0 ] && [ "${dead:-x}" = 0 ] && [ "$level_ok" = 1 ]; then
     echo 'Radio output check passed'
     exit 0
   fi
   sleep 15
 done
-echo "Radio not confirmed audible after deploy: silent programs=${silent:-?} unrecovered dead air=${dead:-?}"
+echo "Radio not confirmed audible after deploy: silent programs=${silent:-?} unrecovered dead air=${dead:-?} output rms=${rms:-not reported}"
 exit 1
