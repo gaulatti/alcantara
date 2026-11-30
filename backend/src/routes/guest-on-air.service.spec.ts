@@ -127,6 +127,7 @@ function harness(
       return Promise.resolve();
     }),
     addSceneToProgram: jest.fn(() => Promise.resolve()),
+    onRouteReleased: jest.fn(),
   };
   const routes = {
     showPicture: jest.fn(() =>
@@ -137,6 +138,7 @@ function harness(
     ),
     restoreProgram: jest.fn(() => Promise.resolve()),
     followVideoAudio: jest.fn(() => Promise.resolve()),
+    announceRoute: jest.fn(() => Promise.resolve()),
   };
   const metrics = { recordGuestOnAir: jest.fn() };
   const service = new GuestOnAirService(
@@ -184,7 +186,6 @@ describe('a guest card: put on air and take off air', () => {
         programId: 'main',
         slot: 2,
         previousSceneId: 1,
-        route: null,
       },
     });
     expect(h.programs.addSceneToProgram).toHaveBeenCalledWith(built.id, 'main');
@@ -455,62 +456,34 @@ describe('a guest card: put on air and take off air', () => {
 describe('a guest held off Program by a route', () => {
   const held = { programVideo: false, programAudio: false };
 
-  it('gets the route back on Take off air', async () => {
+  const stored = (h: ReturnType<typeof harness>, id: number) =>
+    JSON.parse(h.scenes.find((scene) => scene.id === id)!.metadata!)
+      .builtInGuest.route as unknown;
+
+  it('is remembered on the guest scene, and never overwritten with nothing', async () => {
     const h = harness({ scenes: [row(1)], active: 1 });
     h.routes.showPicture.mockResolvedValueOnce(held);
     await h.service.set('main', 2, on);
-    await h.service.set('main', 2, off);
-    expect(h.routes.restoreProgram).toHaveBeenCalledWith(
-      'main',
-      'guest:2',
-      held,
-    );
-    // Once only: a later round that changed nothing restores nothing.
+    const guest = h.active()!;
+    expect(stored(h, guest)).toEqual(held);
+    // Already on Program, already shown: the stored route stays.
     await h.service.set('main', 2, on);
-    await h.service.set('main', 2, off);
-    expect(h.routes.restoreProgram).toHaveBeenCalledTimes(1);
+    expect(stored(h, guest)).toEqual(held);
+    // A route held again while they are on is remembered anew.
+    h.routes.showPicture.mockResolvedValueOnce({ ...held, programAudio: true });
+    await h.service.set('main', 2, on);
+    expect(stored(h, guest)).toEqual({ ...held, programAudio: true });
   });
 
-  it('gets it back too when another guest replaces them, or there is nothing to return to', async () => {
+  it('announces the routes a scene change puts back', async () => {
     const h = harness();
-    h.routes.showPicture.mockResolvedValueOnce(held);
-    await h.service.set('main', 1, on);
-    await h.service.set('main', 2, on);
-    expect(h.routes.restoreProgram).toHaveBeenCalledWith(
-      'main',
-      'guest:1',
-      held,
-    );
-    h.routes.showPicture.mockResolvedValueOnce(held);
-    await h.service.set('main', 2, on);
-    await h.service.set('main', 2, off);
-    expect(h.routes.restoreProgram).toHaveBeenCalledWith(
-      'main',
-      'guest:2',
-      held,
-    );
-  });
-
-  it('ignores a stored route that is not two flags', async () => {
-    const h = harness({
-      scenes: [
-        row(
-          4,
-          {
-            'webrtc-guest': { slotNumber: 1 },
-            builtInGuest: {
-              programId: 'main',
-              slot: 1,
-              route: { programVideo: false },
-            },
-          },
-          'webrtc-guest',
-        ),
-      ],
-      active: 4,
-    });
-    await h.service.set('main', 1, off);
-    expect(h.routes.restoreProgram).not.toHaveBeenCalled();
+    h.service.onModuleInit();
+    const listener = h.programs.onRouteReleased.mock.calls[0][0] as (
+      programId: string,
+      sourceKey: string,
+    ) => Promise<void>;
+    await listener('main', 'guest:1');
+    expect(h.routes.announceRoute).toHaveBeenCalledWith('main', 'guest:1');
   });
 
   it('never reaches air hidden: a refused TAKE or a failed route changes nothing', async () => {
@@ -636,6 +609,23 @@ describe('showing a routed guest again', () => {
       'main',
       expect.objectContaining({ type: 'routes_changed' }),
     );
+  });
+
+  it('announces a released route, when it still exists', async () => {
+    const some = build({ ...hidden, updatedAt: new Date(0) });
+    some.prisma.sourceRoute.findUnique.mockResolvedValue({
+      ...hidden,
+      sourceKey: 'guest:1',
+      updatedAt: new Date(0),
+    });
+    await some.service.announceRoute('main', 'guest:1');
+    expect(some.programs.broadcastUpdate).toHaveBeenCalledWith(
+      'main',
+      expect.objectContaining({ type: 'routes_changed' }),
+    );
+    const none = build(null);
+    await none.service.announceRoute('main', 'guest:1');
+    expect(none.programs.broadcastUpdate).not.toHaveBeenCalled();
   });
 
   it('puts back only what it turned on and nobody changed since', async () => {

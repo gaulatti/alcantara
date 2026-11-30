@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
 import { PrismaService } from '../prisma.service';
@@ -96,13 +97,20 @@ function isNotReady(error: ConflictException): boolean {
  * Audio moves only where the guest's route has audio-follows-video on. Television only: a radio program has no scenes.
  */
 @Injectable()
-export class GuestOnAirService {
+export class GuestOnAirService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly programs: ProgramService,
     private readonly routes: RoutesService,
     private readonly metrics: ManagedMetricsService,
   ) {}
+
+  /** A scene change puts a held route back by itself; this tells the streams about it. */
+  onModuleInit(): void {
+    this.programs.onRouteReleased((programId, sourceKey) =>
+      this.routes.announceRoute(programId, sourceKey),
+    );
+  }
 
   /** Which guest slot the scene on air carries, if any. */
   async get(programIdValue: unknown): Promise<GuestOnAirState> {
@@ -171,7 +179,7 @@ export class GuestOnAirService {
     // The route first, so the scene never reaches air with its guest hidden. It shows nowhere until the TAKE.
     const held = await this.routes.showPicture(programId, sourceKey);
     try {
-      await this.rememberRoute(programId, scene, held);
+      if (held) await this.rememberRoute(programId, scene, held);
       await this.programs.activateScene(scene.id, programId, null, {
         activeSceneId: active?.id ?? null,
       });
@@ -181,8 +189,6 @@ export class GuestOnAirService {
     }
     // Only now, with the scene on air, does audio that follows video reach Program.
     if (held) await this.routes.followVideoAudio(programId, sourceKey);
-    // The guest this one replaces gets their own route back.
-    if (active) await this.releaseRoute(programId, active);
   }
 
   private async rememberRoute(
@@ -201,21 +207,6 @@ export class GuestOnAirService {
         }),
       },
     });
-  }
-
-  /** Restores the route a built-in guest scene turned on, once that scene has left Program. */
-  private async releaseRoute(
-    programId: string,
-    scene: SceneRow,
-  ): Promise<void> {
-    const built = builtInOf(scene);
-    if (built?.programId !== programId || !built.route) return;
-    await this.routes.restoreProgram(
-      programId,
-      `guest:${built.slot}` as SourceKey,
-      built.route,
-    );
-    await this.rememberRoute(programId, scene, null);
   }
 
   /**
@@ -259,7 +250,6 @@ export class GuestOnAirService {
         });
       }
     }
-    await this.releaseRoute(programId, active);
   }
 
   private async read(programIdValue: unknown) {

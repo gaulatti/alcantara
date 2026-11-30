@@ -343,6 +343,16 @@ export class RoutesService implements OnModuleInit {
     await this.changed(programId, [row]);
   }
 
+  /** Announces a route that a scene change put back (see `releaseHeldRoute`). */
+  async announceRoute(programId: string, sourceKey: string): Promise<void> {
+    const row = await this.prisma.sourceRoute.findUnique({
+      where: { programId_sourceKey: { programId, sourceKey } },
+    });
+    if (!row) return;
+    this.metrics.recordRoutesChange('program_off');
+    await this.changed(programId, [row]);
+  }
+
   /** The fields a PATCH may set: booleans only, and a Program field only to false. */
   private changesOf(body: unknown): Partial<Record<RouteField, boolean>> {
     // Only after requireVersion, so the body is an object.

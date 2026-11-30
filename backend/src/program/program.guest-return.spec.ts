@@ -1,4 +1,5 @@
 import { ConflictException } from '@nestjs/common';
+import { heldRouteOf, releaseHeldRoute } from '../routes/held-route';
 import { ProgramService } from './program.service';
 
 type Scenes = Record<number, string | null>;
@@ -91,6 +92,7 @@ describe('a TAKE that names what it saw on air', () => {
       normalizeProgramId: (id: string) => id,
       assertSceneReadyForTake: () => Promise.resolve(),
       rememberSceneBeforeGuest: () => Promise.resolve(),
+      heldRouteLeaving: () => Promise.resolve(null),
     });
     return { target, prisma };
   }
@@ -110,5 +112,171 @@ describe('a TAKE that names what it saw on air', () => {
       expect.objectContaining({ where: { id: 5, activeSceneId: 1 } }),
     );
     expect(off.prisma.programState.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('a held guest route when its scene leaves Program', () => {
+  const held = { programVideo: false, programAudio: false };
+  const guestScene = {
+    builtInGuest: { programId: 'main', slot: 2, route: held },
+  };
+
+  /** A route in memory, written with the same where clauses as the database. */
+  function table(route: Record<string, boolean>) {
+    const tx = {
+      sourceRoute: {
+        updateMany: jest.fn(({ where, data }) => {
+          const matches = Object.entries(
+            where as Record<string, unknown>,
+          ).every(
+            ([key, value]) =>
+              ['programId', 'sourceKey'].includes(key) || route[key] === value,
+          );
+          if (matches) Object.assign(route, data);
+          return Promise.resolve({ count: matches ? 1 : 0 });
+        }),
+      },
+      programState: {
+        update: jest.fn(() => Promise.resolve()),
+        updateMany: jest.fn(() => Promise.resolve({ count: 1 })),
+      },
+    };
+    return { tx, route };
+  }
+
+  const release = async (
+    route: Record<string, boolean>,
+    before = held,
+  ): Promise<[boolean, Record<string, boolean>]> => {
+    const t = table(route);
+    const done = await releaseHeldRoute(
+      t.tx as never,
+      'main',
+      'guest:2',
+      before,
+    );
+    return [done, t.route];
+  };
+
+  it('is read only from a guest scene of this program that turned one on', () => {
+    expect(heldRouteOf(guestScene, 'main')).toEqual({
+      sourceKey: 'guest:2',
+      held,
+    });
+    expect(heldRouteOf(guestScene, 'other')).toBeNull();
+    expect(heldRouteOf({}, 'main')).toBeNull();
+    for (const route of [null, { programVideo: false }])
+      expect(
+        heldRouteOf(
+          { builtInGuest: { programId: 'main', slot: 2, route } },
+          'main',
+        ),
+      ).toBeNull();
+  });
+
+  it('puts back what Put on air moved and keeps what an operator changed', async () => {
+    const on = { programVideo: true, programAudio: true };
+    await expect(release({ ...on, audioFollowsVideo: true })).resolves.toEqual([
+      true,
+      { programVideo: false, programAudio: false, audioFollowsVideo: true },
+    ]);
+    // Audio does not follow video: the operator's audio is theirs.
+    await expect(release({ ...on, audioFollowsVideo: false })).resolves.toEqual(
+      [
+        true,
+        { programVideo: false, programAudio: true, audioFollowsVideo: false },
+      ],
+    );
+    // Already taken off Program by hand: nothing is written.
+    await expect(
+      release({
+        programVideo: false,
+        programAudio: true,
+        audioFollowsVideo: true,
+      }),
+    ).resolves.toMatchObject([false, { programAudio: true }]);
+    // Audio that was on before stays on.
+    await expect(
+      release(
+        { ...on, audioFollowsVideo: true },
+        { programVideo: false, programAudio: true },
+      ),
+    ).resolves.toMatchObject([true, { programAudio: true }]);
+    await expect(
+      release(
+        { ...on, audioFollowsVideo: true },
+        { programVideo: true, programAudio: true },
+      ),
+    ).resolves.toMatchObject([false, on]);
+  });
+
+  function programService(options: { failTidy?: boolean } = {}) {
+    const t = table({
+      programVideo: true,
+      programAudio: false,
+      audioFollowsVideo: false,
+    });
+    const library = {
+      scene: {
+        findUnique: jest.fn(() =>
+          Promise.resolve({ metadata: JSON.stringify(guestScene) }),
+        ),
+        update: jest.fn(() =>
+          options.failTidy
+            ? Promise.reject(new Error('database'))
+            : Promise.resolve(),
+        ),
+      },
+    };
+    const prisma = {
+      programState: {
+        findUnique: jest.fn(() =>
+          Promise.resolve({
+            id: 5,
+            type: 'tv',
+            activeSceneId: 9,
+            fadeToBlack: false,
+            scenes: [{ sceneId: 1 }],
+          }),
+        ),
+      },
+      $transaction: jest.fn((run: (tx: unknown) => unknown) => run(t.tx)),
+    };
+    const target = Object.create(ProgramService.prototype) as ProgramService;
+    const stop = new Error('after the write');
+    Object.assign(target, {
+      prisma,
+      normalizeProgramId: (id: string) => id,
+      assertSceneReadyForTake: () => Promise.resolve(),
+      rememberSceneBeforeGuest: () => Promise.resolve(),
+      programLibraryClient: () => Promise.resolve(library),
+      // What follows the write is the ordinary TAKE, covered elsewhere.
+      getProgramStateWithScenes: () => Promise.reject(stop),
+    });
+    const released = jest.fn(() => Promise.resolve());
+    target.onRouteReleased(released);
+    return { target, t, library, prisma, released, stop };
+  }
+
+  it('goes back in the same transaction as a strip TAKE and as going off air', async () => {
+    for (const change of [
+      (p: ProgramService) => p.activateScene(1, 'main'),
+      (p: ProgramService) => p.takeProgramOffAir('main'),
+    ]) {
+      const h = programService();
+      await expect(change(h.target)).rejects.toBe(h.stop);
+      expect(h.prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(h.t.route.programVideo).toBe(false);
+      expect(h.released).toHaveBeenCalledWith('main', 'guest:2');
+      expect(h.library.scene.update).toHaveBeenCalled();
+    }
+  });
+
+  it('does not fail a change that is already made when the tidying fails', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const h = programService({ failTidy: true });
+    await expect(h.target.takeProgramOffAir('main')).rejects.toBe(h.stop);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

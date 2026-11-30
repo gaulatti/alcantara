@@ -5,6 +5,11 @@ import {
 import { isDeployCandidate } from '../config/deploy-candidate';
 import type { SourceKey } from '../routes/routes.contract';
 import { TAKE_GATE, type TakeGate } from '../routes/take-gate';
+import {
+  heldRouteOf,
+  releaseHeldRoute,
+  type HeldRoute,
+} from '../routes/held-route';
 import { ModuleRef } from '@nestjs/core';
 import {
   BadRequestException,
@@ -3553,6 +3558,71 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private routeReleased?: (
+    programId: string,
+    sourceKey: string,
+  ) => Promise<void>;
+
+  /** Told after a TAKE or going off air put a held guest route back, to announce it. One listener. */
+  onRouteReleased(
+    listener: (programId: string, sourceKey: string) => Promise<void>,
+  ): void {
+    this.routeReleased = listener;
+  }
+
+  /** The route to put back when `sceneId` leaves Program: a guest scene's, if "Put on air" turned one on. */
+  private async heldRouteLeaving(programId: string, sceneId: number | null) {
+    if (sceneId === null) return null;
+    const library = await this.programLibraryClient(programId);
+    const scene = await library.scene.findUnique({
+      where: { id: sceneId },
+      select: { metadata: true },
+    });
+    const metadata = this.parseSceneMetadataRecord(scene?.metadata);
+    const found = heldRouteOf(metadata, programId);
+    return found ? { ...found, sceneId, metadata } : null;
+  }
+
+  /**
+   * Writes the scene change, and in the same transaction puts back the route the leaving guest scene turned on,
+   * however Program left it: its own button, a strip TAKE, a countdown or going off air.
+   */
+  private async changeProgramScene(
+    programId: string,
+    leaving: {
+      sourceKey: string;
+      held: HeldRoute;
+      sceneId: number;
+      metadata: Record<string, unknown>;
+    } | null,
+    write: (tx: Prisma.TransactionClient) => Promise<void>,
+  ): Promise<void> {
+    if (!leaving) return write(this.prisma);
+    const released = await this.prisma.$transaction(async (tx) => {
+      await write(tx);
+      return releaseHeldRoute(tx, programId, leaving.sourceKey, leaving.held);
+    });
+    // The scene is off Program and its route is back; what follows only tidies and announces.
+    try {
+      const library = await this.programLibraryClient(programId);
+      const built = leaving.metadata.builtInGuest as object;
+      await library.scene.update({
+        where: { id: leaving.sceneId },
+        data: {
+          metadata: JSON.stringify({
+            ...leaving.metadata,
+            builtInGuest: { ...built, route: null },
+          }),
+        },
+      });
+      if (released) await this.routeReleased?.(programId, leaving.sourceKey);
+    } catch (error) {
+      console.warn(
+        `Program ${programId}: announcing a released route failed (${error instanceof Error ? error.name : 'unknown'})`,
+      );
+    }
+  }
+
   private programChanged(): ConflictException {
     return new ConflictException({
       message: 'Program changed while you pressed: look again and retry',
@@ -3646,23 +3716,31 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
+    const leaving =
+      sceneId === state.activeSceneId
+        ? null
+        : await this.heldRouteLeaving(normalizedProgramId, state.activeSceneId);
+
     try {
       const data = {
         activeSceneId: sceneId,
         stagedSceneId: state.activeSceneId,
       };
-      if (expected) {
-        const written = await this.prisma.programState.updateMany({
-          where: { id: state.id, activeSceneId: expected.activeSceneId },
-          data,
-        });
-        if (written.count !== 1) throw this.programChanged();
-      } else {
-        await this.prisma.programState.update({
-          where: { id: state.id },
-          data,
-        });
-      }
+      await this.changeProgramScene(
+        normalizedProgramId,
+        leaving,
+        async (tx) => {
+          if (expected) {
+            const written = await tx.programState.updateMany({
+              where: { id: state.id, activeSceneId: expected.activeSceneId },
+              data,
+            });
+            if (written.count !== 1) throw this.programChanged();
+          } else {
+            await tx.programState.update({ where: { id: state.id }, data });
+          }
+        },
+      );
       this.metrics?.recordSceneHandoff('success');
     } catch (error) {
       this.metrics?.recordSceneHandoff('failure');
@@ -3789,18 +3867,21 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     }
 
     const offAir = { activeSceneId: null, fadeToBlack: false };
-    if (expected) {
-      const written = await this.prisma.programState.updateMany({
-        where: { id: state.id, activeSceneId: expected.activeSceneId },
-        data: offAir,
-      });
-      if (written.count !== 1) throw this.programChanged();
-    } else {
-      await this.prisma.programState.update({
-        where: { id: state.id },
-        data: offAir,
-      });
-    }
+    const leaving = await this.heldRouteLeaving(
+      normalizedProgramId,
+      state.activeSceneId,
+    );
+    await this.changeProgramScene(normalizedProgramId, leaving, async (tx) => {
+      if (expected) {
+        const written = await tx.programState.updateMany({
+          where: { id: state.id, activeSceneId: expected.activeSceneId },
+          data: offAir,
+        });
+        if (written.count !== 1) throw this.programChanged();
+      } else {
+        await tx.programState.update({ where: { id: state.id }, data: offAir });
+      }
+    });
     const updatedState =
       await this.getProgramStateWithScenes(normalizedProgramId);
 
