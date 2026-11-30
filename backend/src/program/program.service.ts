@@ -3788,14 +3788,19 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
       };
     }
 
-    if (expected && state.activeSceneId !== expected.activeSceneId) {
-      throw this.programChanged();
+    const offAir = { activeSceneId: null, fadeToBlack: false };
+    if (expected) {
+      const written = await this.prisma.programState.updateMany({
+        where: { id: state.id, activeSceneId: expected.activeSceneId },
+        data: offAir,
+      });
+      if (written.count !== 1) throw this.programChanged();
+    } else {
+      await this.prisma.programState.update({
+        where: { id: state.id },
+        data: offAir,
+      });
     }
-
-    await this.prisma.programState.update({
-      where: { id: state.id },
-      data: { activeSceneId: null, fadeToBlack: false },
-    });
     const updatedState =
       await this.getProgramStateWithScenes(normalizedProgramId);
 

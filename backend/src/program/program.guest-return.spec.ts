@@ -102,10 +102,13 @@ describe('a TAKE that names what it saw on air', () => {
     ).rejects.toThrow(ConflictException);
     expect(take.prisma.programState.update).not.toHaveBeenCalled();
 
-    const off = service(2);
+    const off = service(2, 0);
     await expect(
       off.target.takeProgramOffAir('main', { activeSceneId: 1 }),
     ).rejects.toThrow('Program changed');
+    expect(off.prisma.programState.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 5, activeSceneId: 1 } }),
+    );
     expect(off.prisma.programState.update).not.toHaveBeenCalled();
   });
 });

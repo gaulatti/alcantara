@@ -270,22 +270,27 @@ export class RoutesService implements OnModuleInit {
     };
   }
 
-  /** Puts a route's Program fields back as `showPicture` found them. */
+  /**
+   * Puts back what `showPicture` turned on, and nothing an operator changed since: only a field still holding the
+   * value written then. Audio was written only where it follows video, so otherwise it is never touched.
+   */
   async restoreProgram(
     programId: string,
     sourceKey: SourceKey,
-    flags: ProgramFlags,
+    held: ProgramFlags,
   ): Promise<void> {
     const current = await this.prisma.sourceRoute.findUnique({
       where: { programId_sourceKey: { programId, sourceKey } },
     });
-    if (!current) return;
+    if (!current?.programVideo) return;
     await this.writeProgram(
       programId,
       sourceKey,
       {
-        programVideo: flags.programVideo,
-        programAudio: flags.programAudio,
+        programVideo: held.programVideo,
+        ...(current.audioFollowsVideo && current.programAudio
+          ? { programAudio: held.programAudio }
+          : {}),
       },
       'program_off',
     );

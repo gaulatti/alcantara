@@ -2,7 +2,6 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
-  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
@@ -98,8 +97,6 @@ function isNotReady(error: ConflictException): boolean {
  */
 @Injectable()
 export class GuestOnAirService {
-  private readonly logger = new Logger(GuestOnAirService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly programs: ProgramService,
@@ -218,17 +215,32 @@ export class GuestOnAirService {
     await this.rememberRoute(programId, scene, null);
   }
 
+  /**
+   * Takes the guest off by returning to what was on before. It never cuts to black on a failure: Program is left as
+   * it is and the refusal says why. Black only where black was what was on before.
+   */
   private async takeOff(programIdValue: unknown, slot: number): Promise<void> {
     const { programId, active, assigned } = await this.read(programIdValue);
-    if (!active || sceneGuestSlot(active) !== slot) return;
+    if (!active || sceneGuestSlot(active) !== slot)
+      throw new ConflictException({
+        message:
+          'This guest is no longer on Program: someone else changed it. Nothing was done.',
+      });
     const built = builtInOf(active);
     if (built?.programId !== programId)
       throw new ConflictException({
         message: `This guest is on air through the scene "${active.name}". Take another scene to remove them.`,
       });
     const expected = { activeSceneId: active.id };
-    const previous = assigned.find((row) => row.id === built.previousSceneId);
-    if (previous) {
+    if (built.previousSceneId === null) {
+      await this.programs.takeProgramOffAir(programId, expected);
+    } else {
+      const previous = assigned.find((row) => row.id === built.previousSceneId);
+      if (!previous)
+        throw new ConflictException({
+          message:
+            'The scene from before is no longer on this program. Take another scene to remove the guest.',
+        });
       try {
         await this.programs.activateScene(
           previous.id,
@@ -236,19 +248,14 @@ export class GuestOnAirService {
           null,
           expected,
         );
-        await this.releaseRoute(programId, active);
-        return;
       } catch (error) {
-        // Only a refusal of the scene from before (a source in it is gone) ends in black, so the guest still comes
-        // off. A changed Program or a failure leaves Program as it is and says so.
         if (!(error instanceof ConflictException && isNotReady(error)))
           throw error;
-        this.logger.warn(
-          `Program ${programId} could not return to its previous scene; going off air`,
-        );
+        throw new ConflictException({
+          message: `"${previous.name}" is not ready to go back on air. Program is unchanged: take another scene.`,
+        });
       }
     }
-    await this.programs.takeProgramOffAir(programId, expected);
     await this.releaseRoute(programId, active);
   }
 

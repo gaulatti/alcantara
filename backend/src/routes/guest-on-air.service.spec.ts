@@ -228,17 +228,14 @@ describe('a guest card: put on air and take off air', () => {
   const notReady = () =>
     new ConflictException({ message: 'not ready', checks: [] });
 
-  it('goes off air only when a source of the scene from before is not ready', async () => {
+  it('never cuts to black on a failure to go back', async () => {
     const h = harness({ scenes: [row(1)], active: 1 });
     await h.service.set('main', 1, on);
+    const guest = h.active();
     h.programs.activateScene.mockRejectedValueOnce(notReady());
-    await h.service.set('main', 1, off);
-    expect(h.programs.takeProgramOffAir).toHaveBeenCalled();
-  });
-
-  it('leaves Program as it is when the return fails for another reason', async () => {
-    const h = harness({ scenes: [row(1)], active: 1 });
-    await h.service.set('main', 1, on);
+    await expect(h.service.set('main', 1, off)).rejects.toThrow(
+      '"Scene 1" is not ready',
+    );
     for (const failure of [
       new ConflictException({ message: 'Program changed' }),
       new ConflictException('plain'),
@@ -247,6 +244,17 @@ describe('a guest card: put on air and take off air', () => {
       h.programs.activateScene.mockRejectedValueOnce(failure);
       await expect(h.service.set('main', 1, off)).rejects.toBe(failure);
     }
+    expect(h.programs.takeProgramOffAir).not.toHaveBeenCalled();
+    expect(h.active()).toBe(guest);
+  });
+
+  it('leaves Program alone when the scene from before is gone', async () => {
+    const h = harness({ scenes: [row(1)], active: 1 });
+    await h.service.set('main', 1, on);
+    h.scenes.splice(0, 1);
+    await expect(h.service.set('main', 1, off)).rejects.toThrow(
+      'no longer on this program',
+    );
     expect(h.programs.takeProgramOffAir).not.toHaveBeenCalled();
   });
 
@@ -283,9 +291,11 @@ describe('a guest card: put on air and take off air', () => {
     );
   });
 
-  it('leaves Program alone when taking off a guest who is not on it', async () => {
+  it('says so, and changes nothing, when the guest is no longer on Program', async () => {
     const h = harness({ scenes: [row(1)], active: 1 });
-    await h.service.set('main', 1, off);
+    await expect(h.service.set('main', 1, off)).rejects.toThrow(
+      'no longer on Program',
+    );
     expect(h.programs.takeProgramOffAir).not.toHaveBeenCalled();
     expect(h.programs.activateScene).not.toHaveBeenCalled();
   });
@@ -577,16 +587,32 @@ describe('showing a routed guest again', () => {
     );
   });
 
-  it('puts the route back as it was, and only a route that exists', async () => {
-    const h = build({ ...hidden, programVideo: true, programAudio: true });
-    const before = { programVideo: false, programAudio: false };
-    await h.service.restoreProgram('main', 'guest:1', before);
-    expect(h.prisma.sourceRoute.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: before }),
-    );
-    const none = build(null);
-    await none.service.restoreProgram('main', 'guest:1', before);
-    expect(none.prisma.sourceRoute.update).not.toHaveBeenCalled();
+  it('puts back only what it turned on and nobody changed since', async () => {
+    const before = { programVideo: false, programAudio: true };
+    const restored = async (current: Record<string, unknown> | null) => {
+      const h = build(current);
+      await h.service.restoreProgram('main', 'guest:1', before);
+      return h.prisma.sourceRoute.update.mock.calls[0]?.[0].data;
+    };
+    // Audio does not follow video: the operator's audio stays as it is.
+    await expect(restored({ ...hidden, programVideo: true })).resolves.toEqual({
+      programVideo: false,
+    });
+    // It follows, and still holds what was written: both go back.
+    const following = {
+      ...hidden,
+      programVideo: true,
+      programAudio: true,
+      audioFollowsVideo: true,
+    };
+    await expect(restored(following)).resolves.toEqual(before);
+    // The operator muted it since: left muted.
+    await expect(
+      restored({ ...following, programAudio: false }),
+    ).resolves.toEqual({ programVideo: false });
+    // The picture was already taken off, or there is no route: nothing is written.
+    await expect(restored(hidden)).resolves.toBeUndefined();
+    await expect(restored(null)).resolves.toBeUndefined();
   });
 
   it('writes nothing for a source that already shows', async () => {
