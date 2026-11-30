@@ -817,7 +817,7 @@ it("asks for a second confirmation before talking to a guest cued live", async (
   await screen.findByText("Ada", { selector: "h3" });
   expect(within(card()).getByText("Live · cued")).toBeVisible();
   expect(screen.getByText("1 cued live")).toBeVisible();
-  expect(await within(card()).findByText(/on the output only through a scene/)).toBeVisible();
+  expect(await within(card()).findByText(/Press Put on air to show them on Program/)).toBeVisible();
   expect(button(/Hold · talk/)).toBeDisabled();
   expect(within(card()).getByText("Allow private talk while live (never on air)").closest("label")).toHaveAttribute("title", "Talkback reaches only this guest. It never goes to air.");
   fireEvent.click(within(card()).getByRole("checkbox", { name: "Allow private talk while live (never on air)" }));
@@ -831,7 +831,7 @@ it("asks for a second confirmation before talking to a guest cued live", async (
 // alcantara#875: on a radio show a cued guest is on the air, and the strip must not say otherwise.
 it.each([
   ["radio", "Cued live: they go out on the radio until you wrap or stand them by."],
-  ["both", "Cued live: they go out on the radio. On television they appear only through a scene that carries them."],
+  ["both", "Cued live: they go out on the radio. For television, press Put on air."],
   [undefined, "Sent the live cue."],
 ])("says where a guest cued live goes out on a %s show", async (type, note) => {
   participants = [
@@ -1206,3 +1206,42 @@ it("mounts the routes panel for the shown program, operable with the program's o
   expect(panel?.getAttribute("data-program")).toBe(shown.program);
   expect(panel?.getAttribute("data-can-operate")).toBe(String(permissions.operate && !permissions.loading));
 });
+
+// One control puts a guest on Program and takes them off, on a show with a picture.
+it("puts a guest on air with one click and takes them off with another", async () => {
+  participants = [participant()];
+  let on: Array<{ slot: number; builtIn: boolean; sceneName: string }> = [];
+  const calls = serve({
+    "GET /program/main show/control/state": () => Response.json({ type: "tv" }),
+    "GET /program/main show/guest-on-air": () => Response.json({ guests: on }),
+    "PUT /program/main show/guest-on-air/1": () => {
+      on = on.length ? [] : [{ slot: 1, builtIn: true, sceneName: "Guest 1" }];
+      return Response.json({ guests: on });
+    },
+  });
+  render(<CallsRoute />);
+  await screen.findByText("Ada", { selector: "h3" });
+  fireEvent.click(await within(card()).findByRole("button", { name: "Put on air" }));
+  expect(await within(card()).findByText("On Program now")).toBeVisible();
+  fireEvent.click(within(card()).getByRole("button", { name: "Take off air" }));
+  expect(await within(card()).findByRole("button", { name: "Put on air" })).toBeVisible();
+  expect(calls.filter((call) => call.url.endsWith("/guest-on-air/1"))).toHaveLength(2);
+});
+
+it("names the composed scene that carries a guest, and what stopped a click", async () => {
+  participants = [participant()];
+  let carried = true;
+  serve({
+    "GET /program/main show/control/state": () => Response.json({ type: "both" }),
+    "GET /program/main show/guest-on-air": () =>
+      Response.json({ guests: carried ? [{ slot: 1, builtIn: false, sceneName: "Interview" }] : [] }),
+    "PUT /program/main show/guest-on-air/1": () => new Response("no", { status: 500 }),
+  });
+  render(<CallsRoute />);
+  await screen.findByText("Ada", { selector: "h3" });
+  expect(await within(card()).findByText(/On Program in “Interview”/)).toBeVisible();
+  carried = false;
+  await waitFor(() => expect(within(card()).getByRole("button", { name: "Put on air" })).toBeEnabled(), { timeout: 4000 });
+  fireEvent.click(within(card()).getByRole("button", { name: "Put on air" }));
+  expect(await within(card()).findByText("That did not work. Try again.")).toBeVisible();
+}, 10000);

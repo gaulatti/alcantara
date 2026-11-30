@@ -19,6 +19,7 @@ import { HeadphonesToggle } from '../components/LocalAudioGuard';
 import { callFailureReason, roomIcePath, type CallFailure, type IcePath } from '../utils/callTelemetry';
 import { useGuestSolo } from '../components/calls/useGuestSolo';
 import { useGuestPan } from '../components/calls/useGuestPan';
+import { useGuestOnAir } from '../components/calls/useGuestOnAir';
 import { guestSourceKey, panOf } from '../models/pan';
 import { currentCue, deskSlots, emptySlotLabel, stripState, type Cue, type CueState } from '../utils/callerDesk';
 import '../components/CallerDesk.css';
@@ -72,6 +73,12 @@ type Participant = {
 };
 // Whether the studio sends the return to guests: a return router publishing mix-minus tracks is in the room.
 type RoomReturn = { returnSending: boolean; returnParticipant: string | null };
+
+/** A guest card's Program state: off, on through the built-in scene (`scene: null`), or on in a composed scene. */
+function airOf(guests: ReadonlyArray<{ slot: number; builtIn: boolean; sceneName: string }>, slot: number) {
+  const found = guests.find((guest) => guest.slot === slot);
+  return found ? { scene: found.builtIn ? null : found.sceneName } : null;
+}
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: 'Guest Calls - Alcántara' }];
@@ -148,6 +155,7 @@ function CallsDesk({ programId }: { programId: string }) {
       cancelled = true;
     };
   }, [programId]);
+  const onProgram = useGuestOnAir(programId, programType === 'tv' || programType === 'both');
   // When the desk last heard from the API, and how many polls in a row have failed since: a waiting guest must never
   // sit unseen behind a desk that silently stopped updating.
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
@@ -634,6 +642,17 @@ function CallsDesk({ programId }: { programId: string }) {
                     onSolo={() => solo.toggle(participant.identity)}
                     pan={panOf(guestPan.pans, guestSourceKey(participant.slotNumber))}
                     onPan={(value) => void guestPan.setPan(guestSourceKey(participant.slotNumber), value)}
+                    returnRunning={roomReturn?.returnSending}
+                    air={
+                      programType === 'tv' || programType === 'both'
+                        ? {
+                            on: airOf(onProgram.guests, participant.slotNumber),
+                            pending: onProgram.pending !== null,
+                            error: onProgram.errors.get(participant.slotNumber) ?? null,
+                            onToggle: (onAir) => void onProgram.set(participant.slotNumber, onAir)
+                          }
+                        : undefined
+                    }
                   />
                 );
               })

@@ -22,6 +22,8 @@ For one operator running a show alone. Labels are the words on screen, spelled a
 
 6. **Cue live.** Press **Cue live**, then press it again (or Space). The button keeps its place while armed. The cue line reads **Cue · live**, and the guest's page shows **You're on air** in a large red banner. Air follows about **6 seconds** after the cue (measured at 5.67 to 6.15 s), so cue a beat early.
 
+   - **On a television show, press Put on air** on their strip. That one click puts the guest on Program, full frame; **Take off air** removes them and returns to what was on before. No scene has to be built. The cue tells the guest; Put on air is what viewers see.
+
 7. **Mic on air for yourself.** Press **Mic on air**, on the radio desk's top strip or on `/calls`. It turns to **ON AIR · Mic on air**, and every page's header shows **Mic on air** with an **Off** button, so you can go back to the desk and watch the clock while you talk.
    - It comes off air when you press it again or press **Off**, when you switch shows, or when you sign out. Moving between console pages does not turn it off.
    - **While your mic is live the desk is quiet.** **Listen** is muted and says **Muted while your mic is live**. Every **PFL**, sounder pre-listen, **Preview locally** and waiting guest's **Talk privately** audio is muted too, because speakers would feed back into your mic.

@@ -428,6 +428,9 @@ export const ROUTES_CHANGE_ACTIONS = new Set([
   'take',
   'take_refused',
 ]);
+/** A guest card's "Put on air" and "Take off air". */
+export const GUEST_ON_AIR_ACTIONS = new Set(['put_on', 'take_off']);
+export const GUEST_ON_AIR_RESULTS = new Set(['success', 'refused', 'failed']);
 /** gaulatti/alcantara#903: the return router's two audio buses. */
 export const AUDIO_BUSES = new Set(['program', 'preview']);
 export const ROUTES_TAKE_GATE_RESULTS = new Set([
@@ -457,6 +460,7 @@ export class ManagedMetricsService {
   private readonly operatorChangeRecords: Counter<string>;
   private readonly rundownRecoveries: Counter<'result'>;
   private readonly routesChanges: Counter<'action'>;
+  private readonly guestOnAir: Counter<'action' | 'result'>;
   private readonly audioBusSources: Gauge<'bus'>;
   private readonly routesTakeGate: Counter<'result'>;
   private readonly recipeExpansions: Counter<string>;
@@ -618,6 +622,15 @@ export class ManagedMetricsService {
     });
     for (const action of ROUTES_CHANGE_ACTIONS)
       this.routesChanges.inc({ action }, 0);
+    this.guestOnAir = new Counter({
+      name: 'alcantara_guest_on_air_total',
+      help: "A guest card's one-click control, by action (put_on, take_off) and result: success, refused (the guest is not ready, a radio program, or a composed scene carries them) or failed. Exposed from 0.",
+      labelNames: ['action', 'result'],
+      registers: [this.registry],
+    });
+    for (const action of GUEST_ON_AIR_ACTIONS)
+      for (const result of GUEST_ON_AIR_RESULTS)
+        this.guestOnAir.inc({ action, result }, 0);
     this.routesTakeGate = new Counter({
       name: 'alcantara_routes_take_gate_total',
       help: "The TAKE gate's answer per source on a routes TAKE (gaulatti/alcantara#899): ready, not_ready, or unchecked (no readiness check bound yet, #8). Exposed from 0.",
@@ -1100,6 +1113,13 @@ export class ManagedMetricsService {
 
   recordRoutesChange(action: string): void {
     this.routesChanges.inc({ action: bounded(action, ROUTES_CHANGE_ACTIONS) });
+  }
+
+  recordGuestOnAir(action: string, result: string): void {
+    this.guestOnAir.inc({
+      action: bounded(action, GUEST_ON_AIR_ACTIONS),
+      result: bounded(result, GUEST_ON_AIR_RESULTS),
+    });
   }
 
   setAudioBusSources(bus: string, count: number): void {

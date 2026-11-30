@@ -2,9 +2,12 @@ import { Module } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
 import { ProgramModule } from '../program/program.module';
 import { WebrtcModule } from '../webrtc/webrtc.module';
+import { GuestOnAirController } from './guest-on-air.controller';
+import { GuestOnAirService } from './guest-on-air.service';
 import { RoutesController } from './routes.controller';
 import { RoutesService } from './routes.service';
 import { RoutesMcpTools } from '../mcp/capabilities/routes';
+import { GuestOnAirMcpTools } from '../mcp/capabilities/guest-on-air';
 import { TakeGateModule } from './take-gate.module';
 
 /**
@@ -13,8 +16,14 @@ import { TakeGateModule } from './take-gate.module';
  */
 @Module({
   imports: [TakeGateModule, ProgramModule, WebrtcModule],
-  controllers: [RoutesController],
-  providers: [RoutesService, PrismaService, RoutesMcpTools],
+  controllers: [RoutesController, GuestOnAirController],
+  providers: [
+    RoutesService,
+    GuestOnAirService,
+    PrismaService,
+    RoutesMcpTools,
+    GuestOnAirMcpTools,
+  ],
   exports: [TakeGateModule, RoutesService],
 })
 export class RoutesModule {}

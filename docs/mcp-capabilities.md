@@ -954,6 +954,17 @@ because taking a source off Program or a TAKE changes what is on air at once. Th
 | `program_update_route` | `alcantara:program:operate` | A | Sets a source's Preview video or audio, or audio-follow-video, or takes it off Program. Program can only be set to false here; only a TAKE puts a source on Program. |
 | `program_take_routes` | `alcantara:program:operate` | A | Copies Preview into Program for the listed sources, or for every source with a Preview field on. All or none: the TAKE gate is asked first, and one source not ready refuses the whole TAKE. |
 
+## A guest's Put on air
+
+File: `backend/src/mcp/capabilities/guest-on-air.ts`, registered in `RoutesModule`. The one control on each guest card:
+`GET /program/:programId/guest-on-air` and `PUT /program/:programId/guest-on-air/:slot` with `{"onAir": true|false}`.
+See `docs/calls.md`.
+
+| Capability | Permission | Tier | What it does |
+|---|---|---|---|
+| `program_get_guest_on_air` | `alcantara:program:read` | R | The guest slot the scene on air carries, if any, and whether it is the built-in full-frame scene. |
+| `program_set_guest_on_air` | `alcantara:program:operate` | A | Puts a guest on Program full frame (the scene is created if missing, and the TAKE gate applies), or takes them off. |
+
 ## Stereo pan (#902)
 
 Parity with the HTTP pan store. Permissions match the HTTP routes: `program.read` to read, `program.operate` to write. Out-of-range pan and malformed source keys are refused as `invalid`.

@@ -1,0 +1,433 @@
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { ManagedMetricsService } from '../observability/managed-metrics.service';
+import type { PrismaService } from '../prisma.service';
+import type { ProgramService } from '../program/program.service';
+import { GuestOnAirMcpTools } from '../mcp/capabilities/guest-on-air';
+import { GuestOnAirController } from './guest-on-air.controller';
+import { GuestOnAirService } from './guest-on-air.service';
+import { RoutesService } from './routes.service';
+
+interface Row {
+  id: number;
+  name: string;
+  metadata: string | null;
+  externalSourceId: null;
+  layout: { componentType: string };
+}
+
+const row = (
+  id: number,
+  metadata: Record<string, unknown> | null = null,
+  componentType = 'ticker',
+): Row => ({
+  id,
+  name: `Scene ${id}`,
+  metadata: metadata ? JSON.stringify(metadata) : null,
+  externalSourceId: null,
+  layout: { componentType },
+});
+
+const composedGuest = (id: number, slot: number) =>
+  row(id, { 'webrtc-guest': { slotNumber: slot } }, 'webrtc-guest,ticker');
+
+/** A program in memory: what is on air, what is assigned, and the layouts and scenes written. */
+function harness(
+  options: {
+    type?: string;
+    scenes?: Row[];
+    active?: number | null;
+    teamId?: number | null;
+    missing?: boolean;
+  } = {},
+) {
+  const scenes = [...(options.scenes ?? [])];
+  const layouts: Array<{ id: number; name: string; componentType: string }> =
+    [];
+  let active = options.active ?? null;
+  let nextId = 100;
+  const sceneApi = {
+    update: jest.fn(({ where, data }) => {
+      Object.assign(scenes.find((s) => s.id === where.id)!, data);
+      return Promise.resolve();
+    }),
+    create: jest.fn(({ data }) => {
+      const layout = layouts.find((l) => l.id === data.layoutId)!;
+      const created = {
+        id: ++nextId,
+        name: data.name,
+        metadata: data.metadata,
+        externalSourceId: null,
+        layout,
+      };
+      scenes.push(created);
+      return Promise.resolve(created);
+    }),
+  };
+  const layoutApi = {
+    findFirst: jest.fn(({ where }) =>
+      Promise.resolve(layouts.find((l) => l.name === where.name) ?? null),
+    ),
+    create: jest.fn(({ data }) => {
+      const created = { id: ++nextId, ...data };
+      layouts.push(created);
+      return Promise.resolve(created);
+    }),
+  };
+  const team = options.teamId ?? null;
+  const prisma = {
+    programState: {
+      findUnique: jest.fn(() =>
+        Promise.resolve(
+          options.missing
+            ? null
+            : {
+                type: options.type ?? 'tv',
+                activeScene: scenes.find((s) => s.id === active) ?? null,
+                scenes: scenes.map((scene) => ({ scene })),
+              },
+        ),
+      ),
+    },
+    program: {
+      findUnique: jest.fn(() =>
+        Promise.resolve(team === null ? null : { teamId: team }),
+      ),
+    },
+    scene: sceneApi,
+    layout: layoutApi,
+    $extends: jest.fn(() => ({ scene: sceneApi, layout: layoutApi })),
+  };
+  const programs = {
+    activateScene: jest.fn((id: number) => {
+      active = id;
+      return Promise.resolve();
+    }),
+    takeProgramOffAir: jest.fn(() => {
+      active = null;
+      return Promise.resolve();
+    }),
+    addSceneToProgram: jest.fn(() => Promise.resolve()),
+  };
+  const routes = { showPicture: jest.fn(() => Promise.resolve()) };
+  const metrics = { recordGuestOnAir: jest.fn() };
+  const service = new GuestOnAirService(
+    prisma as unknown as PrismaService,
+    programs as unknown as ProgramService,
+    routes as unknown as RoutesService,
+    metrics as unknown as ManagedMetricsService,
+  );
+  return {
+    service,
+    programs,
+    routes,
+    metrics,
+    scenes,
+    layouts,
+    sceneApi,
+    layoutApi,
+    active: () => active,
+    setActive: (id: number | null) => (active = id),
+  };
+}
+
+const on = { onAir: true };
+const off = { onAir: false };
+
+describe('a guest card: put on air and take off air', () => {
+  it('builds a full-frame scene for the slot, takes it, and shows the picture', async () => {
+    const h = harness({ scenes: [row(1)], active: 1 });
+    const state = await h.service.set('main', '2', on);
+
+    expect(h.layouts).toEqual([
+      expect.objectContaining({
+        name: 'Guest full frame (built in)',
+        componentType: 'webrtc-guest',
+      }),
+    ]);
+    const built = h.scenes[1];
+    expect(JSON.parse(built.metadata!)).toEqual({
+      'webrtc-guest': {
+        slotNumber: 2,
+        objectFit: 'cover',
+        showStatus: false,
+      },
+      builtInGuest: { programId: 'main', slot: 2, previousSceneId: 1 },
+    });
+    expect(h.programs.addSceneToProgram).toHaveBeenCalledWith(built.id, 'main');
+    expect(h.programs.activateScene).toHaveBeenCalledWith(
+      built.id,
+      'main',
+      null,
+    );
+    expect(h.routes.showPicture).toHaveBeenCalledWith('main', 'guest:2');
+    expect(state).toEqual({
+      programId: 'main',
+      guests: [
+        { slot: 2, builtIn: true, sceneId: built.id, sceneName: built.name },
+      ],
+    });
+    expect(h.metrics.recordGuestOnAir).toHaveBeenCalledWith(
+      'put_on',
+      'success',
+    );
+  });
+
+  it('takes them off again to the scene that was on before', async () => {
+    const h = harness({ scenes: [row(1)], active: 1 });
+    await h.service.set('main', 1, on);
+    const state = await h.service.set('main', 1, off);
+    expect(h.active()).toBe(1);
+    expect(state.guests).toEqual([]);
+    expect(h.programs.takeProgramOffAir).not.toHaveBeenCalled();
+  });
+
+  it('goes off air when nothing was on before', async () => {
+    const h = harness();
+    await h.service.set('main', 1, on);
+    await h.service.set('main', 1, off);
+    expect(h.programs.takeProgramOffAir).toHaveBeenCalledWith('main');
+    expect(h.active()).toBeNull();
+  });
+
+  it('goes off air when the scene from before can no longer be taken', async () => {
+    const h = harness({ scenes: [row(1)], active: 1 });
+    await h.service.set('main', 1, on);
+    h.programs.activateScene.mockRejectedValueOnce(new ConflictException());
+    await h.service.set('main', 1, off);
+    expect(h.programs.takeProgramOffAir).toHaveBeenCalled();
+    // And for a failure that is not an Error.
+    await h.service.set('main', 1, on);
+    h.setActive(h.scenes[1].id);
+    h.scenes[1].metadata = JSON.stringify({
+      'webrtc-guest': { slotNumber: 1 },
+      builtInGuest: { programId: 'main', slot: 1, previousSceneId: 1 },
+    });
+    h.programs.activateScene.mockRejectedValueOnce('gone');
+    await h.service.set('main', 1, off);
+    expect(h.programs.takeProgramOffAir).toHaveBeenCalledTimes(2);
+  });
+
+  it('reuses the slot scene, and a second guest keeps the first return point', async () => {
+    const h = harness({ scenes: [row(1)], active: 1 });
+    await h.service.set('main', 1, on);
+    await h.service.set('main', 2, on);
+    await h.service.set('main', 2, off);
+    expect(h.active()).toBe(1);
+    await h.service.set('main', 1, on);
+    expect(h.sceneApi.create).toHaveBeenCalledTimes(2);
+    expect(h.layoutApi.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not take again a guest already on Program', async () => {
+    const h = harness({ scenes: [composedGuest(5, 3)], active: 5 });
+    const state = await h.service.set('main', 3, on);
+    expect(h.programs.activateScene).not.toHaveBeenCalled();
+    expect(h.routes.showPicture).toHaveBeenCalledWith('main', 'guest:3');
+    expect(state.guests).toEqual([
+      { slot: 3, builtIn: false, sceneId: 5, sceneName: 'Scene 5' },
+    ]);
+  });
+
+  it('refuses to take down a composed scene, and says which', async () => {
+    const h = harness({ scenes: [composedGuest(5, 3)], active: 5 });
+    await expect(h.service.set('main', 3, off)).rejects.toThrow(
+      'through the scene "Scene 5"',
+    );
+    expect(h.programs.takeProgramOffAir).not.toHaveBeenCalled();
+    expect(h.metrics.recordGuestOnAir).toHaveBeenCalledWith(
+      'take_off',
+      'refused',
+    );
+  });
+
+  it('leaves Program alone when taking off a guest who is not on it', async () => {
+    const h = harness({ scenes: [row(1)], active: 1 });
+    await h.service.set('main', 1, off);
+    expect(h.programs.takeProgramOffAir).not.toHaveBeenCalled();
+    expect(h.programs.activateScene).not.toHaveBeenCalled();
+  });
+
+  it('passes on the TAKE gate refusal and shows nothing', async () => {
+    const h = harness();
+    h.programs.activateScene.mockRejectedValueOnce(
+      new ConflictException('not ready'),
+    );
+    await expect(h.service.set('main', 1, on)).rejects.toThrow('not ready');
+    expect(h.routes.showPicture).not.toHaveBeenCalled();
+    expect(h.metrics.recordGuestOnAir).toHaveBeenCalledWith(
+      'put_on',
+      'refused',
+    );
+    h.programs.activateScene.mockRejectedValueOnce(new Error('database'));
+    await expect(h.service.set('main', 1, on)).rejects.toThrow('database');
+    expect(h.metrics.recordGuestOnAir).toHaveBeenCalledWith('put_on', 'failed');
+  });
+
+  it("builds in the program's team, under a layout name of its own", async () => {
+    const h = harness({ teamId: 7 });
+    await h.service.set('main', 1, on);
+    expect(h.layouts[0].name).toBe('Guest full frame (built in, team 7)');
+  });
+
+  it('ignores scenes that name no valid slot or unreadable metadata', async () => {
+    const broken = { ...row(9, null, 'webrtc-guest'), metadata: '{' };
+    const list = { ...row(8, null, 'webrtc-guest'), metadata: '[1]' };
+    for (const scene of [broken, list, composedGuest(7, 9), row(6)]) {
+      const h = harness({ scenes: [scene], active: scene.id });
+      await expect(h.service.get('main')).resolves.toEqual({
+        programId: 'main',
+        guests: [],
+      });
+    }
+    const odd = harness({
+      scenes: [
+        row(
+          4,
+          {
+            'webrtc-guest': { slotNumber: 1 },
+            builtInGuest: {
+              programId: 'main',
+              slot: 1,
+              previousSceneId: 'x',
+            },
+          },
+          'webrtc-guest',
+        ),
+      ],
+      active: 4,
+    });
+    await odd.service.set('main', 1, off);
+    expect(odd.programs.takeProgramOffAir).toHaveBeenCalled();
+  });
+
+  it('refuses radio, an unknown program, and malformed requests', async () => {
+    await expect(
+      harness({ type: 'radio' }).service.set('fm', 1, on),
+    ).rejects.toThrow(BadRequestException);
+    await expect(harness({ missing: true }).service.get('x')).rejects.toThrow(
+      NotFoundException,
+    );
+    const h = harness();
+    for (const [programId, slot, body] of [
+      ['main', 0, on],
+      ['main', 7, on],
+      ['main', 'one', on],
+      ['main', 1, {}],
+      ['main', 1, null],
+      [' ', 1, on],
+      [undefined, 1, on],
+    ] as const)
+      await expect(h.service.set(programId, slot, body)).rejects.toThrow(
+        BadRequestException,
+      );
+  });
+
+  it('is served by the controller and the MCP tools', async () => {
+    const h = harness();
+    const controller = new GuestOnAirController(h.service);
+    await controller.setGuestOnAir('main', '1', on);
+    await expect(controller.getGuestOnAir('main')).resolves.toMatchObject({
+      guests: [{ slot: 1 }],
+    });
+    const specs = new GuestOnAirMcpTools(h.service).specs() as any[];
+    expect(specs.map((spec) => spec.name)).toEqual([
+      'program_get_guest_on_air',
+      'program_set_guest_on_air',
+    ]);
+    const args = { program_id: 'main', slot: 1, on_air: false };
+    const ctx = {};
+    const [read, write] = specs;
+    await expect(read.run(args, ctx)).resolves.toBeDefined();
+    await expect(write.confirmTarget(args, ctx)).resolves.toEqual({
+      id: 'main/guest:1',
+      name: 'guest 1 on main',
+    });
+    expect((await write.dryRun(args, ctx)).summary).toContain(
+      'Takes guest 1 off',
+    );
+    expect(
+      (await write.dryRun({ ...args, on_air: true }, ctx)).summary,
+    ).toContain('Puts guest 1 on');
+    await expect(write.run(args, ctx)).resolves.toMatchObject({
+      audit: { target: 'main/guest:1' },
+    });
+  });
+});
+
+describe('showing a routed guest again', () => {
+  const build = (route: Record<string, unknown> | null) => {
+    const sourceRoute = {
+      findUnique: jest.fn(() => Promise.resolve(route)),
+      update: jest.fn(({ data }) =>
+        Promise.resolve({
+          ...route,
+          ...data,
+          sourceKey: 'guest:1',
+          updatedAt: new Date(0),
+        }),
+      ),
+      findMany: jest.fn(() => Promise.resolve([])),
+      count: jest.fn(() => Promise.resolve(0)),
+    };
+    const prisma = {
+      sourceRoute,
+      programState: {
+        update: jest.fn(() => Promise.resolve({})),
+        findUnique: jest.fn(() => Promise.resolve({ routesVersion: 2 })),
+      },
+      guestInvitation: { findMany: jest.fn(() => Promise.resolve([])) },
+      externalSourceProgram: { findMany: jest.fn(() => Promise.resolve([])) },
+      $transaction: jest.fn((writes: Promise<unknown>[]) =>
+        Promise.all(writes),
+      ),
+    };
+    const programs = { broadcastUpdate: jest.fn() };
+    const webrtc = {
+      listParticipants: jest.fn(() => Promise.resolve({ participants: [] })),
+      onAirChanged: jest.fn(),
+    };
+    const metrics = {
+      recordRoutesChange: jest.fn(),
+      setAudioBusSources: jest.fn(),
+    };
+    const service = new RoutesService(
+      prisma as unknown as PrismaService,
+      programs as unknown as ProgramService,
+      webrtc as never,
+      metrics as unknown as ManagedMetricsService,
+      {} as never,
+    );
+    return { service, prisma, programs };
+  };
+  const hidden = {
+    previewVideo: false,
+    previewAudio: false,
+    programVideo: false,
+    programAudio: false,
+    audioFollowsVideo: false,
+  };
+
+  it('turns only the picture on, and tells the streams', async () => {
+    const h = build(hidden);
+    await h.service.showPicture('main', 'guest:1');
+    expect(h.prisma.sourceRoute.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { programVideo: true } }),
+    );
+    expect(h.programs.broadcastUpdate).toHaveBeenCalledWith(
+      'main',
+      expect.objectContaining({ type: 'routes_changed' }),
+    );
+  });
+
+  it('writes nothing for a source that already shows', async () => {
+    for (const route of [null, { ...hidden, programVideo: true }]) {
+      const h = build(route);
+      await h.service.showPicture('main', 'guest:1');
+      expect(h.prisma.sourceRoute.update).not.toHaveBeenCalled();
+    }
+  });
+});

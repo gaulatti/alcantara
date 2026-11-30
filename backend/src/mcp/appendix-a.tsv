@@ -95,6 +95,8 @@ program	POST	/program/:programId/stage	program.operate	stageSceneById	program_st
 program	GET	/program/:programId/routes	program.read	getRoutes	program_get_routes	R
 program	PATCH	/program/:programId/routes/:sourceKey	program.operate	updateRoute	program_update_route	A
 program	POST	/program/:programId/routes/take	program.operate	takeRoutes	program_take_routes	A
+program	GET	/program/:programId/guest-on-air	program.read	getGuestOnAir	program_get_guest_on_air	R
+program	PUT	/program/:programId/guest-on-air/:slot	program.operate	setGuestOnAir	program_set_guest_on_air	A
 program	PUT	/program/:programId/fade-to-black	program.operate	setFadeToBlackById	program_set_fade_to_black_by_id	A
 program	POST	/program/:programId/off-air	program.operate	takeProgramOffAirById	program_take_program_off_air_by_id	A
 program	POST	/program/:programId/song/off-air	program.operate	takeProgramSongOffAirById	program_take_program_song_off_air_by_id	A

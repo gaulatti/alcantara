@@ -159,7 +159,8 @@ describe('MCP registry against appendix A', () => {
     // +2: starting and stopping an external source (gaulatti/alcantara#896).
     // +3: a program's source routes: read, change and TAKE (gaulatti/alcantara#899).
     // +3: recording a call's sources: status, start and stop (gaulatti/alcantara#897).
-    expect(rows.size + covered.size).toBe(196);
+    // +2: a guest's one-click Put on air and its state.
+    expect(rows.size + covered.size).toBe(198);
     expect(excluded).toBe(15);
     // auth_get_me is whoami (same permission, same tier, the caller's own
     // identity), as is access_my_permissions (the caller's own keys); the

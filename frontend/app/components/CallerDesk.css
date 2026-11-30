@@ -171,3 +171,17 @@
   white-space: nowrap;
 }
 
+
+/* The one Program control on a guest card. */
+.guest-strip-air {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 8px;
+}
+.guest-strip-air-state {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--app-accent-red);
+}

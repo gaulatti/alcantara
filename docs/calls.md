@@ -169,6 +169,22 @@ A source's Preview and Program route lives outside scenes ([#899](https://github
     (Program audio on) or `preview` (Preview audio on). It is recounted on every routes change and at start; an
     unrouted guest cued live is on air too and is counted by `alcantara_webrtc_on_air_guests`.
 
+## Put on air
+
+Each guest card on a television show has one control, **Put on air**. One click puts that guest on Program, full frame;
+**Take off air** removes them. No scene or layout has to be built first.
+
+- Underneath is an ordinary scene per show and slot (`Guest N full frame (<show>)`, layout `Guest full frame (built in)`),
+  created and assigned to the show the first time, then taken with the same TAKE and readiness gate as any scene: the
+  guest must be connected and sending video.
+- Taking them off returns to the scene that was on before, or goes off air if there was none (or it can no longer be
+  taken). Putting a second guest on replaces the first and keeps the same return point.
+- Audio routing is unchanged. If a route held the guest's picture off Program, it is turned back on.
+- A guest carried by a scene you composed is shown as on air; take another scene to remove them.
+- Radio is not affected: a radio show has no such control and cues guests live as before.
+- Metric: `alcantara_guest_on_air_total{action,result}`, where action is `put_on` or `take_off` and result is `success`,
+  `refused` or `failed`.
+
 ## Public output
 
 A program with a registered template has a public output: `POST /webrtc/public-output-token` `{ "programId" }`, with no

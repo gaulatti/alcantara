@@ -805,6 +805,18 @@
   },
   {
     "method": "GET",
+    "path": "/program/:programId/guest-on-air",
+    "public": false,
+    "permission": "alcantara:program:read"
+  },
+  {
+    "method": "PUT",
+    "path": "/program/:programId/guest-on-air/:slot",
+    "public": false,
+    "permission": "alcantara:program:operate"
+  },
+  {
+    "method": "GET",
     "path": "/program/:programId/media-groups",
     "public": true,
     "permission": "alcantara:program:read"

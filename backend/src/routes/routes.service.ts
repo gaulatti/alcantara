@@ -241,6 +241,26 @@ export class RoutesService implements OnModuleInit {
     return this.changed(programId, updated);
   }
 
+  /**
+   * Puts a routed source's picture back on Program, for a source a scene has just taken there (the guest's "Put on
+   * air"). A source with no route already shows. Audio moves only if it follows video.
+   */
+  async showPicture(programId: string, sourceKey: SourceKey): Promise<void> {
+    const where = { programId_sourceKey: { programId, sourceKey } };
+    const current = await this.prisma.sourceRoute.findUnique({ where });
+    if (!current || current.programVideo) return;
+    const write = withAudioFollowsVideo(current, { programVideo: true });
+    const [row] = await this.prisma.$transaction([
+      this.prisma.sourceRoute.update({ where, data: write }),
+      this.prisma.programState.update({
+        where: { programId },
+        data: { routesVersion: { increment: 1 } },
+      }),
+    ]);
+    this.metrics.recordRoutesChange('take');
+    await this.changed(programId, [row]);
+  }
+
   /** The fields a PATCH may set: booleans only, and a Program field only to false. */
   private changesOf(body: unknown): Partial<Record<RouteField, boolean>> {
     // Only after requireVersion, so the body is an object.

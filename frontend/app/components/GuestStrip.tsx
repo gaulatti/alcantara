@@ -63,8 +63,8 @@ export interface StripParticipant {
 export function cuedNote(programType: "tv" | "radio" | "both" | null): string {
   if (programType === "radio") return "Cued live: they go out on the radio until you wrap or stand them by.";
   if (programType === "both")
-    return "Cued live: they go out on the radio. On television they appear only through a scene that carries them.";
-  if (programType === "tv") return "Sent the live cue. The guest is on the output only through a scene that carries them.";
+    return "Cued live: they go out on the radio. For television, press Put on air.";
+  if (programType === "tv") return "Sent the live cue. Press Put on air to show them on Program.";
   return "Sent the live cue.";
 }
 
@@ -89,6 +89,8 @@ export function GuestStrip({
   onSolo,
   pan = 0,
   onPan,
+  air,
+  returnRunning,
 }: {
   participant: StripParticipant;
   expiresAt: string;
@@ -116,6 +118,16 @@ export function GuestStrip({
   pan?: number;
   /** Saves a new position; omitted where pan is not offered. */
   onPan?: (value: number) => void;
+  /** The one-click Program control (television); omitted where the show has no picture. */
+  air?: {
+    /** Set while this guest is on Program: `scene` names a composed scene, which this control cannot take down. */
+    on: { scene: string | null } | null;
+    pending: boolean;
+    error: string | null;
+    onToggle: (onAir: boolean) => void;
+  };
+  /** Whether anything is sending the studio's return to the call; undefined while unknown. */
+  returnRunning?: boolean;
 }) {
   const cue = currentCue(participant);
   const state = stripState(participant.connectionState, cue);
@@ -174,6 +186,29 @@ export function GuestStrip({
           {neverJoined && state === "offline" ? "Invited, not joined" : STRIP_LABEL[state]}
         </span>
       </header>
+      {air ? (
+        <div className="guest-strip-air" data-on-air={air.on ? "true" : "false"}>
+          <Button
+            size="sm"
+            variant={air.on ? "destructive" : "primary"}
+            aria-pressed={Boolean(air.on)}
+            disabled={!canOperate || air.pending || (air.on ? air.on.scene !== null : !connected)}
+            onClick={() => air.onToggle(!air.on)}
+          >
+            {air.on ? "Take off air" : "Put on air"}
+          </Button>
+          {air.on ? (
+            <span role="status" className="guest-strip-air-state">
+              {air.on.scene === null ? "On Program now" : `On Program in “${air.on.scene}”: take another scene to remove them`}
+            </span>
+          ) : null}
+          {air.error ? (
+            <p role="alert" className="guest-strip-note font-semibold text-amber-300">
+              {air.error}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {/* The cue row sits above everything that appears and disappears, so a button never moves under a finger
           between the two presses of Cue live. */}
       <GuestCueButtons cue={cue} disabled={cueDisabled} controls={cueControls} />
@@ -190,6 +225,11 @@ export function GuestStrip({
         {connected && participant.returnReaching === 'stalled' ? (
           <p role="status" className="guest-strip-note font-semibold text-amber-300" data-return-reaching="stalled">
             Studio sound not reaching guest
+          </p>
+        ) : null}
+        {connected && participant.returnReaching !== 'healthy' && returnRunning === false ? (
+          <p className="guest-strip-note" data-return-running="false">
+            The studio return is not running for this show
           </p>
         ) : null}
       </div>
