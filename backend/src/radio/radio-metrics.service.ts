@@ -352,6 +352,7 @@ export interface RadioMetricsSnapshot {
   machineRetries: Record<string, number>;
   outputConfidenceTransitions: Record<string, number>;
   outputSilentPrograms: number;
+  outputRms: number | null;
 }
 
 const OUTPUT_CONFIDENCE_STATES = [
@@ -646,6 +647,7 @@ export class RadioMetricsService {
   private readonly daypartBlocks = new Map<string, number>();
   private readonly recoveryPreparations = new Map<string, number>();
   private outputSilentPrograms = 0;
+  private outputRms: number | null = null;
   private readonly deadAirSteps = new Map<string, number>();
   private deadAirUnrecoveredPrograms = 0;
   private readonly connectionsByState = new Map<string, number>();
@@ -978,6 +980,14 @@ export class RadioMetricsService {
     this.outputSilentPrograms = Math.max(0, Math.floor(count));
   }
 
+  /** The radio output level (RMS, 0 to 1) the confidence service reads; null drops the series. */
+  recordOutputRms(rms: number | null): void {
+    this.outputRms =
+      rms === null || !Number.isFinite(rms)
+        ? null
+        : Math.min(1, Math.max(0, rms));
+  }
+
   recordListenerConfiguration(result: 'success' | 'failure'): void {
     this.listenerConfiguration[result] += 1;
   }
@@ -1069,6 +1079,7 @@ export class RadioMetricsService {
         this.outputConfidenceTransitions,
       ),
       outputSilentPrograms: this.outputSilentPrograms,
+      outputRms: this.outputRms,
     };
   }
 
@@ -1386,6 +1397,12 @@ export class RadioMetricsService {
       '# TYPE alcantara_radio_output_silent_programs gauge',
       `alcantara_radio_output_silent_programs ${this.outputSilentPrograms}`,
     );
+    if (this.outputRms !== null)
+      lines.push(
+        '# HELP alcantara_radio_output_rms Lowest fresh radio output level (RMS, 0 to 1) among programs expecting audio; absent with no fresh sample.',
+        '# TYPE alcantara_radio_output_rms gauge',
+        `alcantara_radio_output_rms ${this.outputRms}`,
+      );
     lines.push(
       '# HELP alcantara_radio_dead_air_steps_total Dead-air watchdog steps by bounded step and result: recovered, still silent after it, or held by a guard.',
       '# TYPE alcantara_radio_dead_air_steps_total counter',

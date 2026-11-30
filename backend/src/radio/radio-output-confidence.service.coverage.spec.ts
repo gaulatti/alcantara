@@ -8,6 +8,7 @@ function build() {
   const metrics = {
     recordOutputConfidenceTransition: jest.fn<void, [string]>(),
     recordOutputSilentPrograms: jest.fn(),
+    recordOutputRms: jest.fn(),
   };
   const service = new RadioOutputConfidenceService(metrics as never);
   return { service, metrics };

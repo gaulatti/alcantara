@@ -50,6 +50,7 @@ export class RadioOutputConfidenceService
       const now = Date.now();
       for (const observation of this.observations.values())
         this.recordTransition(observation, this.state(observation, now));
+      this.reportOutputRms(now);
     }, 5000);
   }
 
@@ -88,7 +89,31 @@ export class RadioOutputConfidenceService
         observation.quietSince = null;
       }
     }
-    this.recordTransition(observation, this.state(observation, Date.now()));
+    const now = Date.now();
+    this.recordTransition(observation, this.state(observation, now));
+    this.reportOutputRms(now);
+  }
+
+  /**
+   * The output level gauge: the lowest fresh output RMS among radio programs that expect audio, so one quiet program
+   * shows even beside a loud one; with none expecting audio, the lowest fresh RMS of any; null (no series) when no
+   * program has a fresh sample. One unlabelled series keeps the metric bounded.
+   */
+  private reportOutputRms(now: number): void {
+    const fresh = [...this.observations.values()].filter(
+      (item) =>
+        item.available &&
+        item.lastRms !== null &&
+        item.lastSampleAt !== null &&
+        now - item.lastSampleAt <= SAMPLE_STALE_MS,
+    );
+    const expecting = fresh.filter((item) => item.expectedAudio);
+    const pool = expecting.length > 0 ? expecting : fresh;
+    this.metrics.recordOutputRms(
+      pool.length === 0
+        ? null
+        : Math.min(...pool.map((item) => item.lastRms as number)),
+    );
   }
 
   /** The watchdog's episode for a program, or null when there is none (silence ended or never began). */
