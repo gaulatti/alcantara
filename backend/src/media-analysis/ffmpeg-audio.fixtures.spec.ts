@@ -72,6 +72,9 @@ const noise = (seconds: number) =>
 const silence = (seconds: number) => `anullsrc=r=44100:cl=stereo:d=${seconds}`;
 
 describeWithTools('FfmpegAudioAnalyzer on fixtures', () => {
+  // Each test runs ffmpeg several times (in CI through a container), which a busy machine takes past Jest's 5 s.
+  jest.setTimeout(60_000);
+
   const directory = mkdtempSync(join(tmpdir(), 'media-analysis-'));
   const analyzer = new FfmpegAudioAnalyzer();
   const padded = join(directory, 'padded.mp3');
