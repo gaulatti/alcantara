@@ -1,0 +1,128 @@
+import {
+  DEFAULT_OWN_ORIGINS,
+  corsOptions,
+  getAllowedOrigins,
+  ownOrigins,
+  publicPageOriginAllows,
+} from './cors';
+import { MCP_PUBLIC_ORIGIN } from './mcp/mcp.constants';
+
+// Sweep-4's hardening of 834bae9 (alcantara#25): Alcántara's own origins come from configuration with today's
+// values as defaults, and fifthbell's public origins read only fifthbell's own routes.
+
+const decide = (
+  environment: Record<string, string | undefined>,
+  origin: string,
+  url: string,
+  method = 'GET',
+) =>
+  new Promise<boolean>((resolve) =>
+    corsOptions(environment).delegator(
+      { method, url, headers: { origin } },
+      (_error, options) => resolve(options.origin === true),
+    ),
+  );
+
+describe('own origins', () => {
+  it("defaults to today's console and desktop origins, with the API's own", () => {
+    expect([...ownOrigins({})].sort()).toEqual(
+      [MCP_PUBLIC_ORIGIN, ...DEFAULT_OWN_ORIGINS].sort(),
+    );
+    expect(DEFAULT_OWN_ORIGINS).toEqual([
+      'https://alcantara.gaulatti.com',
+      'https://alcantara.dev',
+      'https://alcantara.gt',
+      'tauri://localhost',
+      'http://tauri.localhost',
+    ]);
+  });
+
+  it('takes ALCANTARA_OWN_ORIGINS instead of the defaults, always keeping the API origin', () => {
+    const own = ownOrigins({
+      ALCANTARA_OWN_ORIGINS:
+        ' https://console.example.test , tauri://localhost ',
+    });
+    expect([...own].sort()).toEqual(
+      [
+        MCP_PUBLIC_ORIGIN,
+        'https://console.example.test',
+        'tauri://localhost',
+      ].sort(),
+    );
+    expect(own.has('https://alcantara.dev')).toBe(false);
+  });
+
+  it('keeps the defaults when ALCANTARA_OWN_ORIGINS is blank', () => {
+    expect(
+      ownOrigins({ ALCANTARA_OWN_ORIGINS: ' , ' }).has('tauri://localhost'),
+    ).toBe(true);
+  });
+
+  it.each([
+    'null',
+    'https://a.test/path',
+    'not an origin',
+    'https://a.test?x=1',
+  ])('refuses %j in ALCANTARA_OWN_ORIGINS at start', (origin) => {
+    expect(() => ownOrigins({ ALCANTARA_OWN_ORIGINS: origin })).toThrow(
+      'ALCANTARA_OWN_ORIGINS contains an invalid origin',
+    );
+  });
+
+  it('puts the own origins in the allowed set beside the configured ones', () => {
+    const allowed = getAllowedOrigins({
+      ALCANTARA_OWN_ORIGINS: 'https://console.example.test',
+      ALLOWED_ORIGINS: 'https://other.example.test',
+    });
+    expect(allowed.has('https://console.example.test')).toBe(true);
+    expect(allowed.has('https://other.example.test')).toBe(true);
+    expect(allowed.has('https://alcantara.gaulatti.com')).toBe(false);
+  });
+
+  it("lets a configured own origin operate fifthbell's routes, and drops a default it replaces", async () => {
+    const environment = {
+      NODE_ENV: 'production',
+      ALCANTARA_OWN_ORIGINS: 'https://console.example.test',
+    };
+    await expect(
+      decide(
+        environment,
+        'https://console.example.test',
+        '/program/fifthbell/scenes/1/activate',
+        'POST',
+      ),
+    ).resolves.toBe(true);
+    await expect(
+      decide(
+        environment,
+        'https://alcantara.gaulatti.com',
+        '/program/fifthbell/state',
+      ),
+    ).resolves.toBe(false);
+  });
+});
+
+describe("fifthbell's public origins", () => {
+  it.each([
+    ['https://cdn.fifthbell.com', 'GET', '/program/fifthbell/state', true],
+    [
+      'https://fifthbell.com',
+      'HEAD',
+      '/program/fifthbell/events?since=3',
+      true,
+    ],
+    ['https://cdn.fifthbell.com', 'POST', '/webrtc/public-output-token', true],
+    [
+      'https://cdn.fifthbell.com',
+      'GET',
+      '/program/modoitaliano.tv/state',
+      false,
+    ],
+    ['https://cdn.fifthbell.com', 'GET', '/program/fifthbell2/state', false],
+    ['https://cdn.fifthbell.com', 'POST', '/program/fifthbell/state', false],
+    ['https://cdn.fifthbell.com', 'GET', '/scenes', false],
+    ['https://unknown.example.test', 'GET', '/program/fifthbell/state', false],
+  ])('%s %s %s → %s', (origin, method, url, allowed) => {
+    expect(publicPageOriginAllows(origin, method, url)).toBe(allowed);
+  });
+});

@@ -183,16 +183,37 @@ describe('CORS policy over HTTP, for a program-scoped origin', () => {
     expect(response.headers['access-control-allow-origin']).toBeUndefined();
   });
 
-  it('lets a template hosted on cdn.fifthbell.com read another program', async () => {
-    const response = await preflight(
-      'https://cdn.fifthbell.com',
-      '/program/modoitaliano.tv/state',
-      'GET',
-    );
-    expect(response.headers['access-control-allow-origin']).toBe(
-      'https://cdn.fifthbell.com',
-    );
-  });
+  it.each([
+    '/program/modoitaliano.tv/state',
+    '/program/main/events',
+    '/program/modoitaliano.fm/stingers',
+  ])(
+    "keeps fifthbell's public origins off another program's reads (%s)",
+    async (url) => {
+      for (const origin of [
+        'https://cdn.fifthbell.com',
+        'https://fifthbell.com',
+      ]) {
+        const response = await preflight(origin, url, 'GET');
+        expect(response.statusCode).toBeLessThan(500);
+        expect(response.headers['access-control-allow-origin']).toBeUndefined();
+      }
+    },
+  );
+
+  it.each(['tauri://localhost', 'http://tauri.localhost'])(
+    'lets the pilot origin %s operate fifthbell and every other program',
+    async (origin) => {
+      for (const [url, method] of [
+        ['/program/fifthbell/scenes/16/activate', 'POST'],
+        ['/program/modoitaliano.tv/state', 'PUT'],
+        ['/scenes', 'GET'],
+      ]) {
+        const response = await preflight(origin, url, method);
+        expect(response.headers['access-control-allow-origin']).toBe(origin);
+      }
+    },
+  );
 
   it('answers the actual GET of its program with the CORS header, and a write without it', async () => {
     const own = await app.inject({

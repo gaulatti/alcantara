@@ -72,11 +72,15 @@ The public state, stream and audio bus above are the renderer's contract, `contr
   the snapshot that opens the new stream. A renderer keeps showing its last good state while the stream is down,
   reconnects (a browser `EventSource` does so on its own), and applies the new snapshot. After a backend restart it
   also forgets the versions it saw, as described below.
-- **Origins.** The browser-facing routes answer the API's CORS policy (`backend/src/cors.ts`). It lists the Fifth
-  Bell origins `https://fifthbell.com` and `https://cdn.fifthbell.com`, the console's own origins (whose program output
-  page reads these same routes on air), the desktop app, `ALLOWED_ORIGINS` and the approved template origins. Outside
-  production it also allows a page served from this machine; the opaque `null` origin is never allowed. The policy is
-  not narrowed to the Fifth Bell origins alone, because Alcántara's own on-air output page reads these routes too.
+- **Origins.** The browser-facing routes answer the API's CORS policy (`backend/src/cors.ts`):
+  - Alcántara's own origins operate every program: `ALCANTARA_OWN_ORIGINS` (comma-separated), or by default the
+    console's domains and the desktop app (`tauri://localhost`, `http://tauri.localhost`). The API's own origin is
+    always included.
+  - `ALLOWED_ORIGINS` and the approved template origins are allowed on every program except `fifthbell`.
+  - The Fifth Bell origins `https://fifthbell.com` and `https://cdn.fifthbell.com` may only read `fifthbell`'s own
+    routes (GET and HEAD on `/program/fifthbell/...`) and request the public output token. They can't write, reach
+    another program, or call any other route.
+  - Outside production a page served from this machine is also allowed. The opaque `null` origin is never allowed.
 
 Control treats SSE as the authoritative channel and keeps it connected whenever
 the console is open. The console does not attempt WebSocket during the initial
