@@ -965,6 +965,15 @@ See `docs/calls.md`.
 | `program_get_guest_on_air` | `alcantara:program:read` | R | The guest slot the scene on air carries, if any, and whether it is the built-in full-frame scene. |
 | `program_set_guest_on_air` | `alcantara:program:operate` | A | Puts a guest on Program full frame (the scene is created if missing, and the TAKE gate applies), or takes them off. |
 
+## What Program renders (#908)
+
+File: `backend/src/mcp/capabilities/program-output.ts`, registered in `RoutesModule`. No route of its own: it joins the
+program state, the call room (`webrtc_list_participants`) and the source routes (`program_get_routes`), read-only.
+
+| Capability | Permission | Tier | What it does |
+|---|---|---|---|
+| `program_get_output` | `alcantara:program:read` | R | For a television program: fade to black, the scene on air and its components, each guest slot that reaches Program (through the scene or a source route) with the guest in it, whether their video and audio are live and whether Program shows them now (`rendering`), and every source routed to Program. `calls` is `unavailable` when the calls server did not answer. |
+
 ## Stereo pan (#902)
 
 Parity with the HTTP pan store. Permissions match the HTTP routes: `program.read` to read, `program.operate` to write. Out-of-range pan and malformed source keys are refused as `invalid`.

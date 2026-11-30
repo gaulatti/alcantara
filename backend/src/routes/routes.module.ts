@@ -8,6 +8,7 @@ import { RoutesController } from './routes.controller';
 import { RoutesService } from './routes.service';
 import { RoutesMcpTools } from '../mcp/capabilities/routes';
 import { GuestOnAirMcpTools } from '../mcp/capabilities/guest-on-air';
+import { ProgramOutputMcpTools } from '../mcp/capabilities/program-output';
 import { TakeGateModule } from './take-gate.module';
 
 /**
@@ -23,6 +24,7 @@ import { TakeGateModule } from './take-gate.module';
     PrismaService,
     RoutesMcpTools,
     GuestOnAirMcpTools,
+    ProgramOutputMcpTools,
   ],
   exports: [TakeGateModule, RoutesService],
 })

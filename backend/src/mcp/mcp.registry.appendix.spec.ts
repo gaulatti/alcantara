@@ -57,6 +57,8 @@ const RADIO_TOOLS: Record<string, [string, McpTier]> = {
  * which has no route of its own to list.
  */
 const EXTRA_CAPABILITIES: Record<string, [string, McpTier]> = {
+  // gaulatti/alcantara#908: what Program renders, a join of three reads with no route of its own.
+  program_get_output: ['program.read', 'R'],
   import_media_from_url: ['upload.create', 'W'],
   // gaulatti/alcantara#300: read-only radio capabilities with no route of their own.
   // gaulatti/alcantara#327: remove playlist leaves by id against the live cursor.
