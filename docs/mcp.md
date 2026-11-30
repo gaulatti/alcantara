@@ -114,4 +114,4 @@ A refused call returns `rate_limited` with `retry_after_seconds`. Dry runs are n
 
 ## What is never returned
 
-Credentials and tickets are not returned by any tool. Capabilities that would hand out a credential, such as a realtime ticket or a guest link, are excluded from appendix A and are not registered.
+Credentials and tickets are not returned by any tool. Capabilities that would hand out a credential, such as a realtime ticket, are excluded from appendix A and are not registered. The one exception is `webrtc_create_invitation` (#908): like the console's Invite, it answers the new guest link to the principal that called it, in the tool result only; the link is never logged or audited.

@@ -155,15 +155,16 @@ describe('MCP registry against appendix A', () => {
   // The three bracket rows keep their capability names; their path and
   // handler columns are written neutrally, so this file carries no brand
   // literal (the brand-literal ratchet). Only name, permission and tier are read.
-  it('reads all of appendix A: capabilities, covered rows and the 15 exclusions', () => {
+  it('reads all of appendix A: capabilities, covered rows and the 14 exclusions', () => {
     const { rows, excluded, covered } = appendix();
     // +2: the renderer key's read and rotation (gaulatti/alcantara#884).
     // +2: starting and stopping an external source (gaulatti/alcantara#896).
     // +3: a program's source routes: read, change and TAKE (gaulatti/alcantara#899).
     // +3: recording a call's sources: status, start and stop (gaulatti/alcantara#897).
     // +2: a guest's one-click Put on air and its state.
-    expect(rows.size + covered.size).toBe(198);
-    expect(excluded).toBe(15);
+    // +1: creating a guest invitation, out of the exclusions (gaulatti/alcantara#908).
+    expect(rows.size + covered.size).toBe(199);
+    expect(excluded).toBe(14);
     // auth_get_me is whoami (same permission, same tier, the caller's own
     // identity), as is access_my_permissions (the caller's own keys); the
     // five uploads are import_media_from_url's kinds.

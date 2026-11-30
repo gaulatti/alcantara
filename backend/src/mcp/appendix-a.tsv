@@ -177,7 +177,7 @@ uploads	POST	/uploads/artwork	upload.create	uploadArtwork	upload_artwork	covered
 uploads	POST	/uploads/song	upload.create	uploadSong	upload_song	covered by import_media_from_url
 uploads	POST	/uploads/stinger	upload.create	uploadStinger	upload_stinger	covered by import_media_from_url
 webrtc	GET	/webrtc/invitations	webrtc.read	listInvitations	webrtc_list_invitations	R
-webrtc	POST	/webrtc/invitations	webrtc.operate	createInvitation	—	excluded: produces a guest link (a credential)
+webrtc	POST	/webrtc/invitations	webrtc.operate	createInvitation	webrtc_create_invitation	A
 webrtc	POST	/webrtc/invitations/:id/replace	webrtc.operate	replaceInvitation	—	excluded: produces a guest link (a credential)
 webrtc	DELETE	/webrtc/invitations/:id	webrtc.operate	revokeInvitation	webrtc_revoke_invitation	D
 webrtc	POST	/webrtc/invitations/:id/admit	webrtc.operate	admitGuest	webrtc_admit_guest	A

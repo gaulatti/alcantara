@@ -9,6 +9,7 @@ import { McpToolError } from '../contract';
 import { identityOf } from './preferences';
 import { whyNot } from './on-air';
 import { actionSpec, present, programIdArg, readSpec } from './support';
+import { MCP_GUEST_LINK_ORIGIN } from '../mcp.constants';
 
 const permissions = ALCANTARA_PERMISSIONS.webrtc;
 
@@ -53,6 +54,12 @@ interface ListedProgram {
   fadeToBlack: boolean;
 }
 
+/** What createInvitation answers: the invitation, its token and the link path. */
+interface Created extends Invitation {
+  invitation: string;
+  invitationPath: string;
+}
+
 /** The program id as the guest routes normalize it. */
 const normalized = (programId: string): string =>
   programId.trim().toLowerCase();
@@ -60,8 +67,14 @@ const normalized = (programId: string): string =>
 /**
  * gaulatti/alcantara#219: the guest (WebRTC) capabilities: invitations, the
  * guests in a program's room and the commands sent to them. The routes that
- * produce a guest link (create and replace an invitation) or an operator token
- * are not capabilities: each returns a credential (appendix A, excluded).
+ * produce an operator token, and replace an invitation, are not capabilities:
+ * each returns a credential (appendix A, excluded).
+ *
+ * gaulatti/alcantara#908: webrtc_create_invitation is the one exception, as the
+ * calls desk's Invite: it answers the guest link to the principal that called
+ * it, in the tool result only. The audit line carries the program id alone
+ * (the executor logs ids, never results), and the link is in no plan, confirm
+ * string or error.
  *
  * Step 0 of the D rows. webrtc_revoke_invitation: the console revokes the
  * invitation (its link stops working for good, its slot is freed) and removes
@@ -110,6 +123,61 @@ export class WebrtcMcpTools {
         permission: permissions.read,
         shape: { program_id: programIdArg },
         run: (args) => this.returns.health(args.program_id),
+      }),
+      actionSpec({
+        name: 'webrtc_create_invitation',
+        title: 'Invite a guest to a program',
+        description:
+          'The calls desk’s Invite: creates a guest invitation for a program on the first free slot of six (or slot_number), valid expires_in_hours (1 to 168, default 24), and answers its private guest link (guest_link) to you alone. Send the link only to the guest: anyone holding it can join the program room until it expires or is revoked. The link is never logged and cannot be read again; if it is lost, revoke the invitation (webrtc_revoke_invitation) and create a new one. Nothing goes on air: the guest waits in screening until admitted.',
+        permission: permissions.operate,
+        tier: 'A',
+        shape: {
+          program_id: programIdArg,
+          display_name: z.string().trim().min(1).max(80),
+          expires_in_hours: z.number().int().min(1).max(168).optional(),
+          slot_number: z.number().int().min(1).max(6).optional(),
+          ...returnShape,
+        },
+        load: async (args) =>
+          ((await this.webrtc.listInvitations()) as Invitation[]).filter(
+            (invitation) =>
+              invitation.programId === args.program_id &&
+              invitation.slotNumber !== null &&
+              (invitation.status === 'available' ||
+                invitation.status === 'active'),
+          ),
+        id: (args) => args.program_id,
+        label: (_args, open) => `guest slots in use:${open.length}`,
+        plan: (args, open) => ({
+          summary: `Creates a guest invitation for program ${args.program_id} on ${args.slot_number === undefined ? 'the first free slot' : `slot ${args.slot_number}`} (${open.length} of 6 slots in use now), valid ${args.expires_in_hours ?? 24} hour(s). The answer carries the private guest link, for you alone: send it only to the guest. Nothing goes on air; the guest waits in screening until admitted. Revoke it with webrtc_revoke_invitation.`,
+          affects: [
+            { kind: 'program', id: args.program_id, name: args.program_id },
+          ],
+          recoverable: true,
+        }),
+        run: (args, _open, ctx) =>
+          this.webrtc.createInvitation(
+            identityOf(ctx),
+            present({
+              programId: args.program_id,
+              displayName: args.display_name,
+              expiresInHours: args.expires_in_hours,
+              slotNumber: args.slot_number,
+              returnVideo: args.return_video,
+              returnAudioBus: args.return_audio_bus,
+              sourceGain: args.source_gain,
+              sourceMuted: args.source_muted,
+              sourceDelayMs: args.source_delay_ms,
+            }),
+          ),
+        // The link the console builds (its origin and the invitation path); the bare token is not repeated.
+        result: (raw) => {
+          const created: Partial<Created> = { ...(raw as Created) };
+          const link = `${MCP_GUEST_LINK_ORIGIN}${created.invitationPath}`;
+          delete created.invitation;
+          delete created.invitationPath;
+          return { ...created, guest_link: link };
+        },
       }),
       actionSpec({
         name: 'webrtc_update_return',

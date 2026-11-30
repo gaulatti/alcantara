@@ -29,9 +29,9 @@ import { WebrtcMcpTools } from './webrtc';
 // now-playing consumers, manual song and instant), operator preferences,
 // external sources and guests (webrtc). Two groups of rows are not this
 // ticket's: the radio similarity rows (ticket 218) and the rows marked
-// excluded because they return or produce a credential (thirteen rows in all:
+// excluded because they return or produce a credential (twelve rows in all:
 // the realtime, monitor and download tickets, the source credential rotation,
-// the guest link of create and replace invitation, the operator and host microphone tokens and the
+// the guest link of replace invitation, the operator and host microphone tokens and the
 // desktop program feed token).
 
 const AREAS = new Set([
@@ -126,7 +126,7 @@ const controllerOf = (area: string, path: string) =>
 
 describe('appendix A rows of ticket #219', () => {
   it('has a row for every route of its areas that is not excluded', () => {
-    expect(ROWS).toHaveLength(68);
+    expect(ROWS).toHaveLength(69);
     const count = (area: string) =>
       ROWS.filter((row) => row[0] === area).length;
     expect([...AREAS].map((area) => [area, count(area)])).toEqual([
@@ -137,7 +137,7 @@ describe('appendix A rows of ticket #219', () => {
       ['operator-preferences', 8],
       ['external-sources', 9],
       // Three of them record a call's sources (gaulatti/alcantara#897).
-      ['webrtc', 13],
+      ['webrtc', 14],
     ]);
   });
 
@@ -179,7 +179,7 @@ describe('appendix A rows of ticket #219', () => {
     for (const [tier, n] of [
       ['R', 21],
       ['W', 14],
-      ['A', 25],
+      ['A', 26],
       ['D', 8],
     ] as const)
       expect(tiers.filter((t) => t === tier)).toHaveLength(n);
@@ -201,11 +201,10 @@ describe('appendix A rows of ticket #219', () => {
 
   it('keeps the excluded rows out', () => {
     // In this ticket's areas: the monitor and download tickets, the rotation,
-    // both guest-link rows, the operator and host microphone tokens and talkback report, the desktop program feed
+    // the replace guest-link row (create is a capability since #908), the operator and host microphone tokens and talkback report, the desktop program feed
     // token and a destination's ingest key.
     expect(excludedRows.map((row) => row[4]).sort()).toEqual([
       'addDestination',
-      'createInvitation',
       'desktopProgramFeedToken',
       'hostMicToken',
       'issue',
@@ -221,7 +220,7 @@ describe('appendix A rows of ticket #219', () => {
     for (const row of excludedRows) expect(row[5]).toBe('—');
     for (const spec of specs) {
       expect(spec.name).not.toMatch(
-        /ticket|credential|rotate|token|create_invitation|replace_invitation/,
+        /ticket|credential|rotate|token|replace_invitation/,
       );
     }
     // The routes themselves are still the ones appendix A names.
