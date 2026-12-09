@@ -60,7 +60,7 @@ describe('LiveStoriesController', () => {
         Object.getOwnPropertyDescriptor(
           LiveStoriesController.prototype,
           'getProgramLiveStories',
-        )?.value as object,
+        )?.value as () => unknown,
       ),
     ).toBe(true);
     const providers = Reflect.getMetadata(
