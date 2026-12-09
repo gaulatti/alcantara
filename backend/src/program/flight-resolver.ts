@@ -23,6 +23,8 @@ import type {
  * - `instant` changes nothing here.
  * - `wait` consumes `durationMs`; `waitForSongEnd` consumes what remains of the
  *   current song, or nothing when no song plays or its duration is unknown.
+ * - `waitForGo` never ends on the clock: the run holds there until an
+ *   operator's Go, which takes the run off this model.
  *   Every other cue consumes no time.
  *
  * A looping sequence starts over after its last cue and its elapsed time wraps;
@@ -196,6 +198,7 @@ function consumes(
       ? cue.durationMs
       : 0;
   }
+  if (cue.kind === 'waitForGo') return Number.POSITIVE_INFINITY;
   if (cue.kind === 'waitForSongEnd' && playing) {
     const duration = durationOf(playing.songId);
     return duration === undefined ? 0 : playing.startMs + duration - at;

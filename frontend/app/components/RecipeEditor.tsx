@@ -137,6 +137,8 @@ export function describeCue(cue: FlightCue, scenes: readonly Scene[]): string {
       return "Play the song";
     case "waitForSongEnd":
       return "Wait for the song to end";
+    case "waitForGo":
+      return "Hold until Go";
     default:
       return cue.label ?? cue.kind;
   }

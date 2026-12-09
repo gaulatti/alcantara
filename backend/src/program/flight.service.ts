@@ -87,6 +87,7 @@ const FLIGHT_CUE_KINDS: Set<FlightCueKind> = new Set([
   'stopSong',
   'wait',
   'waitForSongEnd',
+  'waitForGo',
   'sceneUpdate',
   'instant',
   'mixer',
@@ -550,7 +551,9 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
       const remaining =
         passEndsAfterMs(items.slice(0, expected + 1), durations) - elapsed;
       const generation = runtime.generation;
-      if (items[expected].kind === 'waitForSongEnd') {
+      if (items[expected].kind === 'waitForGo') {
+        // Held for the operator: nothing to arm, the next Go moves it on.
+      } else if (items[expected].kind === 'waitForSongEnd') {
         runtime.waitingForSongEnd = true;
         // The engine's own end of song moves on first; this only covers one that never comes.
         runtime.timer = setTimeout(() => {
@@ -2318,6 +2321,12 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
+    // Held until the operator's Go: nothing is armed, so only go() moves the run on.
+    if (cue.kind === 'waitForGo') {
+      this.scheduleShadow(runtime, cue);
+      return;
+    }
+
     void this.advance(programId, generation);
   }
 
@@ -2650,6 +2659,7 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
 
       case 'wait':
       case 'waitForSongEnd':
+      case 'waitForGo':
         break;
     }
   }

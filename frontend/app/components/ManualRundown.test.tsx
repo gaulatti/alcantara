@@ -339,6 +339,7 @@ it("adds each kind of cue and reports a cue that could not be saved", async () =
     "Mixer",
     "Wait",
     "Wait for song end",
+    "Hold until Go",
     "Update scene",
   ]) {
     fireEvent.click(screen.getByRole("button", { name: label }));
@@ -357,9 +358,10 @@ it("adds each kind of cue and reports a cue that could not be saved", async () =
     "mixer",
     "wait",
     "waitForSongEnd",
+    "waitForGo",
     "sceneUpdate",
   ]);
-  expect(await screen.findByText("Cue 0 of 11")).toBeVisible();
+  expect(await screen.findByText("Cue 0 of 12")).toBeVisible();
 
   vi.mocked(updateFlightSequence).mockRejectedValueOnce(
     new Error("Too many cues"),
@@ -409,6 +411,40 @@ it("runs the rundown from the runtime controls and reports each failure", async 
   expect(await screen.findByText("Rundown stopped.")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Stop" }));
   expect(await screen.findByText("Stop refused")).toBeVisible();
+});
+
+it("says the run is holding until GO while it waits on a hold cue", async () => {
+  store = [
+    rundown(1, "Main show", [
+      { id: "open", kind: "scene", sceneId: 3 },
+      { id: "held", kind: "waitForGo" },
+      { id: "close", kind: "stopSong" },
+    ]),
+  ];
+  await openRundown();
+  const update = (activeIndex: number, isRunning = true) =>
+    act(() =>
+      sse.onMessage?.({
+        type: "flight_update",
+        programId: "main",
+        activeSequenceId: 1,
+        runtime: {
+          sequenceId: 1,
+          activeIndex,
+          isRunning,
+          waitingForSongEnd: false,
+          activeItemId: activeIndex === 1 ? "held" : "close",
+          totalItems: 3,
+          loop: false,
+        },
+      }),
+    );
+  update(1);
+  expect(screen.getByText("Holding until Go")).toBeVisible();
+  update(1, false);
+  expect(screen.queryByText("Holding until Go")).toBeNull();
+  update(2);
+  expect(screen.queryByText("Holding until Go")).toBeNull();
 });
 
 it("disables GO for a rundown without cues", async () => {

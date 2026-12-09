@@ -43,7 +43,7 @@ const SHORTEST_OBSERVED_WAIT_MS = 200;
  * resolver is still on it a few milliseconds later.
  */
 export function shadowObserves(cue: FlightCue): boolean {
-  if (cue.kind === 'waitForSongEnd') return true;
+  if (cue.kind === 'waitForSongEnd' || cue.kind === 'waitForGo') return true;
   return (
     cue.kind === 'wait' &&
     typeof cue.durationMs === 'number' &&

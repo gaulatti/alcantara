@@ -80,6 +80,7 @@ describe('compareShadow', () => {
 describe('shadowObserves', () => {
   it('observes a wait for a song end and a wait long enough to tell apart', () => {
     expect(shadowObserves({ id: 's', kind: 'waitForSongEnd' })).toBe(true);
+    expect(shadowObserves({ id: 'g', kind: 'waitForGo' })).toBe(true);
     expect(shadowObserves({ id: 'w', kind: 'wait', durationMs: 200 })).toBe(
       true,
     );

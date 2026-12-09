@@ -287,7 +287,7 @@ export type SceneAttributeSavePayload = {
 };
 export type ProgramUpdateTopic = 'state' | 'audioBus' | 'audioMeter' | 'songPlayback' | 'sceneInstant' | 'flight';
 
-export type FlightCueKind = 'scene' | 'playSong' | 'stopSong' | 'wait' | 'waitForSongEnd' | 'sceneUpdate' | 'instant' | 'mixer';
+export type FlightCueKind = 'scene' | 'playSong' | 'stopSong' | 'wait' | 'waitForSongEnd' | 'waitForGo' | 'sceneUpdate' | 'instant' | 'mixer';
 
 export interface FlightMixerChange {
   channelId?: 'main' | 'song' | 'instants' | 'sceneInstant' | 'stream';

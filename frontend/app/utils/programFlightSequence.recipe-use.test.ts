@@ -45,3 +45,12 @@ describe('normalizeFlightCue with a tag whose params are not an object', () => {
     expect(parsed?.recipeUse).toBeUndefined();
   });
 });
+
+describe('a hold for GO', () => {
+  it('survives normalization and has its own label', async () => {
+    const { getFlightCueDisplayLabel } = await import('./programFlightSequence');
+    const held = normalizeFlightCue({ id: 'held', kind: 'waitForGo' });
+    expect(held).toEqual({ id: 'held', kind: 'waitForGo', label: undefined });
+    expect(getFlightCueDisplayLabel(held!)).toBe('Hold until Go');
+  });
+});

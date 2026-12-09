@@ -419,4 +419,48 @@ describe('manual rundown recovery on backend start', () => {
     expect(await f.counts()).toMatchObject({ resumed: 0, failed: 0 });
     expect(f.row.isRunning).toBe(true);
   });
+
+  describe('a hold for GO', () => {
+    const HELD = [
+      { id: 'scene', kind: 'scene', sceneId: 3 },
+      { id: 'held', kind: 'waitForGo' },
+      { id: 'next', kind: 'scene', sceneId: 4 },
+    ];
+
+    it('resumes on the hold and arms nothing: only GO moves it on', async () => {
+      const f = setup({
+        items: HELD,
+        activeItemId: 'held',
+        lastStartedAt: ago(3_600_000),
+      });
+      f.run.mockResolvedValue(undefined);
+      await f.service.onModuleInit();
+      f.untouched();
+      expect(f.runtime()).toMatchObject({
+        activeIndex: 1,
+        isRunning: true,
+        timer: null,
+        waitingForSongEnd: false,
+      });
+      expect(await f.counts()).toEqual(only('resumed'));
+      await jest.advanceTimersByTimeAsync(24 * 3_600_000);
+      expect(f.run).not.toHaveBeenCalled();
+    });
+
+    it('leaves a run that GO already took past the hold where the executor left it', async () => {
+      const f = setup(
+        {
+          items: HELD,
+          activeItemId: 'next',
+          lastStartedAt: ago(60_000),
+        },
+        { activeSceneId: 4 },
+      );
+      f.run.mockResolvedValue(undefined);
+      await f.service.onModuleInit();
+      f.untouched();
+      expect(f.runtime()).toMatchObject({ activeIndex: 2, timer: null });
+      expect(await f.counts()).toEqual(only('diverged'));
+    });
+  });
 });

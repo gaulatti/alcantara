@@ -22,4 +22,16 @@ describe('passEndsAfterMs', () => {
       passEndsAfterMs([{ id: 'a', kind: 'scene', sceneId: 1 }], durations),
     ).toBe(0);
   });
+
+  it('never ends a pass that holds for GO', () => {
+    expect(
+      passEndsAfterMs(
+        [
+          { id: 'a', kind: 'wait', durationMs: 4_000 },
+          { id: 'b', kind: 'waitForGo' },
+        ],
+        durations,
+      ),
+    ).toBe(Number.POSITIVE_INFINITY);
+  });
 });

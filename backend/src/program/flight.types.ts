@@ -4,6 +4,7 @@ export type FlightCueKind =
   | 'stopSong'
   | 'wait'
   | 'waitForSongEnd'
+  | 'waitForGo'
   | 'sceneUpdate'
   | 'instant'
   | 'mixer';

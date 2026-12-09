@@ -6,6 +6,7 @@ const VALID_CUE_KINDS: Set<FlightCueKind> = new Set([
   'stopSong',
   'wait',
   'waitForSongEnd',
+  'waitForGo',
   'sceneUpdate',
   'instant',
   'mixer'
@@ -227,6 +228,8 @@ export function getFlightCueDisplayLabel(
       return cue.durationMs !== undefined ? `Wait ${cue.durationMs}ms` : 'Wait';
     case 'waitForSongEnd':
       return 'Wait for song end';
+    case 'waitForGo':
+      return 'Hold until Go';
     case 'sceneUpdate':
       return cue.sceneId !== undefined ? `Update scene ${cue.sceneId}` : 'Update scene';
     case 'instant':

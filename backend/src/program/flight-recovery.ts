@@ -10,6 +10,9 @@ export function passEndsAfterMs(
   items: FlightCue[],
   songDurationsMs: ReadonlyMap<number, number>,
 ): number {
+  // A hold for the operator's Go never ends on the clock, so neither does the pass.
+  if (items.some((cue) => cue.kind === 'waitForGo'))
+    return Number.POSITIVE_INFINITY;
   const finished = (elapsedMs: number) =>
     resolve({ items, loop: false }, 0, elapsedMs, songDurationsMs).finished;
   let over = 1;

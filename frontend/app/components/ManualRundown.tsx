@@ -87,6 +87,7 @@ const CUE_KIND_OPTIONS: { value: FlightCueKind; label: string }[] = [
   { value: "mixer", label: "Mixer" },
   { value: "wait", label: "Wait" },
   { value: "waitForSongEnd", label: "Wait for song end" },
+  { value: "waitForGo", label: "Hold until Go" },
   { value: "sceneUpdate", label: "Update scene" },
 ];
 
@@ -1169,6 +1170,7 @@ function CueFields({
 
     case "stopSong":
     case "waitForSongEnd":
+    case "waitForGo":
     default:
       return null;
   }
@@ -1685,6 +1687,12 @@ function RuntimePanel({
                   : "—"}
               </div>
             </div>
+
+            {isRunning && activeCue?.kind === "waitForGo" && (
+              <div className="rounded bg-sea/10 px-3 py-2 text-xs font-medium text-sea">
+                Holding until Go
+              </div>
+            )}
 
             {runtime?.waitingForSongEnd && (
               <div className="rounded bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-300">

@@ -446,4 +446,23 @@ describe('flight resolver', () => {
       expect({ seq, durations: [...durations] }).toEqual(original);
     }
   });
+
+  it('holds on a wait for GO however long the run has gone on, looping or not', () => {
+    const items: FlightCue[] = [
+      { id: 'take', kind: 'scene', sceneId: 1 },
+      { id: 'held', kind: 'waitForGo' },
+      { id: 'later', kind: 'scene', sceneId: 2 },
+    ];
+    for (const loop of [false, true]) {
+      const state = resolve(
+        sequence(items, loop),
+        START,
+        at(30 * 24 * 3_600_000),
+        NO_DURATIONS,
+      );
+      expect(state.activeCueId).toBe('held');
+      expect(state.scene?.sceneId).toBe(1);
+      expect(state.finished).toBe(false);
+    }
+  });
 });

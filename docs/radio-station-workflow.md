@@ -239,8 +239,8 @@ The pure resolver (`backend/src/program/flight-resolver.ts`, #152) computes, fro
 the time now, what should be on air. It does not drive anything yet. The executor compares it with what is on air,
 as an observation only (`backend/src/program/flight-shadow.ts`).
 
-**When it compares.** Each time a manually started sequence begins a wait: a `wait` of at least 200 ms, or a
-`waitForSongEnd`.
+**When it compares.** Each time a manually started sequence begins a wait: a `wait` of at least 200 ms, a
+`waitForSongEnd`, or a `waitForGo`.
 
 **What it compares.**
 - **Cue:** the cue the executor waits on, against the cue the resolver says is in effect.
@@ -263,6 +263,21 @@ as an observation only (`backend/src/program/flight-shadow.ts`).
 
 A disagreement is logged as `Rundown shadow disagrees on <field> for program <id>, sequence <n>, cue <cueId>`, with ids
 only.
+
+## Holding a rundown until GO
+
+A `waitForGo` cue (**Hold until Go** in the rundown editor) stops a manual rundown on that cue until the operator
+presses **GO**: nothing is armed, so only GO (`POST /program/:programId/flight/go`, or `program_go_flight_by_id`) moves
+the run to the next cue. The runtime panel shows **Holding until Go** while it waits. GO on any other cue still runs
+the next cue at once, cutting a `wait` short.
+
+- **Where it is allowed:** manual rundowns only. A clocked radio log accepts only songs, clips and stops, so it never
+  holds.
+- **Resolver and shadow:** the resolver treats the hold as never ending, so a run that reached one agrees with it;
+  the GO that releases it takes the run off the model, as any GO does.
+- **Backend restart:** a run held on a `waitForGo` is resumed on it and keeps waiting for GO. A run already past a
+  hold (it was released by GO) is diverged from the resolver and stays on the cue the executor last ran, where the
+  next GO continues.
 
 ## Fillers between timed blocks
 

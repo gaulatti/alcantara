@@ -1723,4 +1723,38 @@ describe('FlightService public lifecycle and clock boundary', () => {
       }),
     ).rejects.toBeInstanceOf(ConflictException);
   });
+
+  it('holds on a wait for GO with no timer until the operator presses GO', async () => {
+    const f = setup();
+    f.sequence().items = [
+      { id: 'held', kind: 'waitForGo' },
+      { id: 'after', kind: 'wait', durationMs: 500 },
+    ];
+    await f.service.start('news');
+    await flush();
+    expect(f.sequence()).toEqual(
+      expect.objectContaining({ isRunning: true, activeItemId: 'held' }),
+    );
+    expect(jest.getTimerCount()).toBe(0);
+    await jest.advanceTimersByTimeAsync(60 * 60 * 1000);
+    expect(f.sequence().activeItemId).toBe('held');
+    expect(await f.service.handleSongEnded('news')).toEqual({ ok: false });
+    expect(f.sequence().activeItemId).toBe('held');
+    await f.service.go('news');
+    await flush();
+    expect(f.sequence().activeItemId).toBe('after');
+    await jest.advanceTimersByTimeAsync(500);
+    expect(f.sequence().isRunning).toBe(false);
+  });
+
+  it('keeps a wait for GO out of a clocked log', async () => {
+    const f = setup();
+    await expect(
+      f.service.createFlightSequence('news', {
+        name: 'Clocked',
+        scheduledAt: new Date(Date.now() + 3_600_000).toISOString(),
+        items: [{ id: 'held', kind: 'waitForGo' }],
+      } as never),
+    ).rejects.toThrow(BadRequestException);
+  });
 });
