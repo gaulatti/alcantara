@@ -73,6 +73,7 @@ describe('liveStoryUrlsOfScenes', () => {
         scene({ liveStoryUrl: '  ' }),
         { metadata: 'not json' },
         { metadata: '[1]' },
+        { metadata: { chyron: null, clock: 'text' } },
         null,
       ),
     ).toEqual(['https://news.example.com/a', 'https://news.example.com/b']);
@@ -109,6 +110,30 @@ describe('parseLiveStory', () => {
       'Three',
       'Two',
     ]);
+  });
+
+  it('skips odd blocks and puts updates without a readable time last', () => {
+    const parsed = parseLiveStory({
+      layout: 'live-story',
+      body: [
+        null,
+        'text',
+        { type: 'liveUpdate', headline: 7, timestamp: '2027-02-15T22:00:00Z' },
+        { type: 'liveUpdate', headline: 'Undated', timestamp: 42 },
+        {
+          type: 'liveUpdate',
+          headline: 'Dated',
+          timestamp: '2027-02-15T22:00:00Z',
+        },
+        { type: 'liveUpdate', headline: 'Also undated', timestamp: 'soon' },
+      ],
+    });
+    expect(parsed.updates.map((update) => update.headline)).toEqual([
+      'Dated',
+      'Undated',
+      'Also undated',
+    ]);
+    expect(parsed.updates[1]).toMatchObject({ timestamp: '', id: '|Undated' });
   });
 
   it('marks an ended story and ignores pages that are not live stories', () => {
