@@ -1,5 +1,6 @@
 import { apiUrl } from '../utils/apiBaseUrl';
 import { fetchProgramControl } from './programControl';
+import { authFetch } from './api';
 import type { ProgramState, ProgramAudioBusSettings, BroadcastSettings, ProgramAudioMeterLevels, ProgramSongPlaybackState, SceneInstantPlaybackState } from '../models/broadcast';
 import { noteRendererKeyAnswer, pageRendererKey } from '../utils/rendererKey';
 
@@ -126,11 +127,12 @@ export async function activateScene(
 
 /**
  * Tells the API that the countdown clock of the scene on air reached zero. The API takes the scene that
- * countdown points to. The on-air page has no sign-in, so it presents the renderer key it was opened with.
+ * countdown points to. A renderer page presents the renderer key it was opened with; an operator's page (the
+ * console's Open Program Output, opened without a key) presents its sign-in. Either one is enough for the API.
  */
 export async function completeSceneCountdown(targetProgramId: string): Promise<ProgramState> {
   const key = pageRendererKey();
-  const res = await fetch(apiUrl(`/program/${encodeURIComponent(targetProgramId)}/countdown/complete`), {
+  const res = await authFetch(`/program/${encodeURIComponent(targetProgramId)}/countdown/complete`, {
     method: 'POST',
     ...(key ? { headers: { 'X-Renderer-Key': key } } : {}),
   });

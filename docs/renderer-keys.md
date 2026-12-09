@@ -91,7 +91,9 @@ Each takes, in this order:
 - otherwise nothing: refused with `401`, counted as `credential="none"`, `result="refused"`.
 
 The program page sends the renderer key it was opened with (`#key=` in its URL, kept for the session) on the countdown
-write.
+write, and the operator's sign-in when the page has one. A page opened from the console's **Open Program Output** has no
+`#key=`, so it is accepted on that sign-in; before it sent the sign-in, its countdown reached zero, was refused with
+`401` (`credential="none"`) and Program never switched.
 
 ## Shared-key fallback and its closer
 

@@ -4,7 +4,14 @@ vi.mock("../utils/apiBaseUrl", () => ({
   getApiBaseUrl: () => "http://api.test",
   apiUrl: (path: string) => `http://api.test${path}`,
 }));
-afterEach(() => vi.unstubAllGlobals());
+const session = vi.hoisted(() => ({ token: undefined as string | undefined }));
+vi.mock("./session", () => ({
+  getAppSession: async () => ({ token: session.token }),
+}));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  session.token = undefined;
+});
 it("returns the authoritative Program state after TAKE", async () => {
   const state = { activeSceneId: 80, stagedSceneId: 20, stateVersion: 4 };
   const request = vi.fn(async () => new Response(JSON.stringify(state)));
@@ -46,8 +53,18 @@ it("asks the API to take the scene the countdown on air points to, without namin
   expect(await completeSceneCountdown("show/test")).toEqual(state);
   expect(request).toHaveBeenCalledWith(
     "http://api.test/program/show%2Ftest/countdown/complete",
-    { method: "POST" },
+    expect.objectContaining({ method: "POST" }),
   );
+});
+it("completes a countdown with the operator's sign-in on a page opened without a renderer key", async () => {
+  // The console's Open Program Output: signed in, no #key. The API refused it before (401), so the scene never switched.
+  session.token = "fictional-operator-token";
+  const request = vi.fn(async (_input?: unknown, _init?: RequestInit) => new Response(JSON.stringify({ activeSceneId: 80 })));
+  vi.stubGlobal("fetch", request);
+  await completeSceneCountdown("main");
+  const headers = new Headers(request.mock.calls[0][1]?.headers);
+  expect(headers.get("Authorization")).toBe("Bearer fictional-operator-token");
+  expect(headers.has("X-Renderer-Key")).toBe(false);
 });
 it("rejects a refused countdown with the backend error", async () => {
   vi.stubGlobal(

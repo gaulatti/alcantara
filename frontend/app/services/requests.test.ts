@@ -124,16 +124,19 @@ describe("scene activation", () => {
     reply(200, { id: 2 });
     expect(await program.completeSceneCountdown("my prog")).toEqual({ id: 2 });
     expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/program\/my%20prog\/countdown\/complete$/);
-    expect(fetchMock.mock.calls[0][1]).toEqual({ method: "POST" });
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST" });
+    expect(new Headers(fetchMock.mock.calls[0][1].headers).has("X-Renderer-Key")).toBe(false);
     // A fictional key, built here: the page presents the one it was opened with, then keeps it for the session.
     window.history.replaceState(null, "", "/program/p#key=fictional-page-key");
     reply(200, { id: 3 });
     await program.completeSceneCountdown("p");
-    expect(fetchMock.mock.lastCall?.[1]).toEqual({ method: "POST", headers: { "X-Renderer-Key": "fictional-page-key" } });
+    expect(fetchMock.mock.lastCall?.[1]).toMatchObject({ method: "POST" });
+    expect(new Headers(fetchMock.mock.lastCall?.[1].headers).get("X-Renderer-Key")).toBe("fictional-page-key");
     window.history.replaceState(null, "", "/program/p");
     reply(200, { id: 4 });
     await program.completeSceneCountdown("p");
-    expect(fetchMock.mock.lastCall?.[1]).toEqual({ method: "POST", headers: { "X-Renderer-Key": "fictional-page-key" } });
+    expect(fetchMock.mock.lastCall?.[1]).toMatchObject({ method: "POST" });
+    expect(new Headers(fetchMock.mock.lastCall?.[1].headers).get("X-Renderer-Key")).toBe("fictional-page-key");
     // A refused key is noted for the page's holder.
     reply(401, { message: "Renderer credential required." });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
