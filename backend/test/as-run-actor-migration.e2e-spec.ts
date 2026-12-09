@@ -91,7 +91,8 @@ describeWithDatabase('as-run actor columns (PostgreSQL e2e)', () => {
   });
 
   it('persists the actor through the service and exports it', async () => {
-    const service = new AsRunService(prisma, {
+    // No station team (teamId 0): the as-run reads every song, as the unscoped station did when this test was written.
+    const service = new AsRunService(prisma, { teamId: 0 } as never, {
       trackEvents$: { subscribe: jest.fn() },
     } as never);
     const at = new Date('2026-11-01T10:00:00Z');
@@ -117,7 +118,11 @@ describeWithDatabase('as-run actor columns (PostgreSQL e2e)', () => {
       at: new Date(at.getTime() + 60_000),
     });
     const [header, started, ended] = (
-      await service.export(programId, {})
+      // The play is on a fixed date, so the window is named: the default window ends now and leaves it behind.
+      await service.export(programId, {
+        from: '2026-10-31T00:00:00Z',
+        to: '2026-11-02T00:00:00Z',
+      })
     ).split('\n');
     expect(header.split(',').slice(-3)).toEqual([
       'actorPrincipalId',
