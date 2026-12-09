@@ -58,6 +58,7 @@ import { normalizeProgramSongSequence, resolveProgramSongLeaf, type ProgramSongS
 import { resolveToniChyronLeaf } from '../utils/toniChyronSequence';
 import { getSceneTransitionPreset, type SceneTransitionPreset } from '../utils/sceneTransitions';
 import { loadChartLookup, realtimeChartValues, type ChartFeedLookup } from '../utils/chartFeed';
+import { LIVE_STORY_POLL_MS, liveStoryUrlsOfScenes, loadProgramLiveStories, withLiveStoryText, type LiveStoryFeed } from '../utils/liveStoryChyron';
 import { chartLookupId, resolveChartDisplay } from '../utils/programChartValues';
 import { getProgramRealtimeSocketUrl } from '../utils/programRealtimeSocket';
 import { getProgramSlideshowLabelIds, getProgramSlideshowMediaGroupIds } from '../utils/programSlideshow';
@@ -200,6 +201,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
   const [slideshowMediaLabelsById, setSlideshowMediaLabelsById] = useState<Record<string, SlideshowMediaLabel>>({});
   const [programStingers, setProgramStingers] = useState<Array<{ id: number; name: string; videoUrl: string; cutPointMs: number }>>([]);
   const [chartLookup, setChartLookup] = useState<ChartFeedLookup | null>(null);
+  const [liveStoryFeeds, setLiveStoryFeeds] = useState<Record<string, LiveStoryFeed>>({});
   const [activeTransition, setActiveTransition] = useState<ActiveTransition | null>(null);
   const [fadeToBlackAudioGain, setFadeToBlackAudioGain] = useState(1);
   const previousFadeToBlackRef = useRef<boolean | null>(null);
@@ -1567,6 +1569,31 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     };
   }, [state?.activeScene?.id, state?.activeScene?.layout.componentType]);
 
+  // A chyron that follows a live story takes the story's newest update straight to air (see utils/liveStoryChyron).
+  const liveStoryUrlsKey = liveStoryUrlsOfScenes(state?.activeScene, state?.stagedScene).join('\n');
+  useEffect(() => {
+    if (!liveStoryUrlsKey) {
+      setLiveStoryFeeds({});
+      return;
+    }
+    let cancelled = false;
+    const loadLiveStories = async () => {
+      try {
+        const feeds = await loadProgramLiveStories(programId);
+        if (!cancelled) setLiveStoryFeeds(Object.fromEntries(feeds.map((feed) => [feed.url, feed])));
+      } catch (err) {
+        // The last good read stays on air.
+        console.error('Failed to fetch the live stories:', err);
+      }
+    };
+    void loadLiveStories();
+    const timer = window.setInterval(() => void loadLiveStories(), LIVE_STORY_POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [liveStoryUrlsKey, programId]);
+
   useSSE({
     url: apiUrl(`/program/${encodeURIComponent(programId)}/events`),
     onMessage: handleProgramEvent,
@@ -1613,7 +1640,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
       console.error('Failed to parse scene metadata:', err);
     }
     if (metadata && typeof metadata === 'object' && !Array.isArray(metadata)) {
-      metadata = normalizeSceneMetadata(metadata, storedComponents);
+      metadata = withLiveStoryText(normalizeSceneMetadata(metadata, storedComponents), liveStoryFeeds);
     }
 
     const mergedFifthBellChyronProps = {

@@ -1389,3 +1389,89 @@ describe("per-source routes on the Program output", () => {
     expect(wrapper().getAttribute("data-route-hidden")).toBeNull();
   });
 });
+
+describe("a chyron that follows a live story", () => {
+  const URL_A = "https://news.example.com/festival/final";
+  const operatorText = { mode: "manual", items: [{ id: "own", kind: "preset", text: "Live tonight" }], activeItemId: "own" };
+  let feeds: unknown[];
+  let server: ReturnType<typeof controlServer>;
+
+  beforeEach(() => {
+    feeds = [];
+    server = controlServer({
+      "GET /program/main/audio-bus": () => Response.json({ songSequence: null, songQueue: [] }),
+      "GET /program/broadcast-settings": () => Response.json({}),
+      "GET /program/main/scene-instant": () => Response.json({ isPlaying: false }),
+      "GET /program/main/stingers": () => Response.json([]),
+      "GET /program/main/live-stories": () => Response.json({ feeds }),
+    });
+  });
+
+  const liveStoryCalls = () => server.calls.filter((call) => call.path === "/program/main/live-stories").length;
+  const story = (headline: string, state = "live") => ({
+    url: URL_A,
+    state,
+    updates: [{ id: `t|${headline}`, headline, timestamp: "2027-02-15T22:05:00Z" }],
+    newestSeenAt: "2027-02-15T22:05:10.000Z",
+    fetchedAt: "2027-02-15T22:05:12.000Z",
+  });
+  const chyronText = () =>
+    (stub("ModoItalianoGiorgiaChyron").textSequence as { items: Array<{ text: string }> }).items[0].text;
+
+  it("puts the newest update on air, follows new ones every fifteen seconds, and gives the text back when the story ends", async () => {
+    feeds = [story("The winner is announced")];
+    await show(
+      sceneOf(["modoitaliano-giorgia-chyron"], {
+        "modoitaliano-giorgia-chyron": { liveStoryUrl: `${URL_A}/`, textSequence: operatorText },
+      }),
+    );
+    await advance(10);
+    expect(chyronText()).toBe("The winner is announced");
+
+    feeds = [story("The encore begins")];
+    await advance(15_000);
+    expect(chyronText()).toBe("The encore begins");
+
+    feeds = [story("The encore begins", "ended")];
+    await advance(15_000);
+    expect(chyronText()).toBe("Live tonight");
+  });
+
+  it("asks nothing for a scene that follows no story", async () => {
+    await show(sceneOf(["modoitaliano-giorgia-chyron"], { "modoitaliano-giorgia-chyron": { textSequence: operatorText } }));
+    await advance(20_000);
+    expect(liveStoryCalls()).toBe(0);
+    expect(chyronText()).toBe("Live tonight");
+  });
+
+  it("drops an answer that arrives after the scene stopped following the story", async () => {
+    let answer: (response: Response) => void = () => {};
+    server.answers.set("GET /program/main/live-stories", () => new Promise<Response>((resolve) => (answer = resolve)));
+    await show(
+      sceneOf(["modoitaliano-giorgia-chyron"], {
+        "modoitaliano-giorgia-chyron": { liveStoryUrl: URL_A, textSequence: operatorText },
+      }),
+    );
+    await advance(10);
+    await emit({
+      type: "program_state_snapshot",
+      state: stateOf(sceneOf(["modoitaliano-giorgia-chyron"], { "modoitaliano-giorgia-chyron": { textSequence: operatorText } })),
+    });
+    await act(async () => answer(Response.json({ feeds: [story("Too late")] })));
+    await advance(10);
+    expect(chyronText()).toBe("Live tonight");
+  });
+
+  it("keeps the last headline on air when a read fails", async () => {
+    feeds = [story("The winner is announced")];
+    await show(
+      sceneOf(["modoitaliano-giorgia-chyron"], {
+        "modoitaliano-giorgia-chyron": { liveStoryUrl: URL_A, textSequence: operatorText },
+      }),
+    );
+    await advance(10);
+    server.answers.set("GET /program/main/live-stories", () => new Response("down", { status: 503 }));
+    await advance(15_000);
+    expect(chyronText()).toBe("The winner is announced");
+  });
+});

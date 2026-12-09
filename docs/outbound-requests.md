@@ -38,6 +38,7 @@ outbound-request policy: `backend/src/outbound/safe-fetch.ts`, built on Node's
 | Program page remote audio (`ProgramService`) | GET, no request headers | `audio/*`, `application/ogg` | 100 MiB, 60 s, 3 redirects |
 | Media analysis input (`FfmpegAudioAnalyzer`) | GET with `User-Agent: alcantara-media-analysis` only; `http` is counted as `legacy_http` | `audio/*`, `application/ogg` | 200 MiB (the upload limit), streamed to a temporary file; 180 s per file shared with the tools; no redirects |
 | Media import by URL (`UploadsService.importFromUrl`, MCP `import_media_from_url`) | GET, no request headers; `https` only | `audio/*`, `application/ogg` | 200 MiB (the upload limit), streamed under the cap into the upload; 120 s; 3 redirects |
+| Live story for a chyron (`LiveStoriesService`, metric path `live_story`) | GET with `Accept: application/json` only, to the JSON beside the story page an operator linked (`https://host/content/json/articles/<path>.json`) | `application/json` | 2 MiB, 5 s, 2 redirects; at most one read per story every 10 s |
 | Now-playing delivery (`NowPlayingPublisherService`) | The consumer's POST, PUT or PATCH, with `Content-Type: application/json` and the consumer's own headers | Any 2xx; the answer is not read | 10 s, 3 redirects |
 
 The program page calls it only for audio whose origin differs from the page

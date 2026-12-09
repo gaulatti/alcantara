@@ -7,6 +7,7 @@ import { ProgramModule } from './program/program.module';
 import { ScenesModule } from './scenes/scenes.module';
 import { LayoutsModule } from './layouts/layouts.module';
 import { ChartsModule } from './charts/charts.module';
+import { LiveStoriesModule } from './live-stories/live-stories.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { SongsModule } from './songs/songs.module';
 import { InstantsModule } from './instants/instants.module';
@@ -48,6 +49,7 @@ import { AccessModule } from './access/access.module';
     ScenesModule,
     LayoutsModule,
     ChartsModule,
+    LiveStoriesModule,
     UploadsModule,
     SongsModule,
     InstantsModule,

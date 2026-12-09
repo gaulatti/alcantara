@@ -817,6 +817,12 @@
   },
   {
     "method": "GET",
+    "path": "/program/:programId/live-stories",
+    "public": true,
+    "permission": null
+  },
+  {
+    "method": "GET",
     "path": "/program/:programId/media-groups",
     "public": true,
     "permission": "alcantara:program:read"

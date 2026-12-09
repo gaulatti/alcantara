@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Input, Switch } from '@gaulatti/bleecker';
 import { normalizeProgramTextSequence, createProgramTextSequence, createProgramTextSequenceItem, type ProgramTextSequence, type ProgramTextSequenceItem } from '../../program/sceneLibrary';
 import { ProgramTextSequenceEditor } from './ProgramTextSequenceEditor';
+import { normalizeLiveStoryUrl } from '../../utils/liveStoryChyron';
 
 export function ProgramChyronEditorFields({
   componentType,
@@ -22,6 +23,7 @@ export function ProgramChyronEditorFields({
   const legacyMainText = typeof props.text === 'string' ? props.text : '';
   const legacyUseMarquee = Boolean(props.useMarquee);
   const legacyCtaText = typeof props.cta === 'string' ? props.cta : '';
+  const liveStoryUrl = typeof props.liveStoryUrl === 'string' ? props.liveStoryUrl : '';
 
   const seqHasText = (s: ProgramTextSequence): boolean => s.items.some(i => i.kind === 'sequence' ? seqHasText(i.sequence) : Boolean(i.text.trim()));
 
@@ -73,6 +75,22 @@ export function ProgramChyronEditorFields({
 
       {showValue ? (
         <>
+          <div className='space-y-2 rounded border border-sand/30 p-3'>
+            <span className='text-xs font-semibold uppercase tracking-wide text-text-secondary'>Live story</span>
+            <p className='text-xs text-text-secondary'>
+              Paste the link of a live story page. While the story is live, its newest update is the chyron headline, straight to air.
+              Clear it to go back to the text below.
+            </p>
+            <Input
+              type='text'
+              aria-label='Live story'
+              value={liveStoryUrl}
+              onChange={(e) => updateProp(componentType, 'liveStoryUrl', e.target.value)}
+              onBlur={(e) => updateProp(componentType, 'liveStoryUrl', normalizeLiveStoryUrl(e.target.value))}
+              placeholder='https://example.com/news/the-final'
+            />
+          </div>
+
           <div className='space-y-2 rounded border border-sand/30 p-3'>
             <span className='text-xs font-semibold uppercase tracking-wide text-text-secondary'>Main Chyron</span>
             <div className='space-y-3'>

@@ -31,6 +31,7 @@ export const OUTBOUND_FETCH_PATHS = [
   'media_analysis',
   'media_import',
   'source_pull',
+  'live_story',
 ] as const;
 export type OutboundFetchPath = (typeof OUTBOUND_FETCH_PATHS)[number];
 

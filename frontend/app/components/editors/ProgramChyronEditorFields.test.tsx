@@ -112,3 +112,22 @@ it("seeds the legacy CTA into a stored preset item of the CTA sequence", () => {
   });
   expect(screen.getByDisplayValue("Legacy call to action")).toBeTruthy();
 });
+
+it("stores the live story a chyron follows, normalized when the field is left", async () => {
+  const { fireEvent } = await import("@testing-library/react");
+  const updateProp = vi.fn();
+  render(
+    <ProgramChyronEditorFields
+      componentType="chyron"
+      props={{ liveStoryUrl: "https://news.example.com/old" }}
+      updateProp={updateProp}
+      replaceProps={vi.fn()}
+    />,
+  );
+  const field = screen.getByLabelText("Live story") as HTMLInputElement;
+  expect(field.value).toBe("https://news.example.com/old");
+  fireEvent.change(field, { target: { value: "https://News.example.com/festival/final/" } });
+  expect(updateProp).toHaveBeenLastCalledWith("chyron", "liveStoryUrl", "https://News.example.com/festival/final/");
+  fireEvent.blur(field, { target: { value: "https://News.example.com/festival/final/" } });
+  expect(updateProp).toHaveBeenLastCalledWith("chyron", "liveStoryUrl", "https://news.example.com/festival/final");
+});
