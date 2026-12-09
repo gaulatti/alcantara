@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  Logger,
-  Optional,
-} from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
 import {
   OutboundRefusal,
@@ -160,15 +155,15 @@ export function parseLiveStory(
   return { state, updates: updates.slice(0, MAX_UPDATES) };
 }
 
-@Injectable()
+/** Built by LiveStoriesModule's factory, so it carries no injection metadata. */
 export class LiveStoriesService {
   private readonly logger = new Logger(LiveStoriesService.name);
   private readonly stories = new Map<string, CachedStory>();
 
   constructor(
-    @Optional() private readonly metrics?: ManagedMetricsService,
-    @Optional() private readonly outboundDeps: SafeFetchDeps = {},
-    @Optional() private readonly now: () => number = Date.now,
+    private readonly metrics?: ManagedMetricsService,
+    private readonly outboundDeps: SafeFetchDeps = {},
+    private readonly now: () => number = Date.now,
   ) {}
 
   async getFeed(rawUrl: unknown): Promise<LiveStoryFeed> {
