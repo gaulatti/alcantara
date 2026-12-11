@@ -2,8 +2,9 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ManualRundown from "./ManualRundown";
 import type { FlightCue, FlightSequence } from "../models/broadcast";
-import { fetchFlightSequences, playFromFlight } from "../services/flight";
-import { fetchRecipes } from "../services/recipes";
+import { fetchFlightSequences, playFromFlight, updateFlightSequence } from "../services/flight";
+import { expandRecipe, fetchRecipes } from "../services/recipes";
+import { waitFor } from "@testing-library/react";
 import { fetchAllMediaLabels } from "../services/mediaLabels";
 import { instant, rundown, song, stubDialog, stubLibrary } from "../../test/manualRundownKit";
 
@@ -141,4 +142,68 @@ it("hides Play now while the account's permissions are loading", async () => {
 it("hides Play now when no rundown is active", async () => {
   await open(null);
   expect(screen.queryByRole("button", { name: /Play now/ })).toBeNull();
+});
+
+// Announce now: type any artist, press Enter, and the bumper plays at once.
+const ANNOUNCE = { ...RECIPE, id: 8, name: "Mini bumper", steps: ["bumperPoint", "bumper", "hold", "backToPrevious"] };
+const box = () => screen.getByRole("textbox", { name: "Artist to announce" });
+const announce = (name: string) => {
+  fireEvent.change(box(), { target: { value: name } });
+  fireEvent.submit(screen.getByRole("form", { name: "Announce now" }));
+};
+
+it("announces an artist already in the rundown from their use, at once", async () => {
+  await open();
+  vi.mocked(playFromFlight).mockResolvedValueOnce({ ok: true });
+  announce(" alfa ");
+  expect(await screen.findByText("On air: alfa")).toBeVisible();
+  expect(playFromFlight).toHaveBeenCalledWith("main", `${USE}.bumper`);
+  expect(expandRecipe).not.toHaveBeenCalled();
+  expect(box()).toHaveValue("");
+});
+
+it("adds an artist who is not in the rundown behind a hold, then plays them", async () => {
+  vi.mocked(fetchRecipes).mockResolvedValue([RECIPE, ANNOUNCE] as never);
+  await open();
+  const cues: FlightCue[] = [
+    { id: "use_nnnnnnnnnnnn.bumper", kind: "scene", sceneId: 3, recipeUse: { useId: "use_nnnnnnnnnnnn", recipeId: 8, recipeRevision: 1, step: "bumper", params: { artist: "Nuovo" } } } as FlightCue,
+  ];
+  vi.mocked(expandRecipe).mockResolvedValueOnce({ items: cues, issues: [{ code: "artist_label_missing", message: "x" }] });
+  vi.mocked(updateFlightSequence).mockImplementation(async (_p, id, patch) => ({ ...store[0], id, items: patch.items! }) as never);
+  vi.mocked(playFromFlight).mockResolvedValueOnce({ ok: true });
+  announce("Nuovo");
+  expect(await screen.findByText("On air: Nuovo")).toBeVisible();
+  expect(expandRecipe).toHaveBeenCalledWith("main", 8, { artist: "Nuovo" });
+  const saved = vi.mocked(updateFlightSequence).mock.calls[0][2].items!.map((cue) => cue.id);
+  expect(saved.slice(-3)).toEqual(["go_use_nnnnnnnnnnnn", "use_nnnnnnnnnnnn.bumper", "end_hold"]);
+  expect(playFromFlight).toHaveBeenCalledWith("main", "use_nnnnnnnnnnnn.bumper");
+});
+
+it("says so when the program has no announcement recipe, or it has no steps, or the call fails", async () => {
+  await open();
+  announce("Nuovo");
+  expect(await screen.findByText(/No announcement recipe/)).toBeVisible();
+
+  vi.mocked(fetchRecipes).mockResolvedValue([ANNOUNCE] as never);
+  cleanup();
+  await open();
+  vi.mocked(expandRecipe).mockResolvedValueOnce({ items: [], issues: [] });
+  announce("Nuovo");
+  expect(await screen.findByText("The announcement recipe has no steps.")).toBeVisible();
+
+  vi.mocked(expandRecipe).mockRejectedValueOnce(new Error("expand failed"));
+  announce("Altro");
+  expect(await screen.findByText("expand failed")).toBeVisible();
+  await waitFor(() => expect(box()).not.toBeDisabled());
+});
+
+it("does nothing for an empty name, and hides the box without the permission", async () => {
+  await open();
+  expect(screen.getByRole("button", { name: "Announce now" })).toBeDisabled();
+  fireEvent.submit(screen.getByRole("form", { name: "Announce now" }));
+  expect(playFromFlight).not.toHaveBeenCalled();
+  cleanup();
+  features.permissions = ["alcantara:flight:read"];
+  await open();
+  expect(screen.queryByRole("form", { name: "Announce now" })).toBeNull();
 });

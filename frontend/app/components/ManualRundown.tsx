@@ -63,6 +63,8 @@ import {
 } from "../services/flight";
 import { RUNDOWN_FORBIDDEN } from "../utils/rundownForbidden";
 import { RundownLibrary } from "./RundownLibrary";
+import { QuickAnnounce } from "./QuickAnnounce";
+import { announceRecipeId, findArtistUse, withAnnouncement } from "../utils/quickAnnounce";
 import { cueFor, type LibraryEntry } from "../utils/rundownBuilder";
 import {
   detachUse,
@@ -656,6 +658,42 @@ export default function ManualRundown() {
       .then(() => showAlert(`On air: ${name}`, "success"))
       .catch((err) => showAlert(extractErrorMessage(err), "error"));
 
+  /**
+   * Announce now: the artist's bumper plays at once. An artist already in the rundown plays from their
+   * use; any other is added on the spot (photos from the label named like them, when there is one).
+   */
+  const handleAnnounce = async (artist: string) => {
+    /* v8 ignore next -- the box renders only while a sequence is active */
+    if (!activeSequence) return;
+    try {
+      const items = latestItems(activeSequence);
+      const existing = findArtistUse(items, artist);
+      if (existing) {
+        await playFromFlight(activeProgramId, existing);
+        showAlert(`On air: ${artist}`, "success");
+        return;
+      }
+      const recipeId = announceRecipeId(recipes ?? []);
+      if (recipeId === null) {
+        showAlert("No announcement recipe (a bumper with no song) on this program.", "error");
+        return;
+      }
+      const { items: useCues } = await expandRecipe(activeProgramId, recipeId, { artist });
+      if (!useCues.length) {
+        showAlert("The announcement recipe has no steps.", "error");
+        return;
+      }
+      await persistSequenceItems(
+        activeSequence,
+        withAnnouncement(items, useCues, artist, activeCueIndex),
+      );
+      await playFromFlight(activeProgramId, useCues[0].id);
+      showAlert(`On air: ${artist}`, "success");
+    } catch (err) {
+      showAlert(extractErrorMessage(err), "error");
+    }
+  };
+
   return (
     // The console surface, like Timed blocks: the shared song picker reads its --console-* tokens from it.
     <div className="broadcast-console min-h-screen">
@@ -871,6 +909,7 @@ export default function ManualRundown() {
             </div>
 
             <div className="space-y-4">
+              {canPlayNow && <QuickAnnounce onAnnounce={handleAnnounce} />}
               <RuntimePanel
                 activeSequence={activeSequence}
                 runtime={runtime}
