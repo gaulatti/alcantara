@@ -349,12 +349,10 @@ describe('fakePlay: the song shown as now playing, with no audio', () => {
       kind: 'sceneUpdate',
       sceneId: 12,
       metadataPatch: {
-        'modoitaliano-giorgia-clock': {
-          fakeSong: {
-            artist: 'Fictional Artist',
-            title: 'Fictional Song',
-            coverUrl: 'https://cdn/cover.jpg',
-          },
+        fakePlay: {
+          artist: 'Fictional Artist',
+          title: 'Fictional Song',
+          coverUrl: 'https://cdn/cover.jpg',
         },
       },
     });
@@ -363,12 +361,10 @@ describe('fakePlay: the song shown as now playing, with no audio', () => {
   it('writes an empty cover when the song has none', () => {
     const cues = expandRecipe(recipe({ steps: ['fakePlay'] }), song, null, USE);
     expect(cues[0].metadataPatch).toEqual({
-      'modoitaliano-giorgia-clock': {
-        fakeSong: {
-          artist: 'Fictional Artist',
-          title: 'Fictional Song',
-          coverUrl: '',
-        },
+      fakePlay: {
+        artist: 'Fictional Artist',
+        title: 'Fictional Song',
+        coverUrl: '',
       },
     });
   });

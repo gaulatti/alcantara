@@ -42,7 +42,7 @@ export const silentAudioBus = {
  * `resolveProgramRow`. The library reads them and draws the row.
  */
 /**
- * A fake play (recipe step `fakePlay`): the clock's `fakeSong` is shown as the song now playing, with no audio
+ * A fake play (recipe step `fakePlay`): the scene's `fakePlay` (or the clock's `fakeSong`) is shown as the song now playing, with no audio
  * and no progress bar. No track plays, so it does not end by itself: it shows while the scene is on air.
  */
 export function fakeSongSequence(clockProps: Record<string, any>): unknown | null {
@@ -60,7 +60,7 @@ export function fakeSongSequence(clockProps: Record<string, any>): unknown | nul
 
 export const ModoItalianoProgramRow: React.FC<ModoItalianoProgramRowProps> = ({ plan, metadata, programId, timeOverride = null, songSequence }) => {
   const clockProps = metadata[plan.clockType] || {};
-  const fake = fakeSongSequence(clockProps);
+  const fake = fakeSongSequence({ fakeSong: metadata.fakePlay ?? clockProps.fakeSong });
   return (
     <Suspense fallback={null}>
       <ProgramRow

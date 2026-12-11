@@ -47,8 +47,8 @@ export const MAX_ARTIST_LENGTH = 200;
  * component of the bumper scene's layout, read from the scene (no component name is hard-coded here). */
 export const SLIDESHOW_COMPONENT = 'slideshow';
 
-/** The now-playing clock of the slideshow scene, whose `fakeSong` the `fakePlay` step sets (frontend program row). */
-export const FAKE_PLAY_COMPONENT = 'modoitaliano-giorgia-clock';
+/** The scene metadata key the `fakePlay` step sets: the song the program row shows as now playing. */
+export const FAKE_PLAY_KEY = 'fakePlay';
 
 export const MAX_HOLD_MS = 60_000;
 
@@ -222,12 +222,10 @@ export function expandRecipe(
               kind: 'sceneUpdate',
               sceneId: recipe.slideshowSceneId,
               metadataPatch: {
-                [FAKE_PLAY_COMPONENT]: {
-                  fakeSong: {
-                    artist: song.artist,
-                    title: song.title,
-                    coverUrl: song.coverUrl ?? '',
-                  },
+                [FAKE_PLAY_KEY]: {
+                  artist: song.artist,
+                  title: song.title,
+                  coverUrl: song.coverUrl ?? '',
                 },
               },
             }),

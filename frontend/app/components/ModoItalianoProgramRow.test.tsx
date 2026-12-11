@@ -199,7 +199,7 @@ describe('ModoItalianoProgramRow: fake play', () => {
   it('shows the fake song as now playing, with no progress bar, whatever the program plays', async () => {
     const container = await renderRow(
       'modoitaliano-giorgia-clock,modoitaliano-giorgia-chyron',
-      { 'modoitaliano-giorgia-clock': { fakeSong: { artist: 'Petit', title: 'Sei tu', coverUrl: '/c.jpg' } } },
+      { fakePlay: { artist: 'Petit', title: 'Sei tu', coverUrl: '/c.jpg' } },
       null
     );
     await waitFor(() => expect(container.textContent).toContain('PETIT'));

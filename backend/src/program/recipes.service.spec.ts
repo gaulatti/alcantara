@@ -306,11 +306,11 @@ describe('RecipesService (gaulatti/alcantara#424)', () => {
       prisma.rundownRecipe.findFirst.mockResolvedValueOnce({
         ...ROW,
         steps: ['slideshowPoint', 'fakePlay', 'slideshow'],
-      });
+      } as never);
       prisma.song.findUnique.mockResolvedValueOnce({
         ...SONG,
         coverUrl: 'https://media.example.test/c.jpg',
-      });
+      } as never);
       const { items } = await service.expand('tv', 7, {
         params: { songId: 42 },
         useId: 'use_0123456789ab',
@@ -321,12 +321,10 @@ describe('RecipesService (gaulatti/alcantara#424)', () => {
         'scene',
       ]);
       expect(items[1].metadataPatch).toEqual({
-        'modoitaliano-giorgia-clock': {
-          fakeSong: {
-            artist: 'Fictional Artist',
-            title: 'Fictional Song',
-            coverUrl: 'https://media.example.test/c.jpg',
-          },
+        fakePlay: {
+          artist: 'Fictional Artist',
+          title: 'Fictional Song',
+          coverUrl: 'https://media.example.test/c.jpg',
         },
       });
     });
