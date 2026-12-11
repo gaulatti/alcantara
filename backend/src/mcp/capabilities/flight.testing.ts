@@ -67,6 +67,7 @@ export function fakeFlight() {
     start: answers({ ok: true }),
     stop: answers({ ok: true }),
     go: answers({ ok: true }),
+    playFrom: answers({ ok: true }),
     reset: answers({ ok: true }),
   };
 }

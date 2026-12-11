@@ -113,18 +113,118 @@ describe('backToPrevious', () => {
     expect(program.activateScene).toHaveBeenLastCalledWith(12, 'tv', null);
   });
 
-  it('forgets the oldest use past 500', async () => {
+  it('keeps one way back per program: a use fired over another goes back to the scene before both', async () => {
+    const { program, run, internals } = harness({ activeSceneId: 40 });
+    await run({
+      id: 'a.bumper',
+      kind: 'scene',
+      sceneId: 85,
+      recipeUse: tag('use_aaaaaaaaaaaa', 'bumper'),
+    });
+    // A's card is up when B is fired: B must not go back to A's bumper.
+    program.getState.mockResolvedValue({ activeSceneId: 85 });
+    await run({
+      id: 'b.bumper',
+      kind: 'scene',
+      sceneId: 85,
+      recipeUse: tag('use_bbbbbbbbbbbb', 'bumper'),
+    });
+    expect([...internals.scenesBeforeUse]).toEqual([
+      ['tv\u0000use_bbbbbbbbbbbb', 40],
+    ]);
+    await run({
+      id: 'b.back',
+      kind: 'scene',
+      returnToPrevious: true,
+      recipeUse: tag('use_bbbbbbbbbbbb', 'backToPrevious'),
+    });
+    expect(program.activateScene).toHaveBeenLastCalledWith(40, 'tv', null);
+    expect(internals.scenesBeforeUse.size).toBe(0);
+  });
+
+  it('a use with no way back (a song) ends the chain: what it puts on air stays', async () => {
+    const { program, run, internals } = harness({ activeSceneId: 40 });
+    internals.runtimes.set('tv', {
+      items: [
+        {
+          id: 'a.bumper',
+          kind: 'scene',
+          sceneId: 85,
+          recipeUse: tag('use_aaaaaaaaaaaa', 'bumper'),
+        },
+        {
+          id: 'a.back',
+          kind: 'scene',
+          returnToPrevious: true,
+          recipeUse: tag('use_aaaaaaaaaaaa', 'backToPrevious'),
+        },
+        {
+          id: 's.bumper',
+          kind: 'scene',
+          sceneId: 87,
+          recipeUse: tag('use_ssssssssssss', 'bumper'),
+        },
+        {
+          id: 'c.bumper',
+          kind: 'scene',
+          sceneId: 85,
+          recipeUse: tag('use_cccccccccccc', 'bumper'),
+        },
+        {
+          id: 'c.back',
+          kind: 'scene',
+          returnToPrevious: true,
+          recipeUse: tag('use_cccccccccccc', 'backToPrevious'),
+        },
+      ],
+    });
+    await run({
+      id: 'a.bumper',
+      kind: 'scene',
+      sceneId: 85,
+      recipeUse: tag('use_aaaaaaaaaaaa', 'bumper'),
+    });
+    expect(internals.scenesBeforeUse.size).toBe(1);
+    // The song use interrupts A: it keeps no way back and drops A's.
+    program.getState.mockResolvedValue({ activeSceneId: 85 });
+    await run({
+      id: 's.bumper',
+      kind: 'scene',
+      sceneId: 87,
+      recipeUse: tag('use_ssssssssssss', 'bumper'),
+    });
+    expect(internals.scenesBeforeUse.size).toBe(0);
+    // Later, over the song's slideshow, C goes back to the slideshow.
+    program.getState.mockResolvedValue({ activeSceneId: 88 });
+    await run({
+      id: 'c.bumper',
+      kind: 'scene',
+      sceneId: 85,
+      recipeUse: tag('use_cccccccccccc', 'bumper'),
+    });
+    await run({
+      id: 'c.back',
+      kind: 'scene',
+      returnToPrevious: true,
+      recipeUse: tag('use_cccccccccccc', 'backToPrevious'),
+    });
+    expect(program.activateScene).toHaveBeenLastCalledWith(88, 'tv', null);
+  });
+
+  it('keeps each program apart', async () => {
     const { run, internals } = harness({ activeSceneId: 1 });
-    for (let index = 0; index < 501; index += 1)
-      await run({
-        id: `${index}`,
-        kind: 'scene',
-        sceneId: 2,
-        recipeUse: tag(`use_${index.toString(16).padStart(12, '0')}`, 'bumper'),
-      });
-    expect(internals.scenesBeforeUse.size).toBe(500);
-    expect(internals.scenesBeforeUse.has('tv\u0000use_000000000000')).toBe(
-      false,
-    );
+    await run({
+      id: 'a',
+      kind: 'scene',
+      sceneId: 2,
+      recipeUse: tag('use_aaaaaaaaaaaa', 'bumper'),
+    });
+    await internals.executeCue('radio', {
+      id: 'b',
+      kind: 'scene',
+      sceneId: 2,
+      recipeUse: tag('use_bbbbbbbbbbbb', 'bumper'),
+    });
+    expect(internals.scenesBeforeUse.size).toBe(2);
   });
 });

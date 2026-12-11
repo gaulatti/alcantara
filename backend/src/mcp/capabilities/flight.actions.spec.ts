@@ -186,6 +186,13 @@ const ROWS: Row[] = [
     confirm: ['main', IDLE],
   },
   {
+    name: 'program_play_from_cue_by_id',
+    cases: [{ args: { ...main, item_id: 'c1' } }],
+    rest: (c, args) => c.playFromFlightById('main', { itemId: args.item_id }),
+    service: (x) => x.playFrom,
+    confirm: ['main', IDLE],
+  },
+  {
     name: 'program_reset_flight_by_id',
     cases: [{ args: main }],
     rest: (c) => c.resetFlightById('main'),

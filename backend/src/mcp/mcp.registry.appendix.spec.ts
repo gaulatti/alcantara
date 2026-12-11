@@ -163,7 +163,7 @@ describe('MCP registry against appendix A', () => {
     // +3: recording a call's sources: status, start and stop (gaulatti/alcantara#897).
     // +2: a guest's one-click Put on air and its state.
     // +1: creating a guest invitation, out of the exclusions (gaulatti/alcantara#908).
-    expect(rows.size + covered.size).toBe(199);
+    expect(rows.size + covered.size).toBe(200);
     expect(excluded).toBe(14);
     // auth_get_me is whoami (same permission, same tier, the caller's own
     // identity), as is access_my_permissions (the caller's own keys); the

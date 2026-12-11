@@ -119,6 +119,7 @@ program	POST	/program/:programId/flight/deactivate	flight.operate	deactivateFlig
 program	POST	/program/:programId/flight/start	flight.operate	startFlightById	program_start_flight_by_id	A
 program	POST	/program/:programId/flight/stop	flight.operate	stopFlightById	program_stop_flight_by_id	A
 program	POST	/program/:programId/flight/go	flight.operate	goFlightById	program_go_flight_by_id	A
+program	POST	/program/:programId/flight/play-from	flight.operate	playFromFlightById	program_play_from_cue_by_id	A
 program	POST	/program/:programId/flight/reset	flight.operate	resetFlightById	program_reset_flight_by_id	A
 program	GET	/program/:programId/recipes	flight.read	listRecipes	program_list_recipes_by_id	R
 program	POST	/program/:programId/recipes	flight.manage	createRecipe	program_create_recipe_by_id	W

@@ -639,6 +639,18 @@ export class ProgramController {
     return this.flightService.go(programId);
   }
 
+  @Post(':programId/flight/play-from')
+  @RequirePermission(ALCANTARA_PERMISSIONS.flight.operate)
+  async playFromFlightById(
+    @Param('programId') programId: string,
+    @Body() body: { itemId?: unknown },
+  ) {
+    return this.flightService.playFrom(
+      programId,
+      typeof body?.itemId === 'string' ? body.itemId : '',
+    );
+  }
+
   @Post(':programId/flight/reset')
   @RequirePermission(ALCANTARA_PERMISSIONS.flight.operate)
   async resetFlightById(@Param('programId') programId: string) {

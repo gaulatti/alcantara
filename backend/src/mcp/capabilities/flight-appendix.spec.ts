@@ -28,7 +28,7 @@ const specs = new FlightMcpTools({} as never, {} as never, {} as never).specs();
 
 describe('appendix A rows of ticket #215 (flight)', () => {
   it('has the rows the ticket names, none of them excluded', () => {
-    expect(ROWS).toHaveLength(14);
+    expect(ROWS).toHaveLength(15);
     expect(ROWS.every((row) => !row[6].startsWith('excluded'))).toBe(true);
   });
 
@@ -37,7 +37,7 @@ describe('appendix A rows of ticket #215 (flight)', () => {
     for (const [tier, n] of [
       ['R', 2],
       ['W', 5],
-      ['A', 6],
+      ['A', 7],
       ['D', 1],
     ] as const)
       expect(tiers.filter((candidate) => candidate === tier)).toHaveLength(n);

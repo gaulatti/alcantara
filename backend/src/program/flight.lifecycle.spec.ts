@@ -645,6 +645,64 @@ describe('FlightService public lifecycle and clock boundary', () => {
     );
   });
 
+  it('plays from any cue at once: starts there when idle, jumps there when running, then holds at the next Go', async () => {
+    const f = setup();
+    f.sequence().items = [
+      { id: 'go_a', kind: 'waitForGo', label: 'Go: A' },
+      { id: 'a', kind: 'wait', durationMs: 500 },
+      { id: 'go_b', kind: 'waitForGo', label: 'Go: B' },
+      { id: 'b', kind: 'wait', durationMs: 500 },
+      { id: 'go_c', kind: 'waitForGo', label: 'Go: C' },
+    ];
+    await f.service.playFrom('news', 'b');
+    await flush();
+    expect(f.sequence()).toEqual(
+      expect.objectContaining({ isRunning: true, activeItemId: 'b' }),
+    );
+    await jest.advanceTimersByTimeAsync(500);
+    expect(f.sequence().activeItemId).toBe('go_c');
+    // Running and holding: the operator fires A, out of order.
+    await f.service.playFrom('news', 'a');
+    await flush();
+    expect(f.sequence().activeItemId).toBe('a');
+    await jest.advanceTimersByTimeAsync(500);
+    expect(f.sequence().activeItemId).toBe('go_b');
+    await expect(f.service.playFrom('news', 'nope')).rejects.toThrow(
+      'not in the rundown',
+    );
+    (f.service as any).runtimes.get('news').scheduledAtMs = Date.now();
+    await expect(f.service.playFrom('news', 'a')).rejects.toThrow('clock');
+    (f.service as any).runtimes.get('news').scheduledAtMs = null;
+    await f.service.stop('news');
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('refuses to play from a cue it cannot find or own', async () => {
+    const f = setup();
+    await expect(f.service.playFrom('news', ' ')).rejects.toThrow(
+      'itemId is required',
+    );
+    await expect(
+      f.service.playFrom('news', undefined as unknown as string),
+    ).rejects.toThrow('itemId is required');
+    await expect(f.service.playFrom('news', 'nope')).rejects.toThrow(
+      NotFoundException,
+    );
+    f.state.activeFlightSequenceId = null;
+    await expect(f.service.playFrom('news', 'wait')).rejects.toThrow(
+      'no active',
+    );
+    f.state.activeFlightSequenceId = 99;
+    await expect(f.service.playFrom('news', 'wait')).rejects.toThrow(
+      'not found',
+    );
+    f.state.activeFlightSequenceId = 7;
+    clocked(f);
+    await expect(f.service.playFrom('news', 'song')).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
   it('runs wait cues in order and stops after completion without advancing again on stale song feedback', async () => {
     const f = setup();
     f.sequence().items.push({ id: 'last', kind: 'wait', durationMs: 500 });

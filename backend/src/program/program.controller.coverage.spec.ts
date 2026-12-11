@@ -70,6 +70,7 @@ function build() {
     'start',
     'stop',
     'go',
+    'playFrom',
     'reset',
   ]) {
     flight[name] = jest.fn().mockResolvedValue(sentinel(name));
@@ -467,7 +468,15 @@ describe('ProgramController flight routes', () => {
     await controller.startFlightById('p');
     await controller.stopFlightById('p');
     await controller.goFlightById('p');
+    await controller.playFromFlightById('p', { itemId: 'c1' });
+    await controller.playFromFlightById('p', { itemId: 7 });
+    await controller.playFromFlightById('p', undefined as never);
     await controller.resetFlightById('p');
+    expect(flight.playFrom.mock.calls).toEqual([
+      ['p', 'c1'],
+      ['p', ''],
+      ['p', ''],
+    ]);
     expect(flight.activateFlightSequence).toHaveBeenCalledWith('p', 4);
     for (const method of [
       'deactivateFlightSequence',

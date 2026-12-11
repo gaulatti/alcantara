@@ -787,6 +787,12 @@
   },
   {
     "method": "POST",
+    "path": "/program/:programId/flight/play-from",
+    "public": false,
+    "permission": "alcantara:flight:operate"
+  },
+  {
+    "method": "POST",
     "path": "/program/:programId/flight/reset",
     "public": false,
     "permission": "alcantara:flight:operate"

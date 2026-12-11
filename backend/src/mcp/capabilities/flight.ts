@@ -50,6 +50,8 @@ const generateRulesArg = z.object({
   artistSeparation: artistSeparationArg,
 });
 /** The rules of `fill`: the filler tag and the artist separation. */
+const cueIdArg = z.string().min(1).max(200);
+
 const fillRulesArg = z.object({
   labelId: labelIdArg,
   artistSeparation: artistSeparationArg,
@@ -605,6 +607,39 @@ export class FlightMcpTools {
         run: (args, loaded) => {
           this.radio.recordPlayoutVerdict(loaded.playout);
           return this.flights.go(args.program_id);
+        },
+      }),
+      actionSpec<
+        { program_id: typeof programIdArg; item_id: typeof cueIdArg },
+        AdvanceLive
+      >({
+        name: 'program_play_from_cue_by_id',
+        title: 'Play the active rundown from one cue at once',
+        description:
+          'Runs one cue of the active (not clocked) rundown at once, in any order: an operator fires the announcement that just happened. With no flight running it starts there; running, it jumps there. The run then goes on from that cue as after a Go. Refused with on_air while Palazzo freshly reports the playout of a radio-only program down.',
+        permission: permissions.operate,
+        tier: 'A',
+        shape: { ...program, item_id: cueIdArg },
+        load: async (args) => ({
+          ...(await this.load(args.program_id)),
+          playout: await this.radio.judgePlayout(args.program_id),
+        }),
+        id: (args) => args.program_id,
+        label: (_args, loaded) => loaded.stamp,
+        plan: (args, loaded) => ({
+          summary: `Runs cue ${args.item_id} of program ${args.program_id} now (${position(loaded)}), then goes on from there. The cue acts on air at once and cannot be taken back. Live now: ${loaded.live.liveText}.`,
+          affects: this.affects(args.program_id, loaded.active),
+          recoverable: false,
+        }),
+        refuse: (_args, loaded) =>
+          loaded.playout === 'down'
+            ? 'Playout down: nothing can air. Nothing was played.'
+            : null,
+        onRefused: (_args, loaded) =>
+          this.radio.recordPlayoutVerdict(loaded.playout),
+        run: (args, loaded) => {
+          this.radio.recordPlayoutVerdict(loaded.playout);
+          return this.flights.playFrom(args.program_id, args.item_id);
         },
       }),
       this.operate({

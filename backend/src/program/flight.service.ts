@@ -1934,6 +1934,62 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
   }
 
   async start(programId: string): Promise<{ ok: boolean }> {
+    return this.startAt(programId, 0);
+  }
+
+  /**
+   * Plays the active rundown from one cue at once, in any order: an operator on air fires the
+   * announcement that just happened. Not running, it starts there; running, it jumps there. The run
+   * then goes on from that cue as after a Go (a use's last cue reaches the next Hold until Go).
+   * A clocked log keeps its clock: it refuses.
+   */
+  async playFrom(programId: string, itemId: string): Promise<{ ok: boolean }> {
+    const normalizedProgramId = this.normalizeProgramId(programId);
+    if (typeof itemId !== 'string' || !itemId.trim())
+      throw new BadRequestException('itemId is required');
+    const runtime = this.runtimes.get(normalizedProgramId);
+    if (!runtime || !runtime.isRunning) {
+      const state = await this.getProgramStateRecord(normalizedProgramId);
+      if (!state.activeFlightSequenceId)
+        throw new BadRequestException('no active flight sequence');
+      const sequence = await this.prisma.flightSequence.findUnique({
+        where: { id: state.activeFlightSequenceId },
+      });
+      if (!sequence)
+        throw new NotFoundException('active flight sequence not found');
+      if (sequence.scheduledAt)
+        throw new BadRequestException('a clocked log plays on its clock');
+      const index = normalizeFlightItems(sequence.items).findIndex(
+        (item) => item.id === itemId,
+      );
+      if (index < 0)
+        throw new NotFoundException(`cue ${itemId} is not in the rundown`);
+      return this.startAt(normalizedProgramId, index);
+    }
+    if (runtime.scheduledAtMs !== null)
+      throw new BadRequestException('a clocked log plays on its clock');
+    const index = runtime.items.findIndex((item) => item.id === itemId);
+    if (index < 0)
+      throw new NotFoundException(`cue ${itemId} is not in the rundown`);
+    this.clearTimer(runtime);
+    runtime.waitingForSongEnd = false;
+    runtime.generation += 1;
+    runtime.shadowOff = true;
+    console.log(
+      `[Flight] playFrom(${normalizedProgramId}): jumping from cue #${runtime.activeIndex} to #${index} (${itemId})`,
+    );
+    await this.executeCueAtIndex(
+      normalizedProgramId,
+      index,
+      runtime.generation,
+    );
+    return { ok: true };
+  }
+
+  private async startAt(
+    programId: string,
+    startIndex: number,
+  ): Promise<{ ok: boolean }> {
     const normalizedProgramId = this.normalizeProgramId(programId);
     const state = await this.getProgramStateRecord(normalizedProgramId);
 
@@ -1973,7 +2029,7 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
       programId: normalizedProgramId,
       items,
       loop: sequence.loop,
-      activeIndex: 0,
+      activeIndex: startIndex,
       isRunning: true,
       generation: Date.now(),
       timer: null,
@@ -1994,7 +2050,11 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
     await this.broadcastFlightUpdate(normalizedProgramId);
     if (sequence.scheduledAt) this.metrics.recordRadioLogResult('started');
 
-    void this.executeCueAtIndex(normalizedProgramId, 0, runtime.generation);
+    void this.executeCueAtIndex(
+      normalizedProgramId,
+      startIndex,
+      runtime.generation,
+    );
 
     return { ok: true };
   }
@@ -2634,13 +2694,32 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
     if (!cue.recipeUse) return;
     const key = `${programId}\u0000${cue.recipeUse.useId}`;
     if (this.scenesBeforeUse.has(key)) return;
+    // A use fired while another is still on air (its card up, its way back not yet taken) takes
+    // over that one's way back: the scene before both, never the other use's bumper. A use with
+    // no way back (a song's) ends that chain: what it puts on air stays.
+    const useId = cue.recipeUse.useId;
+    // Outside a run (a single cue fired alone) the use is taken to go back.
+    const goesBack =
+      this.runtimes
+        .get(programId)
+        ?.items.some(
+          (item) => item.recipeUse?.useId === useId && item.returnToPrevious,
+        ) ?? true;
+    const prefix = `${programId}\u0000`;
+    let inherited: number | null | undefined;
+    for (const [other, scene] of [...this.scenesBeforeUse]) {
+      if (!other.startsWith(prefix)) continue;
+      inherited = scene;
+      this.scenesBeforeUse.delete(other);
+    }
+    if (!goesBack) return;
+    if (inherited !== undefined) {
+      this.scenesBeforeUse.set(key, inherited);
+      return;
+    }
     const state = await this.programService.getState(programId);
+    // One way back per program at most: the chain above keeps it from growing.
     this.scenesBeforeUse.set(key, state.activeSceneId ?? null);
-    // A long session must not grow it without end: the oldest uses go first.
-    if (this.scenesBeforeUse.size > 500)
-      this.scenesBeforeUse.delete(
-        this.scenesBeforeUse.keys().next().value as string,
-      );
   }
 
   /** The scene to go back to: the one remembered for the use, else the staged scene (the one the last take replaced). */
