@@ -38,3 +38,34 @@ describe('advancing a flight while playout is judged', () => {
     },
   );
 });
+
+describe('playing from a cue while playout is judged', () => {
+  const playArgs = { program_id: 'main', item_id: 'c1' };
+  const playSpec = (verdict: string | null) => {
+    const f = buildFlight();
+    f.radio.judgePlayout.mockResolvedValue(verdict);
+    return {
+      ...f,
+      spec: f.specs.find((s) => s.name === 'program_play_from_cue_by_id')!,
+    };
+  };
+
+  it('refuses a fresh playout-down report, as Go does, and counts the run', async () => {
+    const { spec, flights, radio } = playSpec('down');
+    expect((await spec.dryRun!(playArgs, ctx)).summary).toContain(
+      'REFUSED (on_air): Playout down: nothing can air. Nothing was played.',
+    );
+    await expect(spec.run(playArgs, ctx)).rejects.toMatchObject({
+      code: 'on_air',
+    });
+    expect(flights.playFrom).not.toHaveBeenCalled();
+    expect(radio.recordPlayoutVerdict.mock.calls).toEqual([['down']]);
+  });
+
+  it('plays when playout is not reported down, and counts it', async () => {
+    const { spec, flights, radio } = playSpec('stale');
+    await spec.run(playArgs, ctx);
+    expect(flights.playFrom).toHaveBeenCalledWith('main', 'c1');
+    expect(radio.recordPlayoutVerdict.mock.calls).toEqual([['stale']]);
+  });
+});
