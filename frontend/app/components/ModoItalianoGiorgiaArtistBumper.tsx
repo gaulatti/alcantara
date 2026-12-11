@@ -13,6 +13,8 @@ export interface ModoItalianoGiorgiaArtistBumperProps {
   images?: unknown;
   contentType?: string;
   creditLines?: unknown;
+  /** An event wordmark Giorgia draws at the right end of the bumper header, by name (e.g. `sanremo77`). */
+  headerMark?: unknown;
 }
 
 // Giorgia's video entry pulls in Remotion, so it loads only when a bumper is actually shown.
@@ -114,7 +116,8 @@ export const ModoItalianoGiorgiaArtistBumper: React.FC<ModoItalianoGiorgiaArtist
   labelId,
   images,
   contentType,
-  creditLines
+  creditLines,
+  headerMark
 }) => {
   const mini = artistOnly === true;
   const normalizedLabelId = normalizeArtistBumperLabelId(labelId);
@@ -132,9 +135,10 @@ export const ModoItalianoGiorgiaArtistBumper: React.FC<ModoItalianoGiorgiaArtist
       audioUrl: null,
       ...(text(contentType) ? { contentType: text(contentType) } : {}),
       /* v8 ignore next -- credits comes from text() on each entry, which always returns a string, so credits[0] is never nullish here and its `?? ''` cannot run; this line also holds the reached credit checks, which the existing credit tests cover. */
-      ...(credits[0] || credits[1] ? { creditLines: [credits[0] ?? '', credits[1] ?? ''] as const } : {})
+      ...(credits[0] || credits[1] ? { creditLines: [credits[0] ?? '', credits[1] ?? ''] as const } : {}),
+      ...(text(headerMark) ? { headerMark: text(headerMark) } : {})
     };
-  }, [artist, songTitle, mini, normalizedLabelId, labelImageUrls, images, contentType, creditLines]);
+  }, [artist, songTitle, mini, normalizedLabelId, labelImageUrls, images, contentType, creditLines, headerMark]);
 
   if (!show || !inputProps) return null;
 

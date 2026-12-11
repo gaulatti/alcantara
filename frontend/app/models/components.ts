@@ -325,7 +325,8 @@ export const OVERLAY_COMPONENTS: ComponentMetadata[] = [
       labelId: null,
       images: ['', '', '', ''],
       contentType: '',
-      creditLines: ['', '']
+      creditLines: ['', ''],
+      headerMark: null
     }
   },
   {

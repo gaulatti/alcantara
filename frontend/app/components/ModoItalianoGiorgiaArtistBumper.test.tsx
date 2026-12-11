@@ -127,6 +127,14 @@ describe('ModoItalianoGiorgiaArtistBumper', () => {
     });
   });
 
+  it('passes a named header wordmark through, and leaves it out when blank', async () => {
+    render(<ModoItalianoGiorgiaArtistBumper artist='ROB' artistOnly images={IMAGES} headerMark=' sanremo77 ' />);
+    await screen.findByTestId('bumper-player');
+    expect(played.at(-1)?.inputProps).toMatchObject({ artist: 'ROB', headerMark: 'sanremo77' });
+    render(<ModoItalianoGiorgiaArtistBumper artist='ROB' artistOnly images={IMAGES} headerMark={null} />);
+    expect(played.at(-1)?.inputProps).not.toHaveProperty('headerMark');
+  });
+
   it('ignores audio, eyebrow and site address saved on older scenes', async () => {
     const legacy = { audioUrl: 'https://audio.test/a.mp3', eyebrow: 'Otro', siteUrl: 'example.com' };
     render(<ModoItalianoGiorgiaArtistBumper artist='ROB' songTitle='Cento ragazze' images={IMAGES} {...(legacy as object)} />);

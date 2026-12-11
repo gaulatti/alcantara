@@ -1997,6 +1997,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                     images={props.images}
                     contentType={props.contentType}
                     creditLines={props.creditLines}
+                    headerMark={props.headerMark}
                   />
                 );
               case 'toni-logo':

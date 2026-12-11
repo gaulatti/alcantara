@@ -26,6 +26,7 @@ export function ModoItalianoGiorgiaArtistBumperEditorFields({
     images?: unknown;
     contentType?: string;
     creditLines?: unknown;
+    headerMark?: unknown;
   };
   updateProp: (componentType: string, propName: string, value: any) => void;
   mediaLabels: MediaLabel[];
@@ -63,6 +64,10 @@ export function ModoItalianoGiorgiaArtistBumperEditorFields({
       <label className='flex items-center gap-2 text-sm text-text-primary'>
         <Checkbox checked={props.artistOnly === true} onChange={(e) => updateProp(componentType, 'artistOnly', e.target.checked)} />
         Mini bumper: artist only
+      </label>
+      <label className='flex items-center gap-2 text-sm text-text-primary'>
+        <Checkbox checked={props.headerMark === 'sanremo77'} onChange={(e) => updateProp(componentType, 'headerMark', e.target.checked ? 'sanremo77' : null)} />
+        Sanremo 77 wordmark in the header
       </label>
       <p className='text-xs text-text-secondary'>
         {props.artistOnly === true
