@@ -7,7 +7,7 @@ alternatives and the owner's open questions are on gaulatti/alcantara#222.
 
 ## The song recipe
 
-Its only input is the song. The eight steps, in the order they air (the step keys are binding):
+Its only input is the song. The nine steps, in the order they air (the step keys are binding):
 
 | Key | Cue | What it does |
 |---|---|---|
@@ -19,6 +19,7 @@ Its only input is the song. The eight steps, in the order they air (the step key
 | `slideshow` | `scene` | Shows the slideshow |
 | `songEnd` | `waitForSongEnd` | Holds until the song ends. On TV the program page reports the end (`song_ended`) |
 | `back` | `scene` | Goes to the recipe's return scene |
+| `backToPrevious` | `scene` with `returnToPrevious: true` | Goes back to the scene that was on air when the use began (the staged scene if none was). The engine keeps that scene in memory, so a backend restart mid-use loses it and the cue falls back to the staged scene |
 
 `steps` lists the enabled keys. The server stores them in airing order and refuses an unknown key. A
 step whose scene isn't set on the recipe is left out of a use.
@@ -41,7 +42,7 @@ artist alone (`params.artist`, 1 to 200 characters; give one or the other, never
 In the console, the library's Recipes tab adds one from the search text ("Announce ... artist only").
 Over MCP, `program_expand_recipe_by_id` and `program_add_recipe_use_by_id` take `artist` instead of
 `song_id`. An announcement recipe is typically `bumperPoint`, `bumper`, `hold` (the time on the card),
-`back`.
+`backToPrevious`, so the announcement drops in over whatever is on air and returns to it.
 
 ## A use in a rundown
 
