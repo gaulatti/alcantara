@@ -294,6 +294,7 @@ describe('RecipesService (gaulatti/alcantara#424)', () => {
           artist: 'Fictional Artist',
           songTitle: 'Fictional Song',
           labelId: 'artist-label',
+          artistOnly: false,
         },
       });
       expect(issues).toEqual([]);
@@ -593,6 +594,157 @@ describe('RecipesService (gaulatti/alcantara#424)', () => {
       await expect(service.addUse('tv', 4, 7, { songId: 42 })).rejects.toThrow(
         'recipes are for operator rundowns',
       );
+    });
+  });
+});
+
+describe('artist uses: an announcement before the song is known', () => {
+  const ARTIST_STEPS = RECIPE_STEPS.filter(
+    (step) => step !== 'song' && step !== 'songEnd',
+  );
+
+  it("builds a use for an artist alone: the artist's label, the bumper artist-only, no song steps", async () => {
+    const { service, prisma, lookup, metrics } = setup();
+    const { items, issues } = await service.expand('tv', 7, {
+      params: { artist: '  Nuova Artista  ' },
+      useId: 'use_0123456789ab',
+    });
+    expect(issues).toEqual([]);
+    expect(prisma.song.findUnique).not.toHaveBeenCalled();
+    expect(lookup.artistLabelFor).toHaveBeenCalledWith(5, 'Nuova Artista');
+    expect(items.map((cue) => cue.recipeUse?.step)).toEqual(ARTIST_STEPS);
+    expect(items[0].metadataPatch).toEqual({
+      'artist-bumper': {
+        artist: 'Nuova Artista',
+        songTitle: '',
+        labelId: 'artist-label',
+        artistOnly: true,
+      },
+    });
+    expect(items[0].recipeUse?.params).toEqual({
+      artist: 'Nuova Artista',
+      labelId: 'artist-label',
+    });
+    expect(metrics.recordRecipeExpansion).toHaveBeenCalledWith('ok');
+  });
+
+  it('uses the label given for the use, and names the artist when it has none', async () => {
+    const { service, lookup } = setup({ label: null });
+    const given = await service.expand('tv', 7, {
+      params: { artist: 'Nuova Artista', labelId: 'chosen' },
+    });
+    expect(lookup.artistLabelFor).not.toHaveBeenCalled();
+    expect(given.items[0].recipeUse?.params.labelId).toBe('chosen');
+    const missing = await service.expand('tv', 7, {
+      params: { artist: 'Nuova Artista' },
+    });
+    expect(missing.issues).toEqual([
+      {
+        code: 'artist_label_missing',
+        message: 'No media label for Nuova Artista; name one for this use',
+      },
+    ]);
+  });
+
+  it('reports an empty label and asks for no label when nothing points at one', async () => {
+    const { service, prisma } = setup();
+    prisma.mediaAssetLabel.count.mockResolvedValueOnce(0);
+    expect(
+      (await service.expand('tv', 7, { params: { artist: 'A' } })).issues,
+    ).toEqual([
+      { code: 'label_empty', message: 'The media label has no images' },
+    ]);
+    prisma.rundownRecipe.findFirst.mockResolvedValueOnce({
+      ...ROW,
+      steps: ['bumper', 'hold', 'back'],
+    });
+    const plain = await service.expand('tv', 7, { params: { artist: 'A' } });
+    expect(plain.issues).toEqual([]);
+    expect(plain.items.map((cue) => cue.recipeUse?.step)).toEqual([
+      'bumper',
+      'hold',
+      'back',
+    ]);
+  });
+
+  it.each([
+    [
+      { songId: 42, artist: 'A' },
+      'give params.songId or params.artist, not both',
+    ],
+    [{ artist: '   ' }, 'params.artist must be 1 to 200 characters'],
+    [{ artist: 'x'.repeat(201) }, 'params.artist must be 1 to 200 characters'],
+    [{ artist: 7 }, 'params.artist must be 1 to 200 characters'],
+    [{}, 'params.songId must be a song id (or give params.artist)'],
+  ])('refuses params %j', async (params, message) => {
+    const { service, metrics } = setup();
+    await expect(
+      service.expand('tv', 7, { params: params as any }),
+    ).rejects.toThrow(new BadRequestException(message));
+    expect(metrics.recordRecipeExpansion).toHaveBeenCalledWith('rejected');
+  });
+
+  it('refuses a body with no params at all', async () => {
+    const { service } = setup();
+    await expect(service.expand('tv', 7, {} as any)).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('adds an artist use to a rundown', async () => {
+    const { service, flights } = setup();
+    flights.listFlightSequences.mockResolvedValueOnce([
+      { id: 4, items: [], revision: 2, scheduledAt: null },
+    ]);
+    const { items } = await service.addUse('tv', 4, 7, {
+      artist: 'Nuova Artista',
+    });
+    expect(items).toHaveLength(ARTIST_STEPS.length);
+    expect(flights.updateFlightSequence).toHaveBeenCalledWith('tv', 4, {
+      items,
+      revision: 2,
+    });
+  });
+
+  it('rebuilds an artist use as an artist use', async () => {
+    const { service, prisma, flights } = setup();
+    const old = expandRecipe(
+      { ...ROW, revision: 1, steps: [...RECIPE_STEPS] },
+      { artist: 'Nuova Artista' },
+      'kept-label',
+      'use_dddddddddddd',
+      'artist-bumper',
+    );
+    prisma.flightSequence.findMany.mockResolvedValueOnce([
+      { id: 4, items: old, isRunning: false, activeItemId: null, revision: 6 },
+    ]);
+    const { rebuilt } = await service.update('tv', 7, { revision: 2 });
+    expect(rebuilt).toBe(1);
+    expect(prisma.song.findUnique).not.toHaveBeenCalled();
+    const next = (flights.updateFlightSequence.mock.calls[0] as any)[2].items;
+    expect(next.map((cue: any) => cue.id)).toEqual(
+      ARTIST_STEPS.map((step) => `use_dddddddddddd.${step}`),
+    );
+    expect(next[0].recipeUse).toMatchObject({
+      recipeRevision: 3,
+      params: { artist: 'Nuova Artista', labelId: 'kept-label' },
+    });
+  });
+});
+
+describe('song availability', () => {
+  it('reports a song with no audio address at all', async () => {
+    const { service, prisma } = setup();
+    prisma.song.findUnique.mockResolvedValueOnce({
+      ...SONG,
+      audioUrl: null,
+    } as any);
+    const { issues } = await service.expand('tv', 7, {
+      params: { songId: 42 },
+    });
+    expect(issues).toContainEqual({
+      code: 'song_unavailable',
+      message: '"Fictional Song" is disabled or has no audio',
     });
   });
 });

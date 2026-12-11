@@ -9,7 +9,9 @@ const played = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 // through unchanged. (Her package imports CSS, which Node cannot load.)
 const giorgia = vi.hoisted(() => ({
   ArtistBumper: () => null,
+  ArtistMiniBumper: () => null,
   ARTIST_BUMPER_DURATION_IN_FRAMES: 211,
+  ARTIST_MINI_BUMPER_DURATION_IN_FRAMES: 107,
   ARTIST_BUMPER_FPS: 31,
   ARTIST_BUMPER_WIDTH: 1081,
   ARTIST_BUMPER_HEIGHT: 1351,
@@ -58,4 +60,10 @@ it("plays Giorgia's artist bumper once, muted and without controls, holding its 
     spaceKeyToPlayOrPause: false,
     initiallyMuted: true,
   });
+});
+
+it("plays Giorgia's mini bumper, with its own length, when asked", () => {
+  const inputProps = { artist: 'A', songTitle: '', images: ['1', '2', '3', '4'] as const, audioUrl: null };
+  render(<ModoItalianoGiorgiaArtistBumperPlayer inputProps={inputProps} mini />);
+  expect(played[0]).toMatchObject({ component: giorgia.ArtistMiniBumper, durationInFrames: 107, moveToBeginningWhenEnded: false });
 });

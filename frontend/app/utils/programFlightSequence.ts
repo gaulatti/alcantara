@@ -58,8 +58,13 @@ export function normalizeRecipeUse(value: unknown): FlightRecipeUse | undefined 
   const step = text(value.step);
   const recipeId = positiveInteger(value.recipeId);
   const recipeRevision = positiveInteger(value.recipeRevision);
+  // A use is for a song, or for an artist alone (an announcement before the song is known), as on the backend.
   const songId = positiveInteger(params.songId);
-  if (!useId || !step || !recipeId || !recipeRevision || !songId) return undefined;
+  const artist =
+    songId || typeof params.artist !== 'string' || !params.artist.trim() || params.artist.trim().length > 200
+      ? null
+      : params.artist.trim();
+  if (!useId || !step || !recipeId || !recipeRevision || !(songId || artist)) return undefined;
   if (params.labelId !== undefined && params.labelId !== null && typeof params.labelId !== 'string') {
     return undefined;
   }
@@ -69,7 +74,10 @@ export function normalizeRecipeUse(value: unknown): FlightRecipeUse | undefined 
     recipeId,
     recipeRevision,
     step,
-    params: labelId === undefined ? { songId } : { songId, labelId }
+    params: {
+      ...(songId ? { songId } : { artist: artist as string }),
+      ...(labelId === undefined ? {} : { labelId })
+    }
   };
 }
 
@@ -101,6 +109,10 @@ export function normalizeFlightCue(value: unknown): FlightCue | null {
   const sceneId = normalizeOptionalNumber(value.sceneId);
   if (sceneId !== undefined) {
     cue.sceneId = sceneId;
+  }
+
+  if (value.returnToPrevious === true) {
+    cue.returnToPrevious = true;
   }
 
   const transitionId = normalizeOptionalString(value.transitionId);
@@ -215,7 +227,7 @@ export function getFlightCueDisplayLabel(
         const scene = context?.scenes?.find((s) => s.id === cue.sceneId);
         return scene ? `Scene: ${scene.name}` : `Scene ${cue.sceneId}`;
       }
-      return 'Scene';
+      return cue.returnToPrevious ? 'Scene: the previous one' : 'Scene';
     case 'playSong':
       if (cue.songId !== undefined) {
         const song = context?.songs?.find((s) => s.id === cue.songId);

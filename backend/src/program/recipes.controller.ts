@@ -60,7 +60,10 @@ export class RecipesController {
     @Param('programId') programId: string,
     @Param('recipeId', ParseIntPipe) recipeId: number,
     @Body()
-    body: { params?: { songId?: unknown; labelId?: unknown }; useId?: unknown },
+    body: {
+      params?: { songId?: unknown; artist?: unknown; labelId?: unknown };
+      useId?: unknown;
+    },
     @Req() request: TeamRequest,
   ) {
     return this.recipes.expand(

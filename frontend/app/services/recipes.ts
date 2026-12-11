@@ -116,11 +116,14 @@ export async function updateRecipe(
   return { recipe: saved, rebuilt: typeof rebuilt === "number" ? rebuilt : 0 };
 }
 
-/** A preview of the cues a use for this song would be written as. It saves nothing. */
+/** What one use is for: a song, or an artist alone (an announcement before the song is known). */
+export type RecipeUseSubject = { songId: number } | { artist: string };
+
+/** A preview of the cues a use for this song (or artist) would be written as. It saves nothing. */
 export async function expandRecipe(
   programId: string,
   recipeId: number,
-  params: { songId: number; labelId?: string | null },
+  params: RecipeUseSubject & { labelId?: string | null },
   /** Builds the same use again (its cues keep their ids), as when its label changes (gaulatti/alcantara#425). */
   useId?: string,
 ): Promise<RecipeExpansion> {

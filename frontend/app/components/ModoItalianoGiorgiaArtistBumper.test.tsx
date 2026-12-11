@@ -204,6 +204,28 @@ describe('ModoItalianoGiorgiaArtistBumper', () => {
   });
 });
 
+describe('the mini bumper (artist only)', () => {
+  it('plays the mini bumper with no song title, even when one is saved, and needs none', async () => {
+    render(<ModoItalianoGiorgiaArtistBumper artist=' Nuova Artista ' songTitle='Old song' artistOnly images={IMAGES} />);
+    await screen.findByTestId('bumper-player');
+    expect(played.at(-1)).toEqual({ mini: true, inputProps: { artist: 'Nuova Artista', songTitle: '', images: IMAGES, audioUrl: null } });
+    expect(describeArtistBumperProblem({ artist: 'A', artistOnly: true, images: IMAGES })).toBeNull();
+    expect(describeArtistBumperProblem({ artist: 'A', artistOnly: 'yes', images: IMAGES })).toBe('Add the song title.');
+  });
+
+  it('switches the editor to the mini bumper and hides the song title', () => {
+    const updateProp = vi.fn();
+    render(<ModoItalianoGiorgiaArtistBumperEditorFields componentType={TYPE} props={{ artist: 'A' }} updateProp={updateProp} mediaLabels={[]} isLoadingMediaLabels={false} />);
+    expect(screen.getByText(/12-second artist bumper/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mini bumper: artist only' }));
+    expect(updateProp).toHaveBeenCalledWith(TYPE, 'artistOnly', true);
+    cleanup();
+    render(<ModoItalianoGiorgiaArtistBumperEditorFields componentType={TYPE} props={{ artist: 'A', artistOnly: true }} updateProp={updateProp} mediaLabels={[]} isLoadingMediaLabels={false} />);
+    expect(screen.getByText(/Plays the mini bumper once/)).toBeTruthy();
+    expect(screen.queryByPlaceholderText('Cento ragazze')).toBeNull();
+  });
+});
+
 describe('ModoItalianoGiorgiaArtistBumperEditorFields', () => {
   const editor = (props: Record<string, unknown>, mediaLabels: MediaLabel[] = [], updateProp = vi.fn(), isLoadingMediaLabels = false) => {
     render(<ModoItalianoGiorgiaArtistBumperEditorFields componentType={TYPE} props={props} updateProp={updateProp} mediaLabels={mediaLabels} isLoadingMediaLabels={isLoadingMediaLabels} />);

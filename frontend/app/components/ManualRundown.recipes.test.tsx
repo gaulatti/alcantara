@@ -264,3 +264,49 @@ it("closes the issues dialog with Escape without adding the use", async () => {
   await waitFor(() => expect(issues).not.toBeInTheDocument());
   expect(updateFlightSequence).not.toHaveBeenCalled();
 });
+
+// An artist use: an announcement before the song is known. The search text is the artist.
+const artistUse = (useId: string, artist: string, labelId: string | null = null): FlightCue[] =>
+  (["bumper", "hold"] as const).map((step) => ({
+    id: `${useId}.${step}`,
+    kind: step === "bumper" ? "scene" : "wait",
+    ...(step === "bumper" ? { sceneId: 3, transitionId: "cut" } : { durationMs: 5000 }),
+    recipeUse: { useId, recipeId: 7, recipeRevision: 1, step, params: { artist, labelId } },
+  }));
+
+it("announces an artist with a recipe from the search text, shows it as an artist row, and relabels it as an artist use", async () => {
+  vi.mocked(expandRecipe).mockResolvedValue({ items: artistUse("use_ffffffffffff", "Nuova Artista"), issues: [] });
+  await open([]);
+  fireEvent.click(await screen.findByRole("button", { name: "Recipes" }));
+  expect(screen.queryByRole("button", { name: /Announce/ })).toBeNull();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search the library" }), { target: { value: "  Nuova Artista " } });
+  fireEvent.click(screen.getByRole("button", { name: "Announce “Nuova Artista”: artist only, no song" }));
+  await waitFor(() => expect(ids(saved())).toEqual(ids(artistUse("use_ffffffffffff", "Nuova Artista"))));
+  expect(expandRecipe).toHaveBeenCalledWith("main", 7, { artist: "Nuova Artista" });
+  const row = screen.getByRole("region", { name: "Artist: Nuova Artista · Song" });
+  vi.mocked(expandRecipe).mockResolvedValue({ items: artistUse("use_ffffffffffff", "Nuova Artista", "label-1"), issues: [] });
+  fireEvent.click(within(row).getByRole("button", { name: "Change the label" }));
+  const select = await screen.findByRole("combobox", { name: "Media label" });
+  await waitFor(() => expect(within(select).getByRole("option", { name: "Fictional stills" })).toBeTruthy());
+  fireEvent.change(select, { target: { value: "label-1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Rebuild the use" }));
+  await waitFor(() => expect(saved()[0].recipeUse?.params.labelId).toBe("label-1"));
+  expect(expandRecipe).toHaveBeenLastCalledWith(
+    "main",
+    7,
+    { artist: "Nuova Artista", labelId: "label-1" },
+    "use_ffffffffffff",
+  );
+});
+
+it("names the artist when an artist use has issues", async () => {
+  vi.mocked(expandRecipe).mockResolvedValue({
+    items: artistUse("use_abababababab", "Nuova Artista"),
+    issues: [{ code: "artist_label_missing", message: "No media label for Nuova Artista" }],
+  });
+  await open([]);
+  fireEvent.click(await screen.findByRole("button", { name: "Recipes" }));
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search the library" }), { target: { value: "Nuova Artista" } });
+  fireEvent.click(screen.getByRole("button", { name: /Announce/ }));
+  expect(await screen.findByText("Add Nuova Artista with issues?")).toBeTruthy();
+});

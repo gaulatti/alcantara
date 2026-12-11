@@ -14,6 +14,7 @@ import {
 import { FlightService } from './flight.service';
 import type { FlightCue } from './flight.types';
 import {
+  MAX_ARTIST_LENGTH,
   MAX_HOLD_MS,
   RECIPE_STEPS,
   SLIDESHOW_COMPONENT,
@@ -23,6 +24,7 @@ import {
   isUseId,
   newUseId,
   normalizeRecipeSteps,
+  readArtist,
   stepsUsingLabel,
   type RecipeDefinition,
   type RecipeStep,
@@ -94,6 +96,34 @@ function toView(row: RecipeRow): RecipeView {
 
 function definition(row: RecipeView): RecipeDefinition {
   return { ...row };
+}
+
+/** What one use is built for: a song, or an artist alone (an announcement before the song is known). */
+export type RecipeUseSubject = { songId: number } | { artist: string };
+
+/** The use's subject from a request's params: exactly one of a song id and an artist. Anything else is a 400. */
+function subjectOf(params: {
+  songId?: unknown;
+  artist?: unknown;
+}): RecipeUseSubject {
+  const { songId, artist } = params;
+  if (songId !== undefined && artist !== undefined)
+    throw new BadRequestException(
+      'give params.songId or params.artist, not both',
+    );
+  if (artist !== undefined) {
+    const name = readArtist(artist);
+    if (!name)
+      throw new BadRequestException(
+        `params.artist must be 1 to ${MAX_ARTIST_LENGTH} characters`,
+      );
+    return { artist: name };
+  }
+  if (!Number.isInteger(songId) || (songId as number) <= 0)
+    throw new BadRequestException(
+      'params.songId must be a song id (or give params.artist)',
+    );
+  return { songId: songId as number };
 }
 
 /** A scene id, or null to clear it. Anything else is a 400. */
@@ -211,15 +241,16 @@ export class RecipesService {
   async expand(
     programId: string,
     recipeId: number,
-    body: { params?: { songId?: unknown; labelId?: unknown }; useId?: unknown },
+    body: {
+      params?: { songId?: unknown; artist?: unknown; labelId?: unknown };
+      useId?: unknown;
+    },
     callerTeam?: number,
   ): Promise<{ items: FlightCue[]; issues: RecipeIssue[] }> {
     try {
       const state = await this.program(programId, true);
       const recipe = toView(await this.recipe(state.id, recipeId));
-      const songId = body?.params?.songId;
-      if (!Number.isInteger(songId) || (songId as number) <= 0)
-        throw new BadRequestException('params.songId must be a song id');
+      const subject = subjectOf(body?.params ?? {});
       const labelParam = body?.params?.labelId;
       if (
         labelParam !== undefined &&
@@ -238,7 +269,7 @@ export class RecipesService {
         state.programId,
         state.id,
         recipe,
-        songId as number,
+        subject,
         labelParam ?? undefined,
         useId,
         callerTeam,
@@ -262,7 +293,7 @@ export class RecipesService {
     programId: string,
     sequenceId: number,
     recipeId: number,
-    params: { songId: number; labelId?: string | null },
+    params: RecipeUseSubject & { labelId?: string | null },
     position?: number,
     callerTeam?: number,
   ): Promise<{
@@ -311,11 +342,22 @@ export class RecipesService {
     programId: string,
     programStateId: number,
     recipe: RecipeView,
-    songId: number,
+    subject: RecipeUseSubject,
     labelParam: string | null | undefined,
     useId: string,
     callerTeam: number | undefined,
   ): Promise<{ items: FlightCue[]; issues: RecipeIssue[] }> {
+    if ('artist' in subject)
+      return this.buildForArtist(
+        programId,
+        programStateId,
+        recipe,
+        subject.artist,
+        labelParam,
+        useId,
+        callerTeam,
+      );
+    const { songId } = subject;
     const issues: RecipeIssue[] = [];
     const songDb = await this.flights.programSongDb('recipe', programId);
     const song = songDb
@@ -340,25 +382,7 @@ export class RecipesService {
     let labelId: string | null = labelParam ?? null;
     if (labelParam === undefined && song)
       labelId = await this.artistLabel(programId, callerTeam, song.artist);
-    if (stepsUsingLabel(recipe.steps)) {
-      if (!labelId)
-        issues.push({
-          code: 'artist_label_missing',
-          message: song
-            ? `No media label for ${song.artist}; name one for this use`
-            : 'No media label for this use',
-        });
-      else {
-        const images = await this.prisma.mediaAssetLabel.count({
-          where: { labelId },
-        });
-        if (images === 0)
-          issues.push({
-            code: 'label_empty',
-            message: 'The media label has no images',
-          });
-      }
-    }
+    issues.push(...(await this.labelIssues(recipe, labelId, song?.artist)));
     const scenes = await this.sceneIssues(programStateId, recipe);
     issues.push(...scenes.issues);
     const items = expandRecipe(
@@ -369,6 +393,60 @@ export class RecipesService {
       scenes.bumperComponent,
     ) as FlightCue[];
     return { items, issues };
+  }
+
+  /**
+   * An artist use: an announcement before the song is known. No song is looked up and the song steps are left
+   * out; the bumper names the artist alone. The label is the one given, else the artist's own.
+   */
+  private async buildForArtist(
+    programId: string,
+    programStateId: number,
+    recipe: RecipeView,
+    artist: string,
+    labelParam: string | null | undefined,
+    useId: string,
+    callerTeam: number | undefined,
+  ): Promise<{ items: FlightCue[]; issues: RecipeIssue[] }> {
+    const labelId =
+      labelParam === undefined
+        ? await this.artistLabel(programId, callerTeam, artist)
+        : labelParam;
+    const issues = await this.labelIssues(recipe, labelId, artist);
+    const scenes = await this.sceneIssues(programStateId, recipe);
+    issues.push(...scenes.issues);
+    const items = expandRecipe(
+      definition(recipe),
+      { artist },
+      labelId,
+      useId,
+      scenes.bumperComponent,
+    ) as FlightCue[];
+    return { items, issues };
+  }
+
+  /** A recipe that points a scene at the label needs one, with images. `artist` names it in the message. */
+  private async labelIssues(
+    recipe: RecipeView,
+    labelId: string | null,
+    artist: string | undefined,
+  ): Promise<RecipeIssue[]> {
+    if (!stepsUsingLabel(recipe.steps)) return [];
+    if (!labelId)
+      return [
+        {
+          code: 'artist_label_missing',
+          message: artist
+            ? `No media label for ${artist}; name one for this use`
+            : 'No media label for this use',
+        },
+      ];
+    const images = await this.prisma.mediaAssetLabel.count({
+      where: { labelId },
+    });
+    return images === 0
+      ? [{ code: 'label_empty', message: 'The media label has no images' }]
+      : [];
   }
 
   /**
@@ -490,7 +568,9 @@ export class RecipesService {
           programId,
           programStateId,
           recipe,
-          use.params.songId,
+          use.params.songId !== undefined
+            ? { songId: use.params.songId }
+            : { artist: use.params.artist as string },
           // A use built without a label looks the artist's label up again: one may have been attached since.
           use.params.labelId ?? undefined,
           use.useId,

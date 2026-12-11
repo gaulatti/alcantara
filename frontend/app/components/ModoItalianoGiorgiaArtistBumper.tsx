@@ -5,6 +5,8 @@ export interface ModoItalianoGiorgiaArtistBumperProps {
   show?: boolean;
   artist?: string;
   songTitle?: string;
+  /** The mini bumper: the opening and the artist card only, no song and no "In onda ora" card (announcements). */
+  artistOnly?: unknown;
   /** Media label whose first four different images, in its saved order, are used. Takes precedence over `images`. */
   labelId?: unknown;
   /** Exactly four distinct image URLs, in playback order, used when no label is set. */
@@ -55,11 +57,11 @@ export function pickArtistBumperLabelImages(urls: readonly unknown[]): readonly 
 
 /** Why a bumper cannot play yet, for the editor; null when it can. `labelImageUrls` are the selected label's images. */
 export function describeArtistBumperProblem(
-  props: Pick<ModoItalianoGiorgiaArtistBumperProps, 'artist' | 'songTitle' | 'images' | 'labelId'>,
+  props: Pick<ModoItalianoGiorgiaArtistBumperProps, 'artist' | 'songTitle' | 'images' | 'labelId' | 'artistOnly'>,
   labelImageUrls: readonly unknown[] = []
 ): string | null {
   if (!text(props.artist)) return 'Add the artist.';
-  if (!text(props.songTitle)) return 'Add the song title.';
+  if (props.artistOnly !== true && !text(props.songTitle)) return 'Add the song title.';
   if (normalizeArtistBumperLabelId(props.labelId)) {
     return pickArtistBumperLabelImages(labelImageUrls) ? null : 'The label has no images.';
   }
@@ -101,26 +103,29 @@ function useLabelImageUrls(labelId: string | null): string[] | null {
 /**
  * Full-screen Giorgia artist bumper: a 12-second artist-and-song introduction
  * that ends on the "In onda ora" card. It plays once, silent, each time it is
- * shown or its content changes, and holds its last frame.
+ * shown or its content changes, and holds its last frame. With `artistOnly` it
+ * is the mini bumper: the same opening and artist card, no song, about 7 seconds.
  */
 export const ModoItalianoGiorgiaArtistBumper: React.FC<ModoItalianoGiorgiaArtistBumperProps> = ({
   show = true,
   artist,
   songTitle,
+  artistOnly,
   labelId,
   images,
   contentType,
   creditLines
 }) => {
+  const mini = artistOnly === true;
   const normalizedLabelId = normalizeArtistBumperLabelId(labelId);
   const labelImageUrls = useLabelImageUrls(normalizedLabelId);
   const inputProps = useMemo(() => {
     const resolvedImages = normalizedLabelId ? pickArtistBumperLabelImages(labelImageUrls ?? []) : resolveArtistBumperImages(images);
-    if (!resolvedImages || !text(artist) || !text(songTitle)) return null;
+    if (!resolvedImages || !text(artist) || (!mini && !text(songTitle))) return null;
     const credits = Array.isArray(creditLines) ? creditLines.map(text) : [];
     return {
       artist: text(artist),
-      songTitle: text(songTitle),
+      songTitle: mini ? '' : text(songTitle),
       images: resolvedImages,
       // The bumper plays silent, and its eyebrow and site address are never passed, so Giorgia's own
       // "ModoItaliano presenta" and modoitaliano.fm always apply. A blank content type also uses Giorgia's default.
@@ -129,7 +134,7 @@ export const ModoItalianoGiorgiaArtistBumper: React.FC<ModoItalianoGiorgiaArtist
       /* v8 ignore next -- credits comes from text() on each entry, which always returns a string, so credits[0] is never nullish here and its `?? ''` cannot run; this line also holds the reached credit checks, which the existing credit tests cover. */
       ...(credits[0] || credits[1] ? { creditLines: [credits[0] ?? '', credits[1] ?? ''] as const } : {})
     };
-  }, [artist, songTitle, normalizedLabelId, labelImageUrls, images, contentType, creditLines]);
+  }, [artist, songTitle, mini, normalizedLabelId, labelImageUrls, images, contentType, creditLines]);
 
   if (!show || !inputProps) return null;
 
@@ -141,7 +146,7 @@ export const ModoItalianoGiorgiaArtistBumper: React.FC<ModoItalianoGiorgiaArtist
     >
       <Suspense fallback={null}>
         {/* A new key restarts the bumper from its first frame whenever its content changes. */}
-        <ArtistBumperPlayer key={JSON.stringify(inputProps)} inputProps={inputProps} />
+        <ArtistBumperPlayer key={JSON.stringify({ mini, inputProps })} inputProps={inputProps} {...(mini ? { mini } : {})} />
       </Suspense>
     </div>
   );

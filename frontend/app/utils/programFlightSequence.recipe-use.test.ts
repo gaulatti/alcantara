@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeFlightCue } from './programFlightSequence';
+import { getFlightCueDisplayLabel, normalizeFlightCue } from './programFlightSequence';
 
 // gaulatti/alcantara#422 (R1): the console's copy of the cue parser keeps the recipe-use tag with the
 // same rules as the backend, so a tag read back from a save is the tag that was written.
@@ -14,6 +14,24 @@ describe('normalizeFlightCue keeps the recipe-use tag', () => {
       ...tag,
       params: { songId: 42, labelId: 'label-a' },
     });
+  });
+
+  it('reads an artist use back, prefers the song when both are given, and drops a blank or overlong artist', () => {
+    expect(normalizeFlightCue(cue({ ...tag, params: { artist: ' Nuova Artista ', labelId: null } }))?.recipeUse?.params).toEqual({
+      artist: 'Nuova Artista',
+      labelId: null,
+    });
+    expect(normalizeFlightCue(cue({ ...tag, params: { songId: 42, artist: 'A' } }))?.recipeUse?.params).toEqual({ songId: 42 });
+    for (const artist of ['  ', 'x'.repeat(201), 7])
+      expect(normalizeFlightCue(cue({ ...tag, params: { artist } }))?.recipeUse).toBeUndefined();
+  });
+
+  it('keeps a scene cue that goes back to the previous scene, and labels it', () => {
+    const back = normalizeFlightCue({ id: 'b', kind: 'scene', returnToPrevious: true, transitionId: 'cut' });
+    expect(back).toMatchObject({ kind: 'scene', returnToPrevious: true });
+    expect(normalizeFlightCue({ id: 'c', kind: 'scene', returnToPrevious: 'yes' })?.returnToPrevious).toBeUndefined();
+    expect(getFlightCueDisplayLabel(back!)).toBe('Scene: the previous one');
+    expect(getFlightCueDisplayLabel({ id: 'd', kind: 'scene' })).toBe('Scene');
   });
 
   it('drops a malformed tag and keeps the cue', () => {

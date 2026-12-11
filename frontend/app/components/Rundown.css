@@ -796,3 +796,23 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+/* An artist use (an announcement before the song is known): the search text is the artist. */
+.rundown-library-artist {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--console-border);
+  background: transparent;
+  color: var(--console-text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.rundown-library-artist:hover:not(:disabled) {
+  background: var(--console-canvas);
+}
+.rundown-library-artist:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

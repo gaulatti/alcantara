@@ -137,6 +137,7 @@ describe('the song recipe reads artist labels (gaulatti/alcantara#427)', () => {
         artist: ' Fictional Artist ',
         songTitle: 'Fictional Song',
         labelId: 'artist-label',
+        artistOnly: false,
       },
     });
     expect(items[2].metadataPatch).toEqual({

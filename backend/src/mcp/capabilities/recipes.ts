@@ -9,6 +9,17 @@ import { actionSpec, programIdArg, readSpec, rowIdArg } from './support';
 
 const permissions = ALCANTARA_PERMISSIONS.flight;
 const labelIdArg = z.string().trim().min(1).max(128).nullable().optional();
+const songIdArg = z.number().int().positive().optional();
+const artistArg = z.string().trim().min(1).max(200).optional();
+
+/** A use is for a song or, for an announcement before the song is known, an artist alone (the service refuses both or neither). */
+const useSubject = (args: { song_id?: number; artist?: string }) =>
+  args.artist !== undefined && args.song_id === undefined
+    ? { artist: args.artist }
+    : {
+        songId: args.song_id as number,
+        ...(args.artist !== undefined ? { artist: args.artist } : {}),
+      };
 const recipeFields = {
   name: z.string().trim().min(1).max(200).optional(),
   bumper_scene_id: rowIdArg.nullable().optional(),
@@ -16,7 +27,7 @@ const recipeFields = {
   return_scene_id: rowIdArg.nullable().optional(),
   transition_id: z.string().trim().min(1).max(64).optional(),
   hold_ms: z.number().int().min(0).max(60_000).optional(),
-  steps: z.array(z.string().max(32)).max(8).optional(),
+  steps: z.array(z.string().max(32)).max(9).optional(),
 };
 type RecipeArgs = {
   [K in keyof typeof recipeFields]?: z.infer<(typeof recipeFields)[K]>;
@@ -71,12 +82,13 @@ export class RecipeMcpTools {
         name: 'program_expand_recipe_by_id',
         title: 'Preview one use of a rundown recipe',
         description:
-          'Answers the rundown cues one use of a recipe would add for a song, and the issues that would keep it from airing as intended (song unavailable, no artist label, empty label, scene not assigned, shared or of the wrong layout). Writes nothing.',
+          'Answers the rundown cues one use of a recipe would add for a song (`song_id`) or, for an announcement before the song is known, an artist alone (`artist`: the bumper names only the artist and the song steps are left out), and the issues that would keep it from airing as intended (song unavailable, no artist label, empty label, scene not assigned, shared or of the wrong layout). Writes nothing.',
         permission: permissions.read,
         shape: {
           program_id: programIdArg,
           recipe_id: rowIdArg,
-          song_id: rowIdArg,
+          song_id: songIdArg,
+          artist: artistArg,
           label_id: labelIdArg,
         },
         run: (args) =>
@@ -85,7 +97,7 @@ export class RecipeMcpTools {
             args.recipe_id,
             {
               params: {
-                songId: args.song_id,
+                ...useSubject(args),
                 ...(args.label_id !== undefined
                   ? { labelId: args.label_id }
                   : {}),
@@ -153,7 +165,8 @@ export class RecipeMcpTools {
           program_id: typeof programIdArg;
           sequence_id: typeof rowIdArg;
           recipe_id: typeof rowIdArg;
-          song_id: typeof rowIdArg;
+          song_id: typeof songIdArg;
+          artist: typeof artistArg;
           label_id: typeof labelIdArg;
           position: z.ZodOptional<z.ZodNumber>;
         },
@@ -162,14 +175,15 @@ export class RecipeMcpTools {
         name: 'program_add_recipe_use_by_id',
         title: 'Add a song to a rundown with a recipe',
         description:
-          'Adds one use of a recipe (for example the song recipe: bumper, hold, song, slideshow for the song, back) to an operator rundown, at `position` or at the end. Refused when that position is at or before the cue on air.',
+          'Adds one use of a recipe (for example the song recipe: bumper, hold, song, slideshow for the song, back) to an operator rundown, at `position` or at the end. Give `song_id` for a song, or `artist` alone for an announcement before the song is known (the bumper names only the artist; the song steps are left out). Refused when that position is at or before the cue on air.',
         permission: permissions.manage,
         tier: 'W',
         shape: {
           program_id: programIdArg,
           sequence_id: rowIdArg,
           recipe_id: rowIdArg,
-          song_id: rowIdArg,
+          song_id: songIdArg,
+          artist: artistArg,
           label_id: labelIdArg,
           position: z.number().int().min(0).optional(),
         },
@@ -196,7 +210,7 @@ export class RecipeMcpTools {
             : null;
         },
         plan: (args, sequence) => ({
-          summary: `Adds a use of recipe ${args.recipe_id} for song ${args.song_id} to sequence ${sequence.id} (${sequence.items.length} cue(s), revision ${sequence.revision}) at ${args.position ?? 'the end'}${sequence.isRunning ? ', after the cue on air' : ''}. Remove it by editing the rundown.`,
+          summary: `Adds a use of recipe ${args.recipe_id} for ${args.artist !== undefined && args.song_id === undefined ? `artist "${args.artist}"` : `song ${args.song_id}`} to sequence ${sequence.id} (${sequence.items.length} cue(s), revision ${sequence.revision}) at ${args.position ?? 'the end'}${sequence.isRunning ? ', after the cue on air' : ''}. Remove it by editing the rundown.`,
           affects: [
             {
               kind: 'flight_sequence',
@@ -213,11 +227,11 @@ export class RecipeMcpTools {
             args.sequence_id,
             args.recipe_id,
             {
-              songId: args.song_id,
+              ...useSubject(args),
               ...(args.label_id !== undefined
                 ? { labelId: args.label_id }
                 : {}),
-            },
+            } as Parameters<RecipesService['addUse']>[3],
             args.position,
             this.pompeii.teamId,
           ),

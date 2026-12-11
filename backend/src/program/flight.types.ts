@@ -26,11 +26,17 @@ export interface FlightRecipeUse {
   recipeId: number;
   recipeRevision: number;
   step: string;
-  params: { songId: number; labelId?: string | null };
+  /** A use is built for a song (`songId`) or for an artist alone (`artist`, an announcement). */
+  params: { songId?: number; artist?: string; labelId?: string | null };
 }
 
 export interface FlightCue {
   isFiller?: boolean;
+  /**
+   * A `scene` cue with no `sceneId` that goes back to the scene on air when its recipe use began (the
+   * recipe step `backToPrevious`); without a remembered scene, to the staged scene.
+   */
+  returnToPrevious?: boolean;
   // A rundown cue's recipe use, when it came from a recipe (gaulatti/alcantara#422).
   recipeUse?: FlightRecipeUse;
   id: string;

@@ -19,6 +19,16 @@ describe("recipe use rows (gaulatti/alcantara#425)", () => {
     expect(rows[1]).toMatchObject({ useId: "use_aaaaaaaaaaaa", recipeId: 7, songId: 42, start: 1, end: 3, partial: false });
   });
 
+  it("shows an artist use (an announcement, no song) with its artist and no song", () => {
+    const artist: FlightCue[] = [
+      { id: "use_cccccccccccc.bumper", kind: "scene", recipeUse: { useId: "use_cccccccccccc", recipeId: 7, recipeRevision: 1, step: "bumper", params: { artist: "Nuova Artista" } } },
+    ];
+    expect(groupRundown(artist)[0]).toMatchObject({ songId: null, artist: "Nuova Artista" });
+    expect(groupRundown(use("use_dddddddddddd", ["song"]))[0]).toMatchObject({ songId: 42, artist: null });
+    const odd: FlightCue[] = [{ id: "x", kind: "wait", recipeUse: { useId: "use_eeeeeeeeeeee", recipeId: 7, recipeRevision: 1, step: "hold", params: {} } }];
+    expect(groupRundown(odd)[0]).toMatchObject({ songId: null, artist: null });
+  });
+
   it("marks a use split by a hand-placed cue as partial, in both parts", () => {
     const [first, second] = use("use_bbbbbbbbbbbb", ["bumper", "song"]);
     const rows = groupRundown([first, cue("x"), second]);

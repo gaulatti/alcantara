@@ -310,6 +310,10 @@ it("counts the uses of a recipe by use id, and those that have not aired yet", (
 it("describes every kind of cue the recipe writes, and any other by its label or kind", () => {
   const known = [{ id: 1, name: "Bumper" }] as never;
   expect(describeCue({ id: "a", kind: "scene", sceneId: 9 } as FlightCue, known)).toBe("Show scene 9 (cut)");
+  expect(describeCue({ id: "b", kind: "scene", returnToPrevious: true, transitionId: "fade" } as FlightCue, known)).toBe(
+    "Go back to the previous scene (fade)",
+  );
+  expect(describeCue({ id: "c", kind: "scene", returnToPrevious: true } as FlightCue, known)).toBe("Go back to the previous scene (cut)");
   expect(describeCue({ id: "a", kind: "sceneUpdate" } as FlightCue, known)).toBe("Point scene ? at the song");
   expect(describeCue({ id: "a", kind: "wait" } as FlightCue, known)).toBe("Hold for 0 s");
   expect(describeCue({ id: "a", kind: "instant", label: "Ident" } as FlightCue, known)).toBe("Ident");

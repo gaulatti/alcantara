@@ -21,6 +21,7 @@ export function ModoItalianoGiorgiaArtistBumperEditorFields({
     show?: boolean;
     artist?: string;
     songTitle?: string;
+    artistOnly?: unknown;
     labelId?: unknown;
     images?: unknown;
     contentType?: string;
@@ -59,9 +60,15 @@ export function ModoItalianoGiorgiaArtistBumperEditorFields({
         <Checkbox checked={typeof props.show === 'boolean' ? props.show : true} onChange={(e) => updateProp(componentType, 'show', e.target.checked)} />
         Show bumper
       </label>
+      <label className='flex items-center gap-2 text-sm text-text-primary'>
+        <Checkbox checked={props.artistOnly === true} onChange={(e) => updateProp(componentType, 'artistOnly', e.target.checked)} />
+        Mini bumper: artist only
+      </label>
       <p className='text-xs text-text-secondary'>
-        Plays Giorgia&apos;s 12-second artist bumper once, silent, then holds its &ldquo;In onda ora&rdquo; card. It restarts when shown again or when its content
-        changes.
+        {props.artistOnly === true
+          ? 'Plays the mini bumper once, silent: the opening cuts and the artist card, no song and no \u201cIn onda ora\u201d card (about 7 seconds), then holds the artist card.'
+          : 'Plays Giorgia\u2019s 12-second artist bumper once, silent, then holds its \u201cIn onda ora\u201d card.'}{' '}
+        It restarts when shown again or when its content changes.
       </p>
       {problem ? (
         <p role='status' className='text-xs text-text-secondary'>
@@ -70,7 +77,7 @@ export function ModoItalianoGiorgiaArtistBumperEditorFields({
       ) : null}
 
       {textField('Artist', 'artist', 'ROB')}
-      {textField('Song title', 'songTitle', 'Cento ragazze')}
+      {props.artistOnly === true ? null : textField('Song title', 'songTitle', 'Cento ragazze')}
 
       <div className='space-y-2'>
         <label className='block text-xs text-text-secondary'>Image label</label>

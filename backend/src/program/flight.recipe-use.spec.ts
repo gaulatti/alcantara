@@ -15,6 +15,17 @@ const tag = {
   params: { songId: 42 },
 };
 
+describe('a scene cue back to the previous scene', () => {
+  it('keeps returnToPrevious only when it is true', () => {
+    const [kept, dropped] = normalizeFlightItems([
+      { id: 'b', kind: 'scene', returnToPrevious: true },
+      { id: 'c', kind: 'scene', returnToPrevious: 'yes' },
+    ]);
+    expect(kept).toMatchObject({ kind: 'scene', returnToPrevious: true });
+    expect(dropped.returnToPrevious).toBeUndefined();
+  });
+});
+
 describe('normalizeRecipeUse', () => {
   it('keeps a well-formed tag, with or without a label', () => {
     expect(normalizeRecipeUse(tag)).toEqual(tag);
@@ -33,6 +44,24 @@ describe('normalizeRecipeUse', () => {
       ...tag,
       params: { songId: 42, labelId: null },
     });
+  });
+
+  it('keeps an artist use (an announcement), and prefers the song when a tag names both', () => {
+    expect(
+      normalizeRecipeUse({
+        ...tag,
+        params: { artist: ' Nuova Artista ', labelId: 'label-a' },
+      }),
+    ).toEqual({
+      ...tag,
+      params: { artist: 'Nuova Artista', labelId: 'label-a' },
+    });
+    expect(
+      normalizeRecipeUse({ ...tag, params: { songId: 42, artist: 'A' } }),
+    ).toEqual({ ...tag, params: { songId: 42 } });
+    expect(
+      normalizeRecipeUse({ ...tag, params: { artist: '  ' } }),
+    ).toBeUndefined();
   });
 
   it.each([

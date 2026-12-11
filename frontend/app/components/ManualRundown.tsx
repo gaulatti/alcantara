@@ -75,6 +75,7 @@ import {
   expandRecipe,
   fetchRecipes,
   type Recipe,
+  type RecipeUseSubject,
   type RecipeIssue,
 } from "../services/recipes";
 import { fetchAllMediaLabels } from "../services/mediaLabels";
@@ -500,18 +501,27 @@ export default function ManualRundown() {
   const songTitle = (songId: number) =>
     songs.find((item) => item.id === songId)?.title || `Song ${songId}`;
 
+  /** What a use is for, in words: the song's title, or the artist of an announcement. */
+  const useTitle = (row: { songId: number | null; artist: string | null }) =>
+    // A use is for a song or for an artist: the tag parser drops any tag with neither.
+    row.songId !== null ? songTitle(row.songId) : (row.artist as string);
+
   /** One use of a recipe: its cues are added together, after the operator sees any issue. */
-  const handleAddRecipeUse = async (recipeId: number, songId: number) => {
+  const handleAddRecipeUse = async (recipeId: number, subject: RecipeUseSubject) => {
     /* v8 ignore next -- callers render only while a sequence is active (lines 633, 660, 675, 692 gate them), so this guard is unreachable from the page */
     if (!activeSequence) return;
     try {
-      const { items, issues } = await expandRecipe(activeProgramId, recipeId, { songId });
+      const { items, issues } = await expandRecipe(activeProgramId, recipeId, subject);
       if (!items.length) {
         showAlert("The recipe has no steps to add.", "error");
         return;
       }
       if (issues.length) {
-        setPendingUse({ items, issues, title: songTitle(songId) });
+        setPendingUse({
+          items,
+          issues,
+          title: "songId" in subject ? songTitle(subject.songId) : subject.artist,
+        });
         return;
       }
       await persistSequenceItems(activeSequence, insertCues(latestItems(activeSequence), items));
@@ -565,7 +575,10 @@ export default function ManualRundown() {
       const { items } = await expandRecipe(
         activeProgramId,
         row.recipeId,
-        { songId: row.songId, labelId: labelChoice || null },
+        {
+          ...(row.songId !== null ? { songId: row.songId } : { artist: row.artist as string }),
+          labelId: labelChoice || null,
+        },
         row.useId,
       );
       await persistSequenceItems(
@@ -748,7 +761,10 @@ export default function ManualRundown() {
                       onAdd={(entry) => void handleAddLibraryEntry(entry)}
                       recipes={recipes}
                       onAddRecipe={(recipeId, songId) =>
-                        void handleAddRecipeUse(recipeId, songId)
+                        void handleAddRecipeUse(recipeId, { songId })
+                      }
+                      onAddRecipeArtist={(recipeId, artist) =>
+                        void handleAddRecipeUse(recipeId, { artist })
                       }
                       footnote="Select an item and press Enter, double-click it, or tap Add, to add it at the end."
                     />
@@ -772,7 +788,8 @@ export default function ManualRundown() {
                             recipes?.find((recipe) => recipe.id === row.recipeId)?.name ??
                             "Recipe"
                           }
-                          songTitle={songTitle(row.songId)}
+                          songTitle={useTitle(row)}
+                          subjectKind={row.songId !== null ? "Song" : "Artist"}
                           rowIndex={rowIndex}
                           rowCount={rows.length}
                           activeCueIndex={
@@ -1785,6 +1802,7 @@ export function UseRow({
   row,
   recipeName,
   songTitle,
+  subjectKind = "Song",
   rowIndex,
   rowCount,
   activeCueIndex,
@@ -1798,6 +1816,8 @@ export function UseRow({
   row: Extract<RundownRow, { kind: "use" }>;
   recipeName: string;
   songTitle: string;
+  /** "Artist" for an announcement use, which has no song. */
+  subjectKind?: "Song" | "Artist";
   rowIndex: number;
   rowCount: number;
   activeCueIndex: number;
@@ -1814,7 +1834,7 @@ export function UseRow({
   const played = activeCueIndex >= row.end;
   return (
     <section
-      aria-label={`Song: ${songTitle} · ${recipeName}`}
+      aria-label={`${subjectKind}: ${songTitle} · ${recipeName}`}
       data-recipe-use={row.useId}
       className={`p-4 ${onAir ? "bg-sea/10" : played ? "opacity-60" : ""}`}
     >
@@ -1828,7 +1848,9 @@ export function UseRow({
         >
           {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
         </button>
-        <span className="font-semibold text-zinc-100">Song: {songTitle}</span>
+        <span className="font-semibold text-zinc-100">
+          {subjectKind}: {songTitle}
+        </span>
         <span className="text-xs text-zinc-400">· {recipeName} · {row.cues.length} steps</span>
         {onAir ? <span className="rounded bg-sea/20 px-2 py-0.5 text-xs text-sea">On air</span> : null}
         {row.partial ? (

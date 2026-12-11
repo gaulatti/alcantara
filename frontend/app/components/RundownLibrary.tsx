@@ -26,6 +26,7 @@ export function RundownLibrary({
   onAdd,
   recipes,
   onAddRecipe,
+  onAddRecipeArtist,
   footnote = "",
   initialFilter = "all",
 }: {
@@ -36,6 +37,8 @@ export function RundownLibrary({
   /** The program's recipes; a Recipes tab appears when there is at least one. */
   recipes?: { id: number; name: string }[] | null;
   onAddRecipe?: (recipeId: number, songId: number) => void;
+  /** Adds a use for an artist alone (an announcement before the song is known): the search text is the artist. */
+  onAddRecipeArtist?: (recipeId: number, artist: string) => void;
   footnote?: string;
   /** The tab selected first; the visual fixture opens on an empty Clips tab. */
   initialFilter?: "all" | "song" | "clip";
@@ -155,6 +158,16 @@ export function RundownLibrary({
             ))}
           </select>
         </label>
+      ) : null}
+      {recipeMode && onAddRecipeArtist && chosenRecipe && query.trim() ? (
+        <button
+          type="button"
+          className="rundown-library-artist"
+          disabled={disabled}
+          onClick={() => onAddRecipeArtist(chosenRecipe.id, query.trim())}
+        >
+          Announce “{query.trim()}”: artist only, no song
+        </button>
       ) : null}
       <ul
         className="rundown-library-list"

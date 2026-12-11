@@ -27,9 +27,25 @@ step whose scene isn't set on the recipe is left out of a use.
 (gaulatti/alcantara#423, reached through the `ARTIST_LABEL_LOOKUP` port, bound to `ArtistLabelsService` in
 the program module since gaulatti/alcantara#427; a song with no team is looked up as the deployment's own). Otherwise the use has none.
 
+## Artist uses (announcements)
+
+A use is for a song (`params.songId`) or, to announce an artist before the song is known, for an
+artist alone (`params.artist`, 1 to 200 characters; give one or the other, never both). An artist use:
+
+- leaves out the song steps (`song`, `songEnd`) and looks no song up;
+- points the bumper at the artist with `songTitle: ""` and `artistOnly: true`, so the Giorgia bumper
+  plays its mini version (the opening cuts and the artist card, no "In onda ora"). A song use always
+  writes `artistOnly: false`, because a `sceneUpdate` patch is merged into the scene;
+- takes its label as a song use does: the one given, else the artist's own (`ARTIST_LABEL_LOOKUP`).
+
+In the console, the library's Recipes tab adds one from the search text ("Announce ... artist only").
+Over MCP, `program_expand_recipe_by_id` and `program_add_recipe_use_by_id` take `artist` instead of
+`song_id`. An announcement recipe is typically `bumperPoint`, `bumper`, `hold` (the time on the card),
+`back`.
+
 ## A use in a rundown
 
-- Every cue of a use carries `recipeUse: { useId, recipeId, recipeRevision, step, params: { songId, labelId } }`.
+- Every cue of a use carries `recipeUse: { useId, recipeId, recipeRevision, step, params: { songId | artist, labelId } }`.
 - Its id is `<useId>.<step>`, with `useId` = `use_` + 12 hex characters, so a rebuild keeps ids and
   the engine's bindings to them.
 - The cues are saved only once gaulatti/alcantara#422 keeps the tag through the rundown's normaliser.

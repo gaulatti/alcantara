@@ -21,7 +21,14 @@ export const RECIPE_STEPS = [
   'songEnd',
   'back',
 ] as const;
-export type RecipeStep = (typeof RECIPE_STEPS)[number];
+/**
+ * Every step a recipe may enable, in airing order: the song recipe's eight (its default) and
+ * `backToPrevious`, which returns to the scene that was on air when the use began, whatever it was.
+ */
+export const ALL_RECIPE_STEPS = [...RECIPE_STEPS, 'backToPrevious'] as const;
+export type RecipeStep = (typeof ALL_RECIPE_STEPS)[number];
+
+export const MAX_ARTIST_LENGTH = 200;
 
 /** The slideshow's scene metadata key (frontend `models/components.ts`). The bumper's key is the first
  * component of the bumper scene's layout, read from the scene (no component name is hard-coded here). */
@@ -35,7 +42,8 @@ export interface RecipeUseTag {
   recipeId: number;
   recipeRevision: number;
   step: string;
-  params: { songId: number; labelId?: string | null };
+  /** A use is built for a song (`songId`) or, for an announcement, for an artist alone (`artist`). */
+  params: { songId?: number; artist?: string; labelId?: string | null };
 }
 
 export type RecipeCue = FlightCue & { recipeUse: RecipeUseTag };
@@ -68,7 +76,18 @@ export interface RecipeSong {
   title: string;
 }
 
-const STEP_SET: ReadonlySet<string> = new Set(RECIPE_STEPS);
+/** An artist use: an announcement before the song is known. It has no song, so the song steps are left out. */
+export interface RecipeArtist {
+  artist: string;
+}
+
+export function isRecipeSong(
+  subject: RecipeSong | RecipeArtist,
+): subject is RecipeSong {
+  return 'id' in subject;
+}
+
+const STEP_SET: ReadonlySet<string> = new Set(ALL_RECIPE_STEPS);
 const USE_ID = /^use_[0-9a-f]{12}$/;
 
 /** The enabled steps, always in airing order, each once. Unknown names are an error. */
@@ -79,7 +98,7 @@ export function normalizeRecipeSteps(value: unknown): RecipeStep[] {
     if (typeof step !== 'string' || !STEP_SET.has(step))
       throw new Error(`unknown recipe step ${String(step)}`);
   const chosen = new Set(value as string[]);
-  return RECIPE_STEPS.filter((step) => chosen.has(step));
+  return ALL_RECIPE_STEPS.filter((step) => chosen.has(step));
 }
 
 export function newUseId(
@@ -104,17 +123,21 @@ export function stepsUsingLabel(steps: readonly RecipeStep[]): boolean {
 
 /**
  * The cues of one use. A step whose scene is not set on the recipe is left out, and so
- * is a hold of 0 ms: the use still plays the song.
+ * is a hold of 0 ms: the use still plays the song. An artist use leaves out the song
+ * steps and points the bumper at the artist alone (`artistOnly`), with no song title.
  */
 export function expandRecipe(
   recipe: RecipeDefinition,
-  song: RecipeSong,
+  subject: RecipeSong | RecipeArtist,
   labelId: string | null,
   useId: string,
   /** The bumper scene's component, whose metadata the bumper step patches; null skips that step. */
   bumperComponent: string | null = null,
 ): RecipeCue[] {
-  const params: RecipeUseTag['params'] = { songId: song.id, labelId };
+  const song = isRecipeSong(subject) ? subject : null;
+  const params: RecipeUseTag['params'] = song
+    ? { songId: song.id, labelId }
+    : { artist: subject.artist, labelId };
   const cue = (step: RecipeStep, body: Omit<FlightCue, 'id'>): RecipeCue => ({
     id: cueIdFor(useId, step),
     ...body,
@@ -136,10 +159,13 @@ export function expandRecipe(
               kind: 'sceneUpdate',
               sceneId: recipe.bumperSceneId,
               metadataPatch: {
+                // `artistOnly` is always written: the patch is merged into the scene, so a song use
+                // after an announcement must turn the artist-only bumper back off.
                 [bumperComponent]: {
-                  artist: song.artist,
-                  songTitle: song.title,
+                  artist: subject.artist,
+                  songTitle: song ? song.title : '',
                   labelId,
+                  artistOnly: !song,
                 },
               },
             }),
@@ -160,7 +186,7 @@ export function expandRecipe(
           cues.push(cue(step, { kind: 'wait', durationMs: recipe.holdMs }));
         break;
       case 'song':
-        cues.push(cue(step, { kind: 'playSong', songId: song.id }));
+        if (song) cues.push(cue(step, { kind: 'playSong', songId: song.id }));
         break;
       case 'slideshowPoint':
         if (recipe.slideshowSceneId !== null)
@@ -183,7 +209,17 @@ export function expandRecipe(
           );
         break;
       case 'songEnd':
-        cues.push(cue(step, { kind: 'waitForSongEnd' }));
+        if (song) cues.push(cue(step, { kind: 'waitForSongEnd' }));
+        break;
+      case 'backToPrevious':
+        // No scene id: the engine takes the scene that was on air when this use's first scene cue ran.
+        cues.push(
+          cue(step, {
+            kind: 'scene',
+            returnToPrevious: true,
+            transitionId: recipe.transitionId,
+          }),
+        );
         break;
       case 'back':
         if (recipe.returnSceneId !== null)
@@ -205,10 +241,17 @@ export interface FoundUse {
   useId: string;
   recipeId: number;
   recipeRevision: number;
-  params: { songId: number; labelId: string | null };
+  params: { songId?: number; artist?: string; labelId: string | null };
   /** Index of its first cue and one past its last, contiguous. */
   start: number;
   end: number;
+}
+
+/** A use's artist, trimmed, or null when it is not a usable one. */
+export function readArtist(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const artist = value.trim();
+  return artist && artist.length <= MAX_ARTIST_LENGTH ? artist : null;
 }
 
 function readTag(cue: unknown): RecipeUseTag | null {
@@ -223,7 +266,7 @@ function readTag(cue: unknown): RecipeUseTag | null {
     typeof t.step !== 'string' ||
     !positive(t.recipeId) ||
     !positive(t.recipeRevision) ||
-    !positive(params.songId)
+    !(positive(params.songId) || readArtist(params.artist))
   )
     return null;
   return t as unknown as RecipeUseTag;
@@ -251,7 +294,10 @@ export function findRecipeUses(items: readonly unknown[]): FoundUse[] {
       recipeId: tag.recipeId,
       recipeRevision: tag.recipeRevision,
       params: {
-        songId: tag.params.songId,
+        ...(Number.isInteger(tag.params.songId) &&
+        (tag.params.songId as number) > 0
+          ? { songId: tag.params.songId }
+          : { artist: readArtist(tag.params.artist) as string }),
         labelId:
           typeof tag.params.labelId === 'string' ? tag.params.labelId : null,
       },

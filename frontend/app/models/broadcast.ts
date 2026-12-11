@@ -302,10 +302,13 @@ export interface FlightRecipeUse {
   recipeId: number;
   recipeRevision: number;
   step: string;
-  params: { songId: number; labelId?: string | null };
+  /** A use is for a song (`songId`) or, for an announcement before the song is known, an artist alone (`artist`). */
+  params: { songId?: number; artist?: string; labelId?: string | null };
 }
 
 export interface FlightCue {
+  /** A scene cue with no scene: back to the scene on air when its recipe use began (`backToPrevious`). */
+  returnToPrevious?: boolean;
   isFiller?: boolean;
   // The recipe use this cue belongs to, when it came from a recipe (gaulatti/alcantara#422).
   recipeUse?: FlightRecipeUse;

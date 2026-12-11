@@ -75,7 +75,7 @@ export function RundownRecipeFixture() {
                 key={`${row.useId}-${row.start}`}
                 row={row}
                 recipeName="Song"
-                songTitle={SONG_BY_ID[row.songId].title}
+                songTitle={SONG_BY_ID[row.songId as number].title}
                 rowIndex={rowIndex}
                 rowCount={rows.length}
                 activeCueIndex={ON_AIR}

@@ -7,6 +7,7 @@ import {
   isUseId,
   newUseId,
   normalizeRecipeSteps,
+  readArtist,
   stepsUsingLabel,
   type RecipeDefinition,
 } from './recipe-expand';
@@ -45,6 +46,7 @@ describe('expandRecipe (gaulatti/alcantara#424)', () => {
           artist: 'Fictional Artist',
           songTitle: 'Fictional Song',
           labelId: 'label-1',
+          artistOnly: false,
         },
       },
     });
@@ -110,6 +112,7 @@ describe('expandRecipe (gaulatti/alcantara#424)', () => {
         artist: 'Fictional Artist',
         songTitle: 'Fictional Song',
         labelId: null,
+        artistOnly: false,
       },
     });
     expect(cues[4].metadataPatch).toEqual({ slideshow: { labelId: null } });
@@ -233,5 +236,94 @@ describe('findRecipeUses', () => {
       songId: 42,
       labelId: 'label-9',
     });
+  });
+});
+
+describe('artist uses (an announcement, no song yet)', () => {
+  it('leaves out the song steps and points the bumper at the artist alone', () => {
+    const cues = expandRecipe(
+      recipe(),
+      { artist: 'Nuova Artista' },
+      'label-1',
+      USE,
+      'artist-bumper',
+    );
+    expect(cues.map((cue) => cue.recipeUse.step)).toEqual([
+      'bumperPoint',
+      'bumper',
+      'hold',
+      'slideshowPoint',
+      'slideshow',
+      'back',
+    ]);
+    expect(cues[0].metadataPatch).toEqual({
+      'artist-bumper': {
+        artist: 'Nuova Artista',
+        songTitle: '',
+        labelId: 'label-1',
+        artistOnly: true,
+      },
+    });
+    expect(cues[0].recipeUse.params).toEqual({
+      artist: 'Nuova Artista',
+      labelId: 'label-1',
+    });
+  });
+
+  it('reads an artist only when it is a usable name', () => {
+    expect(readArtist('  Nuova  ')).toBe('Nuova');
+    expect(readArtist('   ')).toBeNull();
+    expect(readArtist('x'.repeat(201))).toBeNull();
+    expect(readArtist(3)).toBeNull();
+  });
+
+  it('finds artist uses in a rundown, and ignores a tag with neither a song nor an artist', () => {
+    const artistUse = expandRecipe(recipe(), { artist: 'A' }, null, USE);
+    const broken = {
+      id: 'x',
+      kind: 'wait',
+      recipeUse: {
+        useId: 'use_ffffffffffff',
+        recipeId: 7,
+        recipeRevision: 3,
+        step: 'hold',
+        params: { artist: '  ' },
+      },
+    };
+    expect(findRecipeUses([...artistUse, broken])).toEqual([
+      {
+        useId: USE,
+        recipeId: 7,
+        recipeRevision: 3,
+        params: { artist: 'A', labelId: null },
+        start: 0,
+        end: artistUse.length,
+      },
+    ]);
+  });
+});
+
+describe('backToPrevious: back to the scene on air before the use', () => {
+  it('is a scene cue with no scene id, after the return step, and is valid only where enabled', () => {
+    const cues = expandRecipe(
+      recipe({
+        steps: normalizeRecipeSteps(['backToPrevious', 'bumper', 'hold']),
+      }),
+      { artist: 'A' },
+      null,
+      USE,
+    );
+    expect(cues.map((cue) => cue.recipeUse.step)).toEqual([
+      'bumper',
+      'hold',
+      'backToPrevious',
+    ]);
+    expect(cues[2]).toMatchObject({
+      kind: 'scene',
+      returnToPrevious: true,
+      transitionId: 'cut',
+    });
+    expect(cues[2].sceneId).toBeUndefined();
+    expect(normalizeRecipeSteps(undefined)).not.toContain('backToPrevious');
   });
 });

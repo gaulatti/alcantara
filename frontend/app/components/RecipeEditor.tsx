@@ -46,6 +46,7 @@ export const RECIPE_STEPS: ReadonlyArray<{ key: string; label: string }> = [
   { key: "slideshow", label: "Show the slideshow" },
   { key: "songEnd", label: "Hold for the song" },
   { key: "back", label: "Go back to the return scene" },
+  { key: "backToPrevious", label: "Go back to the scene on air before the use" },
 ];
 
 export interface RecipeEditorFixture {
@@ -130,7 +131,9 @@ export function describeCue(cue: FlightCue, scenes: readonly Scene[]): string {
     case "sceneUpdate":
       return `Point ${sceneName(cue.sceneId)} at the song`;
     case "scene":
-      return `Show ${sceneName(cue.sceneId)} (${cue.transitionId ?? "cut"})`;
+      return cue.returnToPrevious
+        ? `Go back to the previous scene (${cue.transitionId ?? "cut"})`
+        : `Show ${sceneName(cue.sceneId)} (${cue.transitionId ?? "cut"})`;
     case "wait":
       return `Hold for ${((cue.durationMs ?? 0) / 1000).toString()} s`;
     case "playSong":

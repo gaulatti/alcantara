@@ -1,3 +1,4 @@
+import { readArtist } from './recipe-expand';
 import {
   PlayoutLease,
   startWhenActive,
@@ -135,8 +136,10 @@ export function normalizeRecipeUse(
   const step = text(value.step);
   const recipeId = positiveInteger(value.recipeId);
   const recipeRevision = positiveInteger(value.recipeRevision);
+  // A use is for a song, or for an artist alone (an announcement before the song is known).
   const songId = positiveInteger(params.songId);
-  if (!useId || !step || !recipeId || !recipeRevision || !songId) {
+  const artist = songId ? null : readArtist(params.artist);
+  if (!useId || !step || !recipeId || !recipeRevision || !(songId || artist)) {
     return undefined;
   }
   if (
@@ -152,7 +155,10 @@ export function normalizeRecipeUse(
     recipeId,
     recipeRevision,
     step,
-    params: labelId === undefined ? { songId } : { songId, labelId },
+    params: {
+      ...(songId ? { songId } : { artist: artist as string }),
+      ...(labelId === undefined ? {} : { labelId }),
+    },
   };
 }
 
@@ -204,6 +210,10 @@ function normalizeFlightCue(value: unknown): FlightCue | null {
   const sceneId = normalizeOptionalNumber(value.sceneId);
   if (sceneId !== undefined) {
     cue.sceneId = sceneId;
+  }
+
+  if (value.returnToPrevious === true) {
+    cue.returnToPrevious = true;
   }
 
   const transitionId = normalizeOptionalString(value.transitionId);
@@ -2614,15 +2624,58 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** Per program and recipe use, the scene on air when the use's first scene cue ran (`backToPrevious`). */
+  private readonly scenesBeforeUse = new Map<string, number | null>();
+
+  private async rememberSceneBeforeUse(
+    programId: string,
+    cue: FlightCue,
+  ): Promise<void> {
+    if (!cue.recipeUse) return;
+    const key = `${programId}\u0000${cue.recipeUse.useId}`;
+    if (this.scenesBeforeUse.has(key)) return;
+    const state = await this.programService.getState(programId);
+    this.scenesBeforeUse.set(key, state.activeSceneId ?? null);
+    // A long session must not grow it without end: the oldest uses go first.
+    if (this.scenesBeforeUse.size > 500)
+      this.scenesBeforeUse.delete(
+        this.scenesBeforeUse.keys().next().value as string,
+      );
+  }
+
+  /** The scene to go back to: the one remembered for the use, else the staged scene (the one the last take replaced). */
+  private async sceneBeforeUse(
+    programId: string,
+    cue: FlightCue,
+  ): Promise<number | null> {
+    const key = cue.recipeUse
+      ? `${programId}\u0000${cue.recipeUse.useId}`
+      : null;
+    const remembered = key === null ? null : this.scenesBeforeUse.get(key);
+    if (key !== null) this.scenesBeforeUse.delete(key);
+    if (typeof remembered === 'number') return remembered;
+    const state = await this.programService.getState(programId);
+    return state.stagedSceneId ?? null;
+  }
+
   private async executeCue(programId: string, cue: FlightCue): Promise<void> {
     switch (cue.kind) {
       case 'scene':
         if (typeof cue.sceneId === 'number') {
+          await this.rememberSceneBeforeUse(programId, cue);
           await this.programService.activateScene(
             cue.sceneId,
             programId,
             cue.transitionId ?? null,
           );
+        } else if (cue.returnToPrevious) {
+          const previous = await this.sceneBeforeUse(programId, cue);
+          if (previous !== null)
+            await this.programService.activateScene(
+              previous,
+              programId,
+              cue.transitionId ?? null,
+            );
         }
         break;
 

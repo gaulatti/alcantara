@@ -11,7 +11,10 @@ export type RundownRow =
       kind: "use";
       useId: string;
       recipeId: number;
-      songId: number;
+      /** The use's song, or null for an artist use (an announcement, no song yet). */
+      songId: number | null;
+      /** The artist of an artist use; null for a song use. */
+      artist: string | null;
       cues: FlightCue[];
       start: number;
       end: number;
@@ -35,7 +38,8 @@ export function groupRundown(items: FlightCue[]): RundownRow[] {
       kind: "use",
       useId: tag.useId,
       recipeId: tag.recipeId,
-      songId: tag.params.songId,
+      songId: tag.params.songId ?? null,
+      artist: tag.params.songId ? null : (tag.params.artist ?? null),
       cues: items.slice(index, end),
       start: index,
       end,

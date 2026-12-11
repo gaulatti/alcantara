@@ -177,6 +177,70 @@ describe('recipe capabilities (gaulatti/alcantara#424)', () => {
   });
 });
 
+describe('recipe capabilities: artist uses', () => {
+  it('previews and adds a use for an artist alone, and passes both or neither for the service to refuse', async () => {
+    await spec('program_expand_recipe_by_id').run(
+      { program_id: 'tv', recipe_id: 7, artist: 'Nuova Artista' },
+      ctx,
+    );
+    expect(recipes.expand).toHaveBeenLastCalledWith(
+      'tv',
+      7,
+      { params: { artist: 'Nuova Artista' } },
+      9,
+    );
+    await spec('program_expand_recipe_by_id').run(
+      { program_id: 'tv', recipe_id: 7, song_id: 42, artist: 'A' },
+      ctx,
+    );
+    expect(recipes.expand).toHaveBeenLastCalledWith(
+      'tv',
+      7,
+      { params: { songId: 42, artist: 'A' } },
+      9,
+    );
+    await spec('program_expand_recipe_by_id').run(
+      { program_id: 'tv', recipe_id: 7 },
+      ctx,
+    );
+    expect(recipes.expand).toHaveBeenLastCalledWith(
+      'tv',
+      7,
+      { params: { songId: undefined } },
+      9,
+    );
+    flights.listFlightSequences.mockResolvedValue([
+      {
+        id: 4,
+        name: 'Sanremo',
+        items: [],
+        isRunning: false,
+        activeItemId: null,
+        scheduledAt: null,
+        revision: 1,
+      },
+    ]);
+    const args = {
+      program_id: 'tv',
+      sequence_id: 4,
+      recipe_id: 7,
+      artist: 'Nuova Artista',
+      label_id: 'own',
+    };
+    const plan = await spec('program_add_recipe_use_by_id').dryRun!(args, ctx);
+    expect(plan.summary).toContain('for artist "Nuova Artista" to sequence 4');
+    await spec('program_add_recipe_use_by_id').run(args, ctx);
+    expect(recipes.addUse).toHaveBeenLastCalledWith(
+      'tv',
+      4,
+      7,
+      { artist: 'Nuova Artista', labelId: 'own' },
+      undefined,
+      9,
+    );
+  });
+});
+
 describe('RecipeMcpTools dependency metadata (gaulatti/alcantara#464)', () => {
   it('records Object for the constructor type of a dependency that is not yet defined', () => {
     jest.isolateModules(() => {
