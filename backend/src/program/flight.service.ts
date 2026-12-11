@@ -1959,18 +1959,18 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
         throw new NotFoundException('active flight sequence not found');
       if (sequence.scheduledAt)
         throw new BadRequestException('a clocked log plays on its clock');
-      const index = normalizeFlightItems(sequence.items).findIndex(
-        (item) => item.id === itemId,
-      );
+      const items = normalizeFlightItems(sequence.items);
+      const index = items.findIndex((item) => item.id === itemId);
       if (index < 0)
         throw new NotFoundException(`cue ${itemId} is not in the rundown`);
-      return this.startAt(normalizedProgramId, index);
+      return this.startAt(normalizedProgramId, pastHold(items, index));
     }
     if (runtime.scheduledAtMs !== null)
       throw new BadRequestException('a clocked log plays on its clock');
-    const index = runtime.items.findIndex((item) => item.id === itemId);
-    if (index < 0)
+    const found = runtime.items.findIndex((item) => item.id === itemId);
+    if (found < 0)
       throw new NotFoundException(`cue ${itemId} is not in the rundown`);
+    const index = pastHold(runtime.items, found);
     this.clearTimer(runtime);
     runtime.waitingForSongEnd = false;
     runtime.generation += 1;
@@ -3185,4 +3185,14 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
       updatedAt: seq.updatedAt,
     };
   }
+}
+
+/**
+ * Play now on a Hold until Go is the operator saying Go there: the run starts at the cue the hold
+ * guards. A hold with nothing after it stays the hold.
+ */
+function pastHold(items: Array<{ kind: string }>, index: number): number {
+  return items[index].kind === 'waitForGo' && index + 1 < items.length
+    ? index + 1
+    : index;
 }

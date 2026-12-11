@@ -654,7 +654,8 @@ describe('FlightService public lifecycle and clock boundary', () => {
       { id: 'b', kind: 'wait', durationMs: 500 },
       { id: 'go_c', kind: 'waitForGo', label: 'Go: C' },
     ];
-    await f.service.playFrom('news', 'b');
+    // Play now on a hold is Go there: it runs the cue the hold guards.
+    await f.service.playFrom('news', 'go_b');
     await flush();
     expect(f.sequence()).toEqual(
       expect.objectContaining({ isRunning: true, activeItemId: 'b' }),
@@ -662,11 +663,15 @@ describe('FlightService public lifecycle and clock boundary', () => {
     await jest.advanceTimersByTimeAsync(500);
     expect(f.sequence().activeItemId).toBe('go_c');
     // Running and holding: the operator fires A, out of order.
-    await f.service.playFrom('news', 'a');
+    await f.service.playFrom('news', 'go_a');
     await flush();
     expect(f.sequence().activeItemId).toBe('a');
     await jest.advanceTimersByTimeAsync(500);
     expect(f.sequence().activeItemId).toBe('go_b');
+    // A last hold has nothing to guard: it stays the hold.
+    await f.service.playFrom('news', 'go_c');
+    await flush();
+    expect(f.sequence().activeItemId).toBe('go_c');
     await expect(f.service.playFrom('news', 'nope')).rejects.toThrow(
       'not in the rundown',
     );
