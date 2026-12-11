@@ -207,3 +207,27 @@ it("does nothing for an empty name, and hides the box without the permission", a
   await open();
   expect(screen.queryByRole("form", { name: "Announce now" })).toBeNull();
 });
+
+// The Show tab: only Announce now, the runtime and the Show pad, one button per moment.
+it("shows only the Show pad and the live controls on the Show tab, and plays a moment on one press", async () => {
+  store = [rundown(1, "Sarà Sanremo", ITEMS)];
+  stubLibrary({
+    state: { activeFlightSequenceId: 1, scenes: [] },
+    songs: { data: [song(1, "Harbor Light", "The Lighthouse Keepers")] },
+    instants: [instant(5, "Applause")],
+  });
+  render(<ManualRundown showOnly />);
+  const pad = await screen.findByRole("region", { name: "Show pad" });
+  expect(screen.queryByRole("button", { name: /^Play now: / })).toBeNull();
+  expect(screen.getByRole("form", { name: "Announce now" })).toBeVisible();
+  vi.mocked(playFromFlight).mockResolvedValueOnce({ ok: true });
+  fireEvent.click(within(pad).getByRole("button", { name: "On air now: Alfa" }));
+  expect(playFromFlight).toHaveBeenCalledWith("main", `go_${USE}`);
+  expect(await screen.findByText("On air: Alfa")).toBeVisible();
+});
+
+it("hides the Show pad from an account that may not operate the flight", async () => {
+  features.permissions = ["alcantara:flight:read"];
+  await open();
+  expect(screen.queryByRole("region", { name: "Show pad" })).toBeNull();
+});

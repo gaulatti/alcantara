@@ -26,6 +26,9 @@ export function RundownWorkspace({
   const canReadRecipes = hasPermission("alcantara:flight:read");
   const canManageRecipes = hasPermission("alcantara:flight:manage");
   const showRecipes = !scheduled && canReadRecipes && search.get("tab") === "recipes";
+  // The Show tab: the rundown as it runs on air, one button per moment (Show pad), nothing to edit.
+  const showShow = !scheduled && canReadRecipes && search.get("tab") === "show";
+  const currentTab = showRecipes ? "recipes" : showShow ? "show" : "cues";
   const timingNav = programType === "both" ? (
     <nav
       aria-label="Rundown timing"
@@ -62,17 +65,18 @@ export function RundownWorkspace({
           className="flex gap-2 border-b border-border-subtle bg-dark-sand px-6 py-3"
         >
           {[
+            { tab: "show", label: "Show" },
             { tab: "cues", label: "Cues" },
             { tab: "recipes", label: "Recipes" },
           ].map(({ tab, label }) => (
             <TooltipButton
               key={tab}
               type="button"
-              aria-pressed={showRecipes === (tab === "recipes")}
+              aria-pressed={currentTab === tab}
               className="rounded-lg border border-border-subtle px-4 py-2 text-sm text-text-primary aria-pressed:border-accent-blue aria-pressed:bg-accent-blue/15"
               onClick={() => {
                 const next = new URLSearchParams(search);
-                if (tab === "recipes") next.set("tab", "recipes");
+                if (tab !== "cues") next.set("tab", tab);
                 else next.delete("tab");
                 setSearch(next);
               }}
@@ -88,7 +92,7 @@ export function RundownWorkspace({
         ) : scheduled ? (
           <ScheduledRundown key={programId} onDirtyChange={setDirty} viewSwitch={timingNav} />
         ) : (
-          <ManualRundown key={programId} />
+          <ManualRundown key={programId} showOnly={showShow} />
         )}
       </Suspense>
     </>

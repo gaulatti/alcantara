@@ -23,7 +23,7 @@ vi.mock("./ScheduledRundown", () => ({
   ),
 }));
 vi.mock("./ManualRundown", () => ({
-  default: () => <h1>Operator rundown</h1>,
+  default: ({ showOnly }: { showOnly?: boolean }) => <h1>{showOnly ? "Show pad view" : "Operator rundown"}</h1>,
 }));
 let permissions: string[] = [];
 vi.mock("../hooks/useFeatures", () => ({
@@ -153,4 +153,18 @@ it("keeps the view of a simulcast show when switching to the recipes", async () 
   fireEvent.click(await screen.findByRole("button", { name: "Recipes" }));
   expect(await screen.findByText("Recipes of fixture (read only)")).toBeVisible();
   expect(screen.getByRole("button", { name: "Operator cues" })).toHaveAttribute("aria-pressed", "true");
+});
+
+it("offers a Show tab that runs the rundown on air, beside the cues", async () => {
+  permissions = ["alcantara:flight:read"];
+  render(
+    <MemoryRouter>
+      <RundownWorkspace programType="tv" />
+    </MemoryRouter>,
+  );
+  const tabs = await screen.findByRole("navigation", { name: "Operator rundown tabs" });
+  fireEvent.click(within(tabs).getByRole("button", { name: "Show" }));
+  expect(await screen.findByText("Show pad view")).toBeVisible();
+  expect(within(tabs).getByRole("button", { name: "Show" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(tabs).getByRole("button", { name: "Cues" })).toHaveAttribute("aria-pressed", "false");
 });

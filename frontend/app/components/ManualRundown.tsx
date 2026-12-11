@@ -64,6 +64,7 @@ import {
 import { RUNDOWN_FORBIDDEN } from "../utils/rundownForbidden";
 import { RundownLibrary } from "./RundownLibrary";
 import { QuickAnnounce } from "./QuickAnnounce";
+import { ShowPad } from "./ShowPad";
 import { announceRecipeId, findArtistUse, withAnnouncement } from "../utils/quickAnnounce";
 import { cueFor, type LibraryEntry } from "../utils/rundownBuilder";
 import {
@@ -118,7 +119,12 @@ function playNowName(cue: FlightCue): string {
   return (cue.label ?? getFlightCueDisplayLabel(cue)).replace(/^Go:\s*/, "");
 }
 
-export default function ManualRundown() {
+export default function ManualRundown({
+  showOnly = false,
+}: {
+  /** The Show tab: only what runs the show on air (Announce now, the runtime, the Show pad), nothing to edit. */
+  showOnly?: boolean;
+} = {}) {
   const [activeProgramId] = useGlobalProgramId();
   const { loading: featuresLoading, hasPermission } = useFeatures();
   // Play now jumps the live flight, so it needs the same permission as Go.
@@ -738,6 +744,7 @@ export default function ManualRundown() {
           />
         ) : (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            {!showOnly && (
             <div className="lg:col-span-2 space-y-4">
               <Card className="p-4">
                 <div className="flex flex-wrap items-center gap-3">
@@ -907,8 +914,9 @@ export default function ManualRundown() {
                 </Card>
               )}
             </div>
+            )}
 
-            <div className="space-y-4">
+            <div className={showOnly ? "mx-auto w-full max-w-3xl space-y-4 lg:col-span-3" : "space-y-4 self-start lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto"}>
               {canPlayNow && <QuickAnnounce onAnnounce={handleAnnounce} />}
               <RuntimePanel
                 activeSequence={activeSequence}
@@ -943,6 +951,13 @@ export default function ManualRundown() {
                     )
                 }
               />
+              {canPlayNow && activeSequence ? (
+                <ShowPad
+                  items={activeSequence.items}
+                  activeIndex={runtime?.isRunning ? activeCueIndex : -1}
+                  onPlay={handlePlayNow}
+                />
+              ) : null}
             </div>
           </div>
         )}
