@@ -152,7 +152,7 @@ describe("log, cue, recipe and recovery songs scoped to the program's team, agai
           transitionId: 'cut',
           holdMs: 0,
         },
-        ids[name],
+        { songId: ids[name] },
         null,
         'use',
         undefined,
