@@ -15,6 +15,29 @@ interface ModoItalianoProgramRowProps {
 const ProgramRow = lazy(async () => ({ default: (await import('@modoitaliano/giorgia/scenes')).ModoItalianoGiorgiaProgramRow }));
 
 /**
+ * The audio bus a fake play hands the library row: no track ever plays, so the snapshot is the empty state
+ * `getProgramAudioBusSnapshot` returns with no state. The identity is stable, as the real bus's is.
+ */
+const silentSnapshot = () => ({
+  track: null,
+  progress: 0,
+  currentTimeMs: 0,
+  durationMs: null,
+  endedToken: '',
+  isPlaying: false
+});
+
+export const silentAudioBus = {
+  getSnapshot: (_programId: string) => silentSnapshot(),
+  subscribe: (_programId: string, listener: (snapshot: ReturnType<typeof silentSnapshot>) => void) => {
+    listener(silentSnapshot());
+    return () => {
+      // no-op
+    };
+  }
+};
+
+/**
  * Hands Giorgia's program row the stored settings of the scene's clock and chyron, as decided by
  * `resolveProgramRow`. The library reads them and draws the row.
  */
@@ -44,7 +67,7 @@ export const ModoItalianoProgramRow: React.FC<ModoItalianoProgramRowProps> = ({ 
         programId={programId}
         timeOverride={timeOverride}
         songSequence={fake ?? songSequence}
-        audioBus={fake ? undefined : audioBus}
+        audioBus={fake ? silentAudioBus : audioBus}
         clockProps={fake ? { ...clockProps, showPlaybackProgress: false } : clockProps}
         chyronProps={metadata[plan.chyronType] || {}}
       />

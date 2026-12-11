@@ -3,6 +3,20 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { normalizeSceneComponentTypes, normalizeSceneMetadata, resolveProgramRow } from '../utils/programRow';
 import { fakeSongSequence, ModoItalianoProgramRow } from './ModoItalianoProgramRow';
 
+// Records the props each library program row receives; otherwise it renders the real row.
+const handedOver = vi.hoisted(() => [] as Array<Record<string, any>>);
+vi.mock('@modoitaliano/giorgia/scenes', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@modoitaliano/giorgia/scenes')>();
+  const { createElement } = await import('react');
+  return {
+    ...actual,
+    ModoItalianoGiorgiaProgramRow: (props: Record<string, any>) => {
+      handedOver.push(props);
+      return createElement(actual.ModoItalianoGiorgiaProgramRow as any, props);
+    }
+  };
+});
+
 // The scene renderers load the library lazily. Import it once up front, outside any test's clock, so
 // a render below only waits for modules that are already in memory, however slow the runner is.
 vi.setConfig({ testTimeout: 30_000 });
@@ -191,5 +205,28 @@ describe('ModoItalianoProgramRow: fake play', () => {
     await waitFor(() => expect(container.textContent).toContain('PETIT'));
     expect(container.textContent).toContain('SEI TU');
     expect(container.querySelector('.modoitaliano-giorgia-clock-progress')).toBeNull();
+  });
+
+  it('hands the library row the silent audio source for a fake play, and the shared bus otherwise', async () => {
+    const { audioBus } = await import('../scenes/packagedScenes');
+    const { silentAudioBus } = await import('./ModoItalianoProgramRow');
+    const fakeMeta = { 'modoitaliano-giorgia-clock': { fakeSong: { artist: 'Petit', title: 'Sei tu', coverUrl: '/c.jpg' } } };
+
+    handedOver.length = 0;
+    await renderRow('modoitaliano-giorgia-clock,modoitaliano-giorgia-chyron', fakeMeta, null);
+    expect(handedOver.at(-1)?.audioBus).toBe(silentAudioBus);
+    expect(handedOver.at(-1)?.audioBus).not.toBeUndefined();
+
+    handedOver.length = 0;
+    await renderRow('modoitaliano-giorgia-clock,modoitaliano-giorgia-chyron', {}, song);
+    expect(handedOver.at(-1)?.audioBus).toBe(audioBus);
+
+    const snapshot = silentAudioBus.getSnapshot('row-test');
+    expect(snapshot).toEqual({ track: null, progress: 0, currentTimeMs: 0, durationMs: null, endedToken: '', isPlaying: false });
+    const listener = vi.fn();
+    const unsubscribe = silentAudioBus.subscribe('row-test', listener);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(snapshot);
+    expect(() => unsubscribe()).not.toThrow();
   });
 });
