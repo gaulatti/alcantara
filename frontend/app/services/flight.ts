@@ -144,6 +144,23 @@ export async function goFlight(
   return res.json();
 }
 
+/** Plays the active sequence from one cue at once: starts there if idle, or jumps the running flight there. */
+export async function playFromFlight(
+  targetProgramId: string,
+  itemId: string,
+): Promise<{ ok: boolean }> {
+  const res = await fetch(
+    apiUrl(`/program/${encodeURIComponent(targetProgramId)}/flight/play-from`),
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ itemId }),
+    },
+  );
+  if (!res.ok) throw await flightError(res);
+  return res.json();
+}
+
 export async function resetFlight(
   targetProgramId: string,
 ): Promise<{ ok: boolean }> {

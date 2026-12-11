@@ -32,6 +32,7 @@ import { apiUrl } from "../utils/apiBaseUrl";
 import { TRANSITION_OPTIONS } from "../utils/transitionOptions";
 import { useGlobalProgramId } from "../utils/globalProgram";
 import { useProgramEvents } from "../hooks/useProgramEvents";
+import { useFeatures } from "../hooks/useFeatures";
 import { fetchProgramControl } from "../services/programControl";
 import type {
   FlightCue,
@@ -54,6 +55,7 @@ import {
   deleteFlightSequence,
   fetchFlightSequences,
   goFlight,
+  playFromFlight,
   resetFlight,
   startFlight,
   stopFlight,
@@ -109,8 +111,17 @@ function extractErrorMessage(err: unknown): string {
   }
   return String(err);
 }
+/** The name the on-air toast gives a hold cue: its label without the "Go: " the recipe puts in front. */
+function playNowName(cue: FlightCue): string {
+  return (cue.label ?? getFlightCueDisplayLabel(cue)).replace(/^Go:\s*/, "");
+}
+
 export default function ManualRundown() {
   const [activeProgramId] = useGlobalProgramId();
+  const { loading: featuresLoading, hasPermission } = useFeatures();
+  // Play now jumps the live flight, so it needs the same permission as Go.
+  const canOperate =
+    !featuresLoading && hasPermission("alcantara:flight:operate");
 
   const [sequences, setSequences] = useState<FlightSequence[]>([]);
   const [activeSequenceId, setActiveSequenceId] = useState<number | null>(null);
@@ -636,6 +647,15 @@ export default function ManualRundown() {
 
   const activeCueIndex = runtime?.activeIndex ?? -1;
 
+  // The rundown shown is always the program's active sequence (choosing one activates it, and the
+  // server's activeSequenceId drives the choice), which is the one play-from runs. Nothing else shows.
+  const canPlayNow = canOperate && activeSequence !== null;
+
+  const handlePlayNow = (itemId: string, name: string) =>
+    void playFromFlight(activeProgramId, itemId)
+      .then(() => showAlert(`On air: ${name}`, "success"))
+      .catch((err) => showAlert(extractErrorMessage(err), "error"));
+
   return (
     // The console surface, like Timed blocks: the shared song picker reads its --console-* tokens from it.
     <div className="broadcast-console min-h-screen">
@@ -800,6 +820,11 @@ export default function ManualRundown() {
                           onDetach={() => void handleDetachUse(row.useId)}
                           onRemove={() => void handleRemoveUse(row.useId)}
                           onChangeLabel={() => openLabelChange(row)}
+                          onPlayNow={
+                            canPlayNow
+                              ? () => handlePlayNow(row.cues[0].id, useTitle(row))
+                              : undefined
+                          }
                         />
                       ) : (
                       ((cue, index) => (
@@ -827,6 +852,11 @@ export default function ManualRundown() {
                         onUpdate={(patch) => handleUpdateCue(cue.id, patch)}
                         onDelete={() => handleDeleteCue(cue.id)}
                         onMove={(direction) => void handleMoveRow(rowIndex, direction)}
+                        onPlayNow={
+                          canPlayNow && cue.kind === "waitForGo"
+                            ? () => handlePlayNow(cue.id, playNowName(cue))
+                            : undefined
+                        }
                       />
                       ))(row.cue, row.index)
                       ),
@@ -992,6 +1022,23 @@ interface CueRowProps {
   onUpdate: (patch: Partial<FlightCue>) => void;
   onDelete: () => void;
   onMove: (direction: "up" | "down") => void;
+  /** Fires this cue at once (a hold cue of the active rundown, for an operator). */
+  onPlayNow?: () => void;
+}
+
+/** The one-press control that puts a cue on air now, whatever is playing. */
+function PlayNowButton({ onClick, name }: { onClick: () => void; name: string }) {
+  return (
+    <Button
+      type="button"
+      variant="primary"
+      aria-label={`Play now: ${name}`}
+      onClick={onClick}
+    >
+      <Play size={16} />
+      Play now
+    </Button>
+  );
 }
 
 function CueRow({
@@ -1010,6 +1057,7 @@ function CueRow({
   onUpdate,
   onDelete,
   onMove,
+  onPlayNow,
 }: CueRowProps) {
   const statusClass = isActive
     ? "border-l-4 border-l-sea bg-sea/5"
@@ -1051,6 +1099,10 @@ function CueRow({
                 <Play size={10} />
                 Active
               </span>
+            )}
+
+            {onPlayNow && (
+              <PlayNowButton onClick={onPlayNow} name={playNowName(cue)} />
             )}
           </div>
 
@@ -1811,6 +1863,7 @@ export function UseRow({
   onDetach,
   onRemove,
   onChangeLabel,
+  onPlayNow,
   defaultOpen = false,
 }: {
   row: Extract<RundownRow, { kind: "use" }>;
@@ -1826,6 +1879,8 @@ export function UseRow({
   onDetach: () => void;
   onRemove: () => void;
   onChangeLabel: () => void;
+  /** Fires the use's first cue at once (active rundown, operator only). */
+  onPlayNow?: () => void;
   /** The steps start shown (the visual fixture). */
   defaultOpen?: boolean;
 }) {
@@ -1862,6 +1917,7 @@ export function UseRow({
           </span>
         ) : null}
         <span className="ml-auto flex items-center gap-1">
+          {onPlayNow ? <PlayNowButton onClick={onPlayNow} name={songTitle} /> : null}
           <IconButton title="Move the use up" disabled={rowIndex === 0} onClick={() => onMove("up")}>
             <ArrowUp size={14} />
           </IconButton>

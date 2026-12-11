@@ -29,6 +29,7 @@ const flightCases: Case[] = [
   { name: "startFlight", call: () => flight.startFlight("my prog"), path: `/program/${P}/flight/start`, method: "POST", failMessage: rundown },
   { name: "stopFlight", call: () => flight.stopFlight("my prog"), path: `/program/${P}/flight/stop`, method: "POST", failMessage: rundown },
   { name: "goFlight", call: () => flight.goFlight("my prog"), path: `/program/${P}/flight/go`, method: "POST", failMessage: rundown },
+  { name: "playFromFlight", call: () => flight.playFromFlight("my prog", "go_use_1"), path: `/program/${P}/flight/play-from`, method: "POST", body: { itemId: "go_use_1" }, failMessage: rundown },
   { name: "resetFlight", call: () => flight.resetFlight("my prog"), path: `/program/${P}/flight/reset`, method: "POST", failMessage: rundown },
   { name: "preflightFlightSequence", call: () => flight.preflightFlightSequence("my prog", 4), path: `/program/${P}/flight/4/preflight`, failMessage: rundown },
   { name: "publishFlightSequence", call: () => flight.publishFlightSequence("my prog", 4, 9), path: `/program/${P}/flight/4/publish`, method: "POST", body: { revision: 9 }, failMessage: rundown },
