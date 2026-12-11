@@ -367,6 +367,7 @@ export class RecipesService {
             id: true,
             artist: true,
             title: true,
+            coverUrl: true,
             enabled: true,
             audioUrl: true,
           },
@@ -387,7 +388,12 @@ export class RecipesService {
     issues.push(...scenes.issues);
     const items = expandRecipe(
       definition(recipe),
-      { id: songId, artist: song?.artist ?? '', title: song?.title ?? '' },
+      {
+        id: songId,
+        artist: song?.artist ?? '',
+        title: song?.title ?? '',
+        coverUrl: song?.coverUrl ?? null,
+      },
       labelId,
       useId,
       scenes.bumperComponent,

@@ -43,6 +43,7 @@ export const RECIPE_STEPS: ReadonlyArray<{ key: string; label: string }> = [
   { key: "hold", label: "Hold the bumper" },
   { key: "song", label: "Play the song" },
   { key: "slideshowPoint", label: "Point the slideshow at the artist's label" },
+  { key: "fakePlay", label: "Fake play the song: now playing, no audio, until you move on" },
   { key: "slideshow", label: "Show the slideshow" },
   { key: "songEnd", label: "Hold for the song" },
   { key: "back", label: "Go back to the return scene" },

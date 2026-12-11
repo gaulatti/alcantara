@@ -301,6 +301,36 @@ describe('RecipesService (gaulatti/alcantara#424)', () => {
       expect(metrics.recordRecipeExpansion).toHaveBeenCalledWith('ok');
     });
 
+    it('fake plays the song with its cover: no playSong, the slideshow clock shows it', async () => {
+      const { service, prisma } = setup();
+      prisma.rundownRecipe.findFirst.mockResolvedValueOnce({
+        ...ROW,
+        steps: ['slideshowPoint', 'fakePlay', 'slideshow'],
+      });
+      prisma.song.findUnique.mockResolvedValueOnce({
+        ...SONG,
+        coverUrl: 'https://media.example.test/c.jpg',
+      });
+      const { items } = await service.expand('tv', 7, {
+        params: { songId: 42 },
+        useId: 'use_0123456789ab',
+      });
+      expect(items.map((cue) => cue.kind)).toEqual([
+        'sceneUpdate',
+        'sceneUpdate',
+        'scene',
+      ]);
+      expect(items[1].metadataPatch).toEqual({
+        'modoitaliano-giorgia-clock': {
+          fakeSong: {
+            artist: 'Fictional Artist',
+            title: 'Fictional Song',
+            coverUrl: 'https://media.example.test/c.jpg',
+          },
+        },
+      });
+    });
+
     it("looks the artist up under the program's team, whoever asked (gaulatti/alcantara#464)", async () => {
       const { service, lookup } = setup();
       await service.expand('tv', 7, { params: { songId: 42 } }, 99);

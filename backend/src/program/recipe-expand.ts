@@ -22,10 +22,23 @@ export const RECIPE_STEPS = [
   'back',
 ] as const;
 /**
- * Every step a recipe may enable, in airing order: the song recipe's eight (its default) and
+ * Every step a recipe may enable, in airing order: the song recipe's eight (its default), `fakePlay`, and
  * `backToPrevious`, which returns to the scene that was on air when the use began, whatever it was.
+ * `fakePlay` shows the song as now playing on the slideshow scene with no audio at all: no track plays,
+ * so nothing depends on its length, and it stays until the operator moves on.
  */
-export const ALL_RECIPE_STEPS = [...RECIPE_STEPS, 'backToPrevious'] as const;
+export const ALL_RECIPE_STEPS = [
+  'bumperPoint',
+  'bumper',
+  'hold',
+  'song',
+  'slideshowPoint',
+  'fakePlay',
+  'slideshow',
+  'songEnd',
+  'back',
+  'backToPrevious',
+] as const;
 export type RecipeStep = (typeof ALL_RECIPE_STEPS)[number];
 
 export const MAX_ARTIST_LENGTH = 200;
@@ -33,6 +46,9 @@ export const MAX_ARTIST_LENGTH = 200;
 /** The slideshow's scene metadata key (frontend `models/components.ts`). The bumper's key is the first
  * component of the bumper scene's layout, read from the scene (no component name is hard-coded here). */
 export const SLIDESHOW_COMPONENT = 'slideshow';
+
+/** The now-playing clock of the slideshow scene, whose `fakeSong` the `fakePlay` step sets (frontend program row). */
+export const FAKE_PLAY_COMPONENT = 'modoitaliano-giorgia-clock';
 
 export const MAX_HOLD_MS = 60_000;
 
@@ -74,6 +90,7 @@ export interface RecipeSong {
   id: number;
   artist: string;
   title: string;
+  coverUrl?: string | null;
 }
 
 /** An artist use: an announcement before the song is known. It has no song, so the song steps are left out. */
@@ -195,6 +212,24 @@ export function expandRecipe(
               kind: 'sceneUpdate',
               sceneId: recipe.slideshowSceneId,
               metadataPatch: { [SLIDESHOW_COMPONENT]: { labelId } },
+            }),
+          );
+        break;
+      case 'fakePlay':
+        if (song && recipe.slideshowSceneId !== null)
+          cues.push(
+            cue(step, {
+              kind: 'sceneUpdate',
+              sceneId: recipe.slideshowSceneId,
+              metadataPatch: {
+                [FAKE_PLAY_COMPONENT]: {
+                  fakeSong: {
+                    artist: song.artist,
+                    title: song.title,
+                    coverUrl: song.coverUrl ?? '',
+                  },
+                },
+              },
             }),
           );
         break;

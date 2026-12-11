@@ -1,7 +1,7 @@
 import { act, cleanup, configure, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { normalizeSceneComponentTypes, normalizeSceneMetadata, resolveProgramRow } from '../utils/programRow';
-import { ModoItalianoProgramRow } from './ModoItalianoProgramRow';
+import { fakeSongSequence, ModoItalianoProgramRow } from './ModoItalianoProgramRow';
 
 // The scene renderers load the library lazily. Import it once up front, outside any test's clock, so
 // a render below only waits for modules that are already in memory, however slow the runner is.
@@ -164,5 +164,32 @@ describe('ModoItalianoProgramRow: a scene stored with the retired chyron and clo
     const container = await renderRow(layout, { 'modoitaliano-chyron': { show: false, textSequence: text('Titular') } });
     expect(slot(container, 'chyron')?.childNodes).toHaveLength(0);
     expect(slot(container, 'clock')?.querySelector('.modoitaliano-giorgia-clock-on-air')).not.toBeNull();
+  });
+});
+
+describe('ModoItalianoProgramRow: fake play', () => {
+  it('builds a one-song preset from the clock fakeSong, and nothing without an artist or title', () => {
+    expect(fakeSongSequence({ fakeSong: { artist: ' Petit ', title: 'Sei tu', coverUrl: '/c.jpg' } })).toEqual({
+      mode: 'manual',
+      items: [{ id: 'fake-play', kind: 'preset', artist: 'Petit', title: 'Sei tu', coverUrl: '/c.jpg' }],
+      activeItemId: 'fake-play'
+    });
+    expect(fakeSongSequence({ fakeSong: { title: 'Sei tu', coverUrl: 7 } })).toMatchObject({
+      items: [{ artist: '', title: 'Sei tu', coverUrl: '' }]
+    });
+    expect(fakeSongSequence({ fakeSong: { artist: 5, title: '  ' } })).toBeNull();
+    expect(fakeSongSequence({})).toBeNull();
+    expect(fakeSongSequence(undefined as never)).toBeNull();
+  });
+
+  it('shows the fake song as now playing, with no progress bar, whatever the program plays', async () => {
+    const container = await renderRow(
+      'modoitaliano-giorgia-clock,modoitaliano-giorgia-chyron',
+      { 'modoitaliano-giorgia-clock': { fakeSong: { artist: 'Petit', title: 'Sei tu', coverUrl: '/c.jpg' } } },
+      null
+    );
+    await waitFor(() => expect(container.textContent).toContain('PETIT'));
+    expect(container.textContent).toContain('SEI TU');
+    expect(container.querySelector('.modoitaliano-giorgia-clock-progress')).toBeNull();
   });
 });

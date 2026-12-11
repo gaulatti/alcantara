@@ -1992,6 +1992,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                     show={typeof props.show === 'boolean' ? props.show : true}
                     artist={props.artist}
                     songTitle={props.songTitle}
+                    artistOnly={props.artistOnly}
                     labelId={props.labelId}
                     images={props.images}
                     contentType={props.contentType}

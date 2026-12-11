@@ -327,3 +327,74 @@ describe('backToPrevious: back to the scene on air before the use', () => {
     expect(normalizeRecipeSteps(undefined)).not.toContain('backToPrevious');
   });
 });
+
+describe('fakePlay: the song shown as now playing, with no audio', () => {
+  const steps = ['bumper', 'slideshowPoint', 'fakePlay', 'slideshow'] as const;
+  it('sets the slideshow clock to the song, after pointing the slideshow and before showing it', () => {
+    const cues = expandRecipe(
+      recipe({ steps: [...steps] }),
+      { ...song, coverUrl: 'https://cdn/cover.jpg' },
+      'label-1',
+      USE,
+      'artist-bumper',
+    );
+    expect(cues.map((cue) => cue.id)).toEqual([
+      `${USE}.bumper`,
+      `${USE}.slideshowPoint`,
+      `${USE}.fakePlay`,
+      `${USE}.slideshow`,
+    ]);
+    expect(cues.some((cue) => cue.kind === 'playSong')).toBe(false);
+    expect(cues[2]).toMatchObject({
+      kind: 'sceneUpdate',
+      sceneId: 12,
+      metadataPatch: {
+        'modoitaliano-giorgia-clock': {
+          fakeSong: {
+            artist: 'Fictional Artist',
+            title: 'Fictional Song',
+            coverUrl: 'https://cdn/cover.jpg',
+          },
+        },
+      },
+    });
+  });
+
+  it('writes an empty cover when the song has none', () => {
+    const cues = expandRecipe(recipe({ steps: ['fakePlay'] }), song, null, USE);
+    expect(cues[0].metadataPatch).toEqual({
+      'modoitaliano-giorgia-clock': {
+        fakeSong: {
+          artist: 'Fictional Artist',
+          title: 'Fictional Song',
+          coverUrl: '',
+        },
+      },
+    });
+  });
+
+  it('is left out for an artist use and without a slideshow scene', () => {
+    expect(
+      expandRecipe(
+        recipe({ steps: ['fakePlay'] }),
+        { artist: 'Solo' },
+        null,
+        USE,
+      ),
+    ).toEqual([]);
+    expect(
+      expandRecipe(
+        recipe({ steps: ['fakePlay'], slideshowSceneId: null }),
+        song,
+        null,
+        USE,
+      ),
+    ).toEqual([]);
+  });
+
+  it('is a known step, kept in airing order', () => {
+    expect(
+      normalizeRecipeSteps(['slideshow', 'fakePlay', 'slideshowPoint']),
+    ).toEqual(['slideshowPoint', 'fakePlay', 'slideshow']);
+  });
+});
