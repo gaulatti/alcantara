@@ -315,6 +315,21 @@ describe('ModoItalianoGiorgiaArtistBumperEditorFields', () => {
     fireEvent.click(show);
     expect(updateProp).toHaveBeenCalledWith(TYPE, 'show', true);
   });
+
+  it('sets the Sanremo 77 header wordmark on check, and clears it on uncheck', () => {
+    const checking = editor({ artist: 'ROB', songTitle: 'Cento ragazze', images: IMAGES });
+    const wordmark = screen.getByRole('checkbox', { name: 'Sanremo 77 wordmark in the header' });
+    expect(wordmark).not.toBeChecked();
+    fireEvent.click(wordmark);
+    expect(checking).toHaveBeenCalledWith(TYPE, 'headerMark', 'sanremo77');
+    cleanup();
+
+    const unchecking = editor({ artist: 'ROB', songTitle: 'Cento ragazze', images: IMAGES, headerMark: 'sanremo77' });
+    const marked = screen.getByRole('checkbox', { name: 'Sanremo 77 wordmark in the header' });
+    expect(marked).toBeChecked();
+    fireEvent.click(marked);
+    expect(unchecking).toHaveBeenCalledWith(TYPE, 'headerMark', null);
+  });
 });
 
 // gaulatti/alcantara#527 (bumper, untriaged gaps): a label whose images arrive after the bumper has gone, and a
