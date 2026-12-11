@@ -249,6 +249,19 @@ describe('ModoItalianoGiorgiaArtistBumperEditorFields', () => {
     expect(updateProp).toHaveBeenLastCalledWith(TYPE, 'images', [IMAGES[0], IMAGES[1], IMAGES[2], '']);
   });
 
+  it('sets and clears the Sanremo 77 header wordmark', () => {
+    const setMark = editor({ artist: 'ROB', songTitle: 'Cento ragazze' });
+    const mark = screen.getByRole('checkbox', { name: 'Sanremo 77 wordmark in the header' }) as HTMLInputElement;
+    expect(mark.checked).toBe(false);
+    fireEvent.click(mark);
+    expect(setMark).toHaveBeenLastCalledWith(TYPE, 'headerMark', 'sanremo77');
+    cleanup();
+    const clearMark = editor({ artist: 'ROB', songTitle: 'Cento ragazze', headerMark: 'sanremo77' });
+    expect((screen.getByRole('checkbox', { name: 'Sanremo 77 wordmark in the header' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sanremo 77 wordmark in the header' }));
+    expect(clearMark).toHaveBeenLastCalledWith(TYPE, 'headerMark', null);
+  });
+
   it('offers no audio, eyebrow or site address fields', () => {
     editor({ artist: 'ROB', songTitle: 'Cento ragazze', images: IMAGES });
     expect(screen.queryByRole('status')).toBeNull();
