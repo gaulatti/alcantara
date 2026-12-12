@@ -92,6 +92,7 @@ const FLIGHT_CUE_KINDS: Set<FlightCueKind> = new Set([
   'sceneUpdate',
   'instant',
   'mixer',
+  'break',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {

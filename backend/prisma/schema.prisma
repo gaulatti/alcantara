@@ -107,6 +107,7 @@ model ProgramState {
   radioDaypartGrid          RadioDaypartGrid?
   updatedAt                 DateTime                        @updatedAt
   rendererKey               ProgramRendererKey?
+  commercialBreaks          Break[]
 }
 
 model BroadcastDestination {
@@ -1053,4 +1054,83 @@ model CallRecordingTrack {
 
   @@unique([recordingId, trackId, attempt])
   @@index([status])
+}
+
+// Commercial traffic (gaulatti/alcantara#922). An advertiser belongs to one competitive category; two advertisers of the
+// same category never share a break.
+model Advertiser {
+  id        Int        @id @default(autoincrement())
+  name      String
+  /// The competitive separation key: advertisers sharing a category never share a break.
+  category  String
+  teamId    Int?
+  campaigns Campaign[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@index([teamId])
+}
+
+// A campaign runs for its flight dates, airs up to `spotsPerDay` spots each day, in its daypart (a label; null = any).
+model Campaign {
+  id            Int             @id @default(autoincrement())
+  advertiserId  Int
+  advertiser    Advertiser      @relation(fields: [advertiserId], references: [id], onDelete: Cascade)
+  name          String
+  /// Flight dates, as calendar days (UTC).
+  startDate     DateTime        @db.Date
+  endDate       DateTime        @db.Date
+  spotsPerDay   Int
+  daypart       String?
+  enabled       Boolean         @default(true)
+  spots         Spot[]
+  placements    SpotPlacement[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([advertiserId])
+}
+
+// A spot is one audio asset of a campaign, with its duration in seconds.
+model Spot {
+  id              Int             @id @default(autoincrement())
+  campaignId      Int
+  campaign        Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  name            String
+  /// The MediaAsset id of the spot's audio; null while the audio is not yet attached.
+  assetId         String?
+  durationSeconds Float
+  createdAt       DateTime        @default(now())
+  placements      SpotPlacement[]
+
+  @@index([campaignId])
+}
+
+// A break in a program's log: a slot that starts at `startsAt` and holds `durationSeconds` of spots.
+model Break {
+  id              Int             @id @default(autoincrement())
+  programId       String
+  program         ProgramState    @relation(fields: [programId], references: [programId], onDelete: Cascade)
+  startsAt        DateTime
+  durationSeconds Float
+  placements      SpotPlacement[]
+  createdAt       DateTime        @default(now())
+
+  @@index([programId, startsAt])
+}
+
+// A spot placed in a break, at `position` within it (0 is first).
+model SpotPlacement {
+  id         Int      @id @default(autoincrement())
+  breakId    Int
+  break      Break    @relation(fields: [breakId], references: [id], onDelete: Cascade)
+  spotId     Int
+  spot       Spot     @relation(fields: [spotId], references: [id], onDelete: Cascade)
+  campaignId Int
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  position   Int
+  createdAt  DateTime @default(now())
+
+  @@unique([breakId, position])
+  @@index([campaignId])
 }

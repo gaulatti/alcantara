@@ -7,7 +7,9 @@ export type FlightCueKind =
   | 'waitForGo'
   | 'sceneUpdate'
   | 'instant'
-  | 'mixer';
+  | 'mixer'
+  // A commercial break (gaulatti/alcantara#922): no instantId; its spots are instant cues.
+  | 'break';
 
 export interface FlightMixerChange {
   channelId?: 'main' | 'song' | 'instants' | 'sceneInstant' | 'stream';
