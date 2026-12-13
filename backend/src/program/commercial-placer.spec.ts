@@ -93,8 +93,9 @@ describe('placeCommercialBreaks (gaulatti/alcantara#922)', () => {
       daypart: index === 0 ? 'afternoon' : 'morning',
     }));
 
-    expect(placeCommercialBreaks({ day: DAY, breaks: slots, campaigns: [morning] }))
-      .toEqual([{ breakId: 2, position: 0, campaignId: 1, spotId: 10 }]);
+    expect(
+      placeCommercialBreaks({ day: DAY, breaks: slots, campaigns: [morning] }),
+    ).toEqual([{ breakId: 2, position: 0, campaignId: 1, spotId: 10 }]);
   });
 
   it('continues safely from existing break placements', () => {
@@ -105,10 +106,16 @@ describe('placeCommercialBreaks (gaulatti/alcantara#922)', () => {
       day: DAY,
       breaks: breaks(1, 60),
       campaigns: [competitor, alternative, otherCategory],
-      existingPlacements: [{
-        breakId: 1, position: 0, campaignId: 1, advertiserId: 1,
-        category: 'auto', durationSeconds: 30,
-      }],
+      existingPlacements: [
+        {
+          breakId: 1,
+          position: 0,
+          campaignId: 1,
+          advertiserId: 1,
+          category: 'auto',
+          durationSeconds: 30,
+        },
+      ],
     });
 
     expect(placements).toEqual([

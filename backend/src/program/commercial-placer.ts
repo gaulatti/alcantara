@@ -99,10 +99,16 @@ export function placeCommercialBreaks(
     const list = existingByBreak.get(existing.breakId) ?? [];
     list.push(existing);
     existingByBreak.set(existing.breakId, list);
-    existingCampaignCounts.set(existing.campaignId, (existingCampaignCounts.get(existing.campaignId) ?? 0) + 1);
+    existingCampaignCounts.set(
+      existing.campaignId,
+      (existingCampaignCounts.get(existing.campaignId) ?? 0) + 1,
+    );
   }
   for (const [campaignId, count] of existingCampaignCounts) {
-    placedCount.set(campaignId, Math.max(placedCount.get(campaignId) ?? 0, count));
+    placedCount.set(
+      campaignId,
+      Math.max(placedCount.get(campaignId) ?? 0, count),
+    );
   }
   const placed = (campaignId: number): number =>
     placedCount.get(campaignId) ?? 0;
@@ -114,9 +120,16 @@ export function placeCommercialBreaks(
   const placements: CommercialPlacement[] = [];
 
   for (const slot of breaks) {
-    const prior = [...(existingByBreak.get(slot.id) ?? [])].sort((a, b) => a.position - b.position);
-    let remaining = slot.durationSeconds - prior.reduce((sum, item) => sum + item.durationSeconds, 0);
-    let position = prior.reduce((max, item) => Math.max(max, item.position + 1), 0);
+    const prior = [...(existingByBreak.get(slot.id) ?? [])].sort(
+      (a, b) => a.position - b.position,
+    );
+    let remaining =
+      slot.durationSeconds -
+      prior.reduce((sum, item) => sum + item.durationSeconds, 0);
+    let position = prior.reduce(
+      (max, item) => Math.max(max, item.position + 1),
+      0,
+    );
     const categoryAdvertiser = new Map<string, number>();
     const inBreak = new Set<number>();
     for (const item of prior) {
