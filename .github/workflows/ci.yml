@@ -98,6 +98,26 @@ jobs:
           corepack enable
           corepack prepare pnpm@9 --activate
           pnpm install --frozen-lockfile
+      - name: Reject destructive migrations without an expand/contract marker
+        # Contract (alcantara#927): node backend/scripts/check-migration-contract.mjs <base-sha>
+        # checks only migrations added since <base-sha> and exits non-zero on an
+        # unmarked destructive operation. Skipped until the script exists, and
+        # when the event has no base commit (workflow_dispatch, a new branch).
+        if: *verify-code
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ ! -f backend/scripts/check-migration-contract.mjs ]; then
+            echo "check-migration-contract.mjs is not on this commit yet; skipped"
+            exit 0
+          fi
+          if [ -z "${BASE_SHA:-}" ] || [ "$BASE_SHA" = 0000000000000000000000000000000000000000 ]; then
+            echo "No base commit for this event; skipped"
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          node backend/scripts/check-migration-contract.mjs "$BASE_SHA"
       - name: Start PostgreSQL for migration and metrics checks
         if: *verify-code
         run: |
