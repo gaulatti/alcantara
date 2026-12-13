@@ -77,6 +77,12 @@ export const TENANCY_CLASSIFICATION: Readonly<Record<string, TenancyClass>> = {
   SongEmbedding: childOf('Song'),
   SongChartIdentity: childOf('Song'),
   BroadcastDestinationSelectionItem: childOf('BroadcastDestinationSelection'),
+  // Commercial traffic (#922).
+  Advertiser: tenant,
+  Break: program,
+  Campaign: childOf('Advertiser'),
+  Spot: childOf('Campaign'),
+  SpotPlacement: childOf('Break'),
   ExternalSourceCredential: childOf('ExternalSource'),
   GuestCommand: childOf('GuestInvitation'),
   GuestEvent: childOf('GuestInvitation'),
