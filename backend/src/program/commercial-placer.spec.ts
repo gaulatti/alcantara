@@ -43,6 +43,20 @@ function byBreak(placements: CommercialPlacement[]): Map<number, number[]> {
 }
 
 describe('placeCommercialBreaks (gaulatti/alcantara#922)', () => {
+  it('processes breaks with identical start times in ascending id order', () => {
+    const sameStart = new Date(Date.UTC(2026, 11, 12, 8));
+    const placements = placeCommercialBreaks({
+      day: DAY,
+      breaks: [
+        { id: 9, startsAt: sameStart, durationSeconds: 30 },
+        { id: 2, startsAt: sameStart, durationSeconds: 30 },
+      ],
+      campaigns: [campaign(1)],
+    });
+
+    expect(placements.map((placement) => placement.breakId)).toEqual([2, 9]);
+  });
+
   it('never puts two advertisers of the same category in one break', () => {
     const campaigns = [
       campaign(1, { advertiserId: 1, category: 'auto' }),
