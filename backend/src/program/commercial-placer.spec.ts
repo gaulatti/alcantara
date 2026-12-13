@@ -187,6 +187,21 @@ describe('placeCommercialBreaks (gaulatti/alcantara#922)', () => {
     ]);
   });
 
+  it('processes breaks with identical startsAt in ascending id order', () => {
+    const placements = placeCommercialBreaks({
+      day: DAY,
+      breaks: [
+        { id: 9, startsAt: new Date(0), durationSeconds: 60 },
+        { id: 4, startsAt: new Date(0), durationSeconds: 60 },
+      ],
+      campaigns: [campaign(1, { spotsPerDay: 1 })],
+    });
+
+    expect(placements).toEqual([
+      { breakId: 4, position: 0, campaignId: 1, spotId: 10 },
+    ]);
+  });
+
   it('places nothing without breaks or campaigns', () => {
     expect(
       placeCommercialBreaks({ day: DAY, breaks: [], campaigns: [campaign(1)] }),
