@@ -83,6 +83,7 @@ if ! docker run -d --name alcantara-backend-candidate \
   -e ALCANTARA_CONFIG_SECRET_ID="$broadcast_secret_id" \
   -e ALLOWED_ORIGINS=https://alcantara.gaulatti.com,https://fifthbell.com,https://cdn.fifthbell.com \
   -e POMPEII_TEAM_ID=1 \
+  -e POMPEII_GRPC_TIMEOUT_MS=10000 \
   -e MEDIA_S3_BUCKET="$media_bucket" \
   -e CONTAINERIZED=true \
   -e ALCANTARA_DEPLOY_CANDIDATE=1 \
@@ -168,6 +169,7 @@ start_backend() {
     -v "$metrics_token_file":/run/secrets/alcantara-metrics-token:ro \
     -e ALLOWED_ORIGINS=https://alcantara.gaulatti.com,https://fifthbell.com,https://cdn.fifthbell.com \
     -e POMPEII_TEAM_ID=1 \
+    -e POMPEII_GRPC_TIMEOUT_MS=10000 \
     -e MEDIA_S3_BUCKET="$media_bucket" \
     -e CONTAINERIZED=true \
     --restart=always \

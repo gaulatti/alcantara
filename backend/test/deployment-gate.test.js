@@ -124,6 +124,21 @@ test('hydrates database credentials inside containers through the instance profi
   assert.doesNotMatch(deployScript, /secretsmanager get-secret-value/);
 });
 
+test('allows Pompeii authorization more time during candidate and live startup', () => {
+  const candidateRun = deployScript.indexOf(
+    'docker run -d --name alcantara-backend-candidate',
+  );
+  const candidateStart = deployScript.slice(
+    candidateRun,
+    deployScript.indexOf('"$image" >/dev/null', candidateRun),
+  );
+  const liveRun = deployScript.indexOf('start_backend() {');
+  const liveStart = deployScript.slice(liveRun, deployScript.indexOf('\n}\n', liveRun));
+
+  assert.match(candidateStart, /-e POMPEII_GRPC_TIMEOUT_MS=10000/);
+  assert.match(liveStart, /-e POMPEII_GRPC_TIMEOUT_MS=10000/);
+});
+
 test('ships the PostgreSQL 17 dump client required by hourly backups', () => {
   assert.match(dockerfile, /apk add --no-cache postgresql17-client/);
   assert.match(dockerfile, /pg_dump --version \| grep -Eq ' 17\\\.'/);
