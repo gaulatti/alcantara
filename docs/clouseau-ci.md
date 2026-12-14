@@ -40,6 +40,42 @@ typecheck (`pnpm --dir frontend run typecheck`, which must report 0 errors), the
 checks `backend/src` for exact coverage. The `Frontend Deploy` workflow also runs
 the typecheck before its tests and build. See `AGENTS.md` for the required pre-PR review.
 
+## Fast gates before landing on main
+
+`scripts/fast-gates.sh` runs the two checks that must pass before a change lands
+on `main`, in this order, and never more:
+
+1. `frontend typecheck`: `pnpm --dir frontend run typecheck`;
+2. `backend invariants (brand-literals ratchet)`: `pnpm --dir backend exec jest invariants`,
+   which runs the invariant specs in `backend/src/invariants`, including the
+   brand-literal ratchet against `scripts/brand-baselines`.
+
+Run it by hand from any directory:
+
+```sh
+scripts/fast-gates.sh
+```
+
+- Both gates run even when the first one fails. Each gate is printed by name with
+  `PASS` or `FAIL`, and a failed gate's output follows its `FAIL` line.
+- The script exits `0` only when every gate passes and `1` otherwise. The last
+  lines name every failed gate (`FAILED gate: ...`) and report the elapsed seconds.
+- The budget is 60 seconds. `scripts/fast-gates.test.mjs` enforces it: one real
+  run is timed with `performance.now` and must finish in under 60000 ms. The test
+  runs in `backend`'s `test:deployment` list, so the CI `verify` job enforces it.
+- The script runs no install, build, Docker or network step. Dependencies must
+  already be installed (`pnpm install --frozen-lockfile`, as `ci.yml` does).
+- The invariant specs create a temporary directory under `os.tmpdir()` and expect
+  it to sit outside a pnpm workspace. If `TMPDIR` points inside this checkout, the
+  brand-literal gate fails for that reason alone; run the script with `TMPDIR`
+  set to a directory outside the checkout.
+
+**No git hook is installed.** Nothing in this repository writes to `.git/hooks`,
+and contributors' checkouts get no pre-push hook. The script runs only when a
+person or the landing step invokes it. The landing step is meant to run it before
+pushing to `main`, but that invocation lives in Leonardo's `git-land` recipe, not
+in this repository.
+
 ## Operator setup
 
 Repository secrets used by the workflow: `DEEPSEEK_API_KEY` and
