@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
+import { PresenterAccess } from '../tenancy/presenter-access';
 import {
   hashPresenterPassword,
   isAcceptablePresenterPassword,
@@ -137,10 +138,13 @@ function asObject(value: unknown): Record<string, unknown> {
  */
 @Injectable()
 export class PresenterService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly presenters: PresenterAccess,
+  ) {}
 
   async list(): Promise<PresenterView[]> {
-    const rows = await this.prisma.presenter.findMany({
+    const rows = await this.presenters.db().presenter.findMany({
       orderBy: { login: 'asc' },
       include: { windows: { select: WINDOW_SELECT } },
     });
@@ -175,7 +179,7 @@ export class PresenterService {
       'windows',
     );
     try {
-      const row = await this.prisma.$transaction(async (tx) => {
+      const row = await this.presenters.db().$transaction(async (tx) => {
         const created = await tx.presenter.create({
           data: { ...data, windows: { create: windowRows } },
           include: { windows: { select: WINDOW_SELECT } },
@@ -208,7 +212,7 @@ export class PresenterService {
       );
     }
     try {
-      const row = await this.prisma.presenter.update({
+      const row = await this.presenters.db().presenter.update({
         where: { id: presenterId },
         data,
         include: { windows: { select: WINDOW_SELECT } },
@@ -262,12 +266,12 @@ export class PresenterService {
   async delete(id: unknown): Promise<{ deleted: true }> {
     const presenterId = parseId(id);
     await this.require(presenterId);
-    await this.prisma.presenter.delete({ where: { id: presenterId } });
+    await this.presenters.db().presenter.delete({ where: { id: presenterId } });
     return { deleted: true };
   }
 
   private async require(id: number): Promise<PresenterRow> {
-    const row = await this.prisma.presenter.findUnique({
+    const row = await this.presenters.db().presenter.findUnique({
       where: { id },
       include: { windows: { select: WINDOW_SELECT } },
     });

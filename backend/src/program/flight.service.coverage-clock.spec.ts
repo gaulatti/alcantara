@@ -11,7 +11,13 @@ import { fillRadioRundown, parseFillerRules } from './radio-rundown-filler';
 import './flight.types';
 import { noRecorder } from '../operator-change/operator-change-recorder.testing';
 
-jest.mock('./radio-log-generator');
+jest.mock('./radio-log-generator', () => ({
+  ...jest.requireActual<typeof import('./radio-log-generator')>(
+    './radio-log-generator',
+  ),
+  parseRadioLogRules: jest.fn(),
+  generateRadioLog: jest.fn(),
+}));
 jest.mock('./radio-rundown-filler');
 
 const mockedParseRules = parseRadioLogRules as jest.Mock;

@@ -40,6 +40,7 @@ async function setup(presenter: unknown, { auditFails = false } = {}) {
   const service = new PresenterAuthService(
     prisma as never,
     new LiveSourceAuthAuditService(prisma as never),
+    { db: () => prisma } as never,
   );
   await new Promise((resolve) => setImmediate(resolve));
   return { service, prisma };
@@ -65,6 +66,33 @@ async function presenterRow(overrides: Record<string, unknown> = {}) {
 }
 
 describe('PresenterAuthService.decide', () => {
+  it('uses the current time when no decision time is supplied', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+    jest.setSystemTime(NOW_IN_ROME_MONDAY_1030);
+    try {
+      const { service } = await setup(await presenterRow());
+      await expect(service.decide('ada', SENTINEL)).resolves.toEqual({
+        allowed: true,
+        displayName: 'Ada Presenter',
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('refuses a window with an invalid grid time zone', async () => {
+    const { service, prisma } = await setup(await presenterRow());
+    prisma.radioDaypartGrid.findMany.mockResolvedValueOnce([
+      { programStateId: 7, timeZone: 'Not/AZone' },
+    ]);
+    await expect(
+      service.decide('ada', SENTINEL, NOW_IN_ROME_MONDAY_1030),
+    ).resolves.toEqual({ allowed: false });
+    expect(prisma.liveSourceAuthAudit.create).toHaveBeenCalledWith({
+      data: { outcome: 'out_of_window', presenterId: 4 },
+    });
+  });
+
   it('allows a valid presenter in a window, with the display name, and audits once', async () => {
     const { service, prisma } = await setup(await presenterRow());
     await expect(
@@ -215,5 +243,54 @@ describe('PresenterAuthService.decide', () => {
     );
     expect(error).toBeInstanceOf(ServiceUnavailableException);
     expect(prisma.liveSourceAuthAudit.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('PresenterAuthService tenancy', () => {
+  it("looks a login up through the tenancy accessor, so another team's presenter is unknown", async () => {
+    const { prisma } = await setup(await presenterRow());
+    const scoped = { presenter: { findUnique: jest.fn() } };
+    scoped.presenter.findUnique.mockResolvedValue(null);
+    const service = new PresenterAuthService(
+      prisma as never,
+      new LiveSourceAuthAuditService(prisma as never),
+      { db: () => scoped } as never,
+    );
+    await expect(
+      service.decide('ada', SENTINEL, NOW_IN_ROME_MONDAY_1030),
+    ).resolves.toEqual({ allowed: false });
+    expect(scoped.presenter.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { login: 'ada' } }),
+    );
+    expect(prisma.presenter.findUnique).not.toHaveBeenCalled();
+    expect(prisma.liveSourceAuthAudit.create).toHaveBeenCalledWith({
+      data: { outcome: 'unknown_user', presenterId: null },
+    });
+  });
+});
+
+describe('PresenterAuthService decorator metadata', () => {
+  it('records Object for unresolved constructor dependencies', () => {
+    try {
+      jest.isolateModules(() => {
+        jest.doMock('../prisma.service', () => ({}));
+        jest.doMock('./live-source-auth-audit.service', () => ({}));
+        jest.doMock('../tenancy/presenter-access', () => ({}));
+        const isolated = jest.requireActual<{
+          PresenterAuthService: typeof PresenterAuthService;
+        }>('./presenter-auth.service');
+        expect(
+          Reflect.getMetadata(
+            'design:paramtypes',
+            isolated.PresenterAuthService,
+          ),
+        ).toEqual([Object, Object, Object]);
+      });
+    } finally {
+      jest.dontMock('../prisma.service');
+      jest.dontMock('./live-source-auth-audit.service');
+      jest.dontMock('../tenancy/presenter-access');
+      jest.resetModules();
+    }
   });
 });

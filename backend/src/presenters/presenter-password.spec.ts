@@ -4,11 +4,30 @@ import {
   isAcceptablePresenterPassword,
   verifyPresenterPassword,
 } from './presenter-password';
+import { scrypt } from 'node:crypto';
+
+jest.mock('node:crypto', () => {
+  const actual =
+    jest.requireActual<typeof import('node:crypto')>('node:crypto');
+  return { ...actual, scrypt: jest.fn(actual.scrypt) };
+});
 
 // gaulatti/alcantara#925: a test value only.
 const SENTINEL = 'sentinel-presenter-password-0001';
 
 describe('presenter password', () => {
+  it('rejects a failed key derivation instead of producing a hash', async () => {
+    const failure = new Error('key derivation failed');
+    jest
+      .mocked(scrypt)
+      .mockImplementationOnce(
+        (_password, _salt, _keylen, _options, callback) => {
+          callback(failure, Buffer.alloc(0));
+        },
+      );
+    await expect(hashPresenterPassword(SENTINEL)).rejects.toBe(failure);
+  });
+
   it('stores only a salted scrypt hash, never the password', async () => {
     const stored = await hashPresenterPassword(SENTINEL);
     const [scheme, salt, key] = stored.split('$');

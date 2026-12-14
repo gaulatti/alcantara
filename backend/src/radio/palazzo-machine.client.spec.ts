@@ -390,8 +390,8 @@ describe('PalazzoMachineClient', () => {
   // gaulatti/alcantara#921: the instant's gainDb is serialised beside volume, and omitted when absent.
   it('serialises the instant gainDb with the volume, and no gainDb key when there is none', async () => {
     const sent: string[] = [];
-    const fetchImpl = jest.fn((url: string, init: RequestInit) => {
-      sent.push(String(init.body));
+    const fetchImpl = jest.fn((url: string, init: { body: string }) => {
+      sent.push(init.body);
       return Promise.resolve(
         Response.json({ ok: true, playbackRequestId: 'instant-1' }),
       );

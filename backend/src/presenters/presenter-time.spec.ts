@@ -9,6 +9,32 @@ import {
 const SENTINEL = 'sentinel-window-value-0002';
 
 describe('presenter windows in program time', () => {
+  it.each([
+    [],
+    [
+      { type: 'weekday', value: 'Mon' },
+      { type: 'hour', value: 'invalid' },
+      { type: 'minute', value: '30' },
+    ],
+    [
+      { type: 'weekday', value: 'Mon' },
+      { type: 'hour', value: '10' },
+      { type: 'minute', value: 'invalid' },
+    ],
+  ] as Intl.DateTimeFormatPart[][])(
+    'fails closed for malformed date parts %#',
+    (...parts: Intl.DateTimeFormatPart[]) => {
+      const format = jest
+        .spyOn(Intl.DateTimeFormat.prototype, 'formatToParts')
+        .mockReturnValue(parts);
+      try {
+        expect(localWeekdayAndMinute(new Date(), 'UTC')).toBeNull();
+      } finally {
+        format.mockRestore();
+      }
+    },
+  );
+
   it('reads the weekday (Sunday 0) and minute in the grid time zone', () => {
     // 2026-12-14 is a Monday; 09:30 UTC is 10:30 in Europe/Rome (UTC+1 in December).
     const now = new Date('2026-12-14T09:30:00Z');
@@ -35,6 +61,13 @@ describe('presenter windows in program time', () => {
   });
 
   it('accepts a valid window list and names fields only on errors', () => {
+    expect(
+      parsePresenterWindows([
+        { programStateId: 7, dayOfWeek: 1, startMinute: 600, endMinute: 660 },
+      ]),
+    ).toEqual([
+      { programStateId: 7, dayOfWeek: 1, startMinute: 600, endMinute: 660 },
+    ]);
     expect(
       parsePresenterWindows([
         { dayOfWeek: 0, startMinute: 0, endMinute: 1440 },

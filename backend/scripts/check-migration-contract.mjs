@@ -27,6 +27,24 @@ function git(args) {
   return result.stdout;
 }
 
+// Returns 0 when base is an ancestor of HEAD, 1 when it is not. Any other
+// outcome (a spawn error or an unexpected git status) throws, so the caller's
+// existing error path reports it and exits 2.
+function ancestorStatus(base) {
+  const result = spawnSync(
+    'git',
+    ['merge-base', '--is-ancestor', base, 'HEAD'],
+    {
+      encoding: 'utf8',
+    },
+  );
+  if (result.error) throw result.error;
+  if (result.status === 0 || result.status === 1) return result.status;
+  throw new Error(
+    result.stderr.trim() || `git merge-base --is-ancestor ${base} HEAD failed`,
+  );
+}
+
 function scanSql(sql) {
   let code = '';
   const lineComments = [];
@@ -89,11 +107,20 @@ export function checkMigrationContracts(base) {
   let added;
   let baseFolders;
   try {
+    // A force-with-lease landing can leave base outside HEAD's history (a
+    // shallow checkout then has no merge base). Diff base directly in that case.
+    const ancestor = ancestorStatus(base);
+    const range = ancestor === 0 ? [`${base}...HEAD`] : [base, 'HEAD'];
+    if (ancestor === 1) {
+      console.log(
+        `migration contract check: ${base} is not an ancestor of HEAD; using the direct diff git diff ${base} HEAD`,
+      );
+    }
     added = git([
       'diff',
       '--name-only',
       '--diff-filter=A',
-      `${base}...HEAD`,
+      ...range,
       '--',
       MIGRATIONS_PATH,
     ])

@@ -45,11 +45,17 @@ function makePrisma() {
     radioDaypartGrid: {
       findMany: jest.fn().mockResolvedValue([{ programStateId: 7 }]),
     },
-    $transaction: jest.fn(async (callback: (client: unknown) => unknown) =>
-      callback(prisma),
+    $transaction: jest.fn(
+      async (callback: (client: unknown) => Promise<unknown>) =>
+        callback(prisma),
     ),
   };
   return prisma;
+}
+
+// The tenancy accessor (gaulatti/alcantara#122) hands the service its client for presenter rows.
+function access(client: unknown) {
+  return { db: jest.fn(() => client) } as never;
 }
 
 function row(overrides: Record<string, unknown> = {}) {
@@ -76,14 +82,16 @@ describe('PresenterService', () => {
 
   beforeEach(() => {
     prisma = makePrisma();
-    service = new PresenterService(prisma as never);
+    service = new PresenterService(prisma as never, access(prisma));
   });
 
   it('create stores a salted scrypt hash and returns passwordSet, never the password', async () => {
     prisma.presenter.create.mockImplementation(async ({ data }) => {
       expect(data.passwordHash).toMatch(/^scrypt\$/);
       expect(JSON.stringify(data)).not.toContain(SENTINEL);
-      return row({ passwordHash: data.passwordHash, windows: [] });
+      return Promise.resolve(
+        row({ passwordHash: data.passwordHash, windows: [] }),
+      );
     });
     const result = await service.create({
       login: 'Ada',
@@ -222,7 +230,9 @@ describe('PresenterService', () => {
     prisma.presenter.findUnique.mockResolvedValueOnce(row());
     prisma.presenter.update.mockImplementation(async ({ data }) => {
       expect(JSON.stringify(data)).not.toContain(SENTINEL);
-      return row({ passwordHash: data.passwordHash, name: 'Renamed' });
+      return Promise.resolve(
+        row({ passwordHash: data.passwordHash, name: 'Renamed' }),
+      );
     });
     const result = await service.update(4, {
       name: 'Renamed',
@@ -249,7 +259,7 @@ describe('PresenterService', () => {
       .fn()
       .mockResolvedValue(row({ windows: [] }));
     prisma.$transaction.mockImplementationOnce(
-      async (callback: (client: unknown) => unknown) =>
+      async (callback: (client: unknown) => Promise<unknown>) =>
         callback({
           presenterWindow: prisma.presenterWindow,
           presenter: { findUniqueOrThrow: prisma.presenter.findUniqueOrThrow },
@@ -308,7 +318,38 @@ describe('PresenterService edge paths', () => {
 
   beforeEach(() => {
     prisma = makePrisma();
-    service = new PresenterService(prisma as never);
+    service = new PresenterService(prisma as never, access(prisma));
+  });
+
+  it('reads, writes and creates presenter rows through the tenancy accessor, not the unscoped client', async () => {
+    const scoped = makePrisma();
+    const unscoped = makePrisma();
+    const scopedService = new PresenterService(
+      unscoped as never,
+      access(scoped),
+    );
+    scoped.presenter.findMany.mockResolvedValueOnce([row()]);
+    scoped.presenter.findUnique.mockResolvedValue(row());
+    scoped.presenter.update.mockResolvedValueOnce(row({ name: 'Renamed' }));
+    scoped.presenter.create.mockResolvedValueOnce(row({ windows: [] }));
+    await scopedService.list();
+    await scopedService.get(4);
+    await scopedService.update(4, { name: 'Renamed' });
+    await scopedService.create({
+      login: 'ada',
+      name: 'Ada',
+      password: SENTINEL,
+    });
+    await scopedService.delete(4);
+    expect(scoped.presenter.findMany).toHaveBeenCalledTimes(1);
+    expect(scoped.presenter.update).toHaveBeenCalledTimes(1);
+    expect(scoped.presenter.create).toHaveBeenCalledTimes(1);
+    expect(scoped.presenter.delete).toHaveBeenCalledWith({ where: { id: 4 } });
+    expect(unscoped.presenter.findMany).not.toHaveBeenCalled();
+    expect(unscoped.presenter.findUnique).not.toHaveBeenCalled();
+    expect(unscoped.presenter.update).not.toHaveBeenCalled();
+    expect(unscoped.presenter.create).not.toHaveBeenCalled();
+    expect(unscoped.presenter.delete).not.toHaveBeenCalled();
   });
 
   it('create names a window that has no program, and never echoes the input', async () => {
@@ -337,7 +378,9 @@ describe('PresenterService edge paths', () => {
   it('update sets active and anyTime, and returns passwordSet without the hash', async () => {
     prisma.presenter.findUnique.mockResolvedValueOnce(row());
     prisma.presenter.update.mockImplementation(async ({ data }) =>
-      row({ active: data.active, anyTime: data.anyTime, windows: [] }),
+      Promise.resolve(
+        row({ active: data.active, anyTime: data.anyTime, windows: [] }),
+      ),
     );
     const result = await service.update(4, {
       active: false,
@@ -387,5 +430,67 @@ describe('PresenterService edge paths', () => {
       'programStateId must be a positive integer',
     );
     expect(prisma.presenter.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('create refuses a login or a name that is not text, naming the field only', async () => {
+    const login = await expectRedacted(
+      service.create({ login: 42, name: 'Ada', password: SENTINEL }),
+    );
+    expect(login).toBeInstanceOf(BadRequestException);
+    expect((login as Error).message).toContain('login must be');
+    const name = await expectRedacted(
+      service.create({ login: 'ada', name: 42, password: SENTINEL }),
+    );
+    expect(name).toBeInstanceOf(BadRequestException);
+    expect((name as Error).message).toBe('name must be 1 to 120 characters');
+    expect(prisma.presenter.create).not.toHaveBeenCalled();
+  });
+
+  it('create stores a given anyTime flag', async () => {
+    prisma.presenter.create.mockResolvedValueOnce(
+      row({ anyTime: true, windows: [] }),
+    );
+    const result = await service.create({
+      login: 'ada',
+      name: 'Ada',
+      password: SENTINEL,
+      anyTime: true,
+    });
+    expect(prisma.presenter.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ anyTime: true }) as unknown,
+      }),
+    );
+    expect(result).toMatchObject({ anyTime: true });
+  });
+
+  it('update rethrows a failure that is not a duplicate login', async () => {
+    prisma.presenter.findUnique.mockResolvedValueOnce(row());
+    prisma.presenter.update.mockRejectedValueOnce(new Error('connection lost'));
+    const error = await expectRedacted(
+      service.update(4, { name: 'Renamed', password: SENTINEL }),
+    );
+    expect(error).not.toBeInstanceOf(ConflictException);
+    expect((error as Error).message).toBe('connection lost');
+  });
+});
+
+describe('PresenterService decorator metadata', () => {
+  afterEach(() => jest.resetModules());
+
+  it('records Object for the constructor type when PrismaService is unresolved', () => {
+    let paramTypes: unknown;
+    jest.isolateModules(() => {
+      jest.doMock('../prisma.service', () => ({}));
+      jest.doMock('../tenancy/presenter-access', () => ({}));
+      const isolated = jest.requireActual<{
+        PresenterService: typeof PresenterService;
+      }>('./presenter.service');
+      paramTypes = Reflect.getMetadata(
+        'design:paramtypes',
+        isolated.PresenterService,
+      );
+    });
+    expect(paramTypes).toEqual([Object, Object]);
   });
 });

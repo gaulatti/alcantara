@@ -38,6 +38,7 @@ function setup(
   const auth = new PresenterAuthService(
     prisma as never,
     new LiveSourceAuthAuditService(prisma as never),
+    { db: () => prisma } as never,
   );
   const controller = new LiveSourceAuthController(
     config as unknown as ConfigService,
@@ -59,18 +60,12 @@ async function expectRedacted(promise: Promise<unknown>): Promise<unknown> {
 
 describe('POST /radio/live-source/auth', () => {
   it('is public to the session guard and is answered with 200 by default', () => {
-    expect(
-      Reflect.getMetadata(
-        IS_PUBLIC_KEY,
-        LiveSourceAuthController.prototype.authorize,
-      ),
-    ).toBe(true);
-    expect(
-      Reflect.getMetadata(
-        '__httpCode__',
-        LiveSourceAuthController.prototype.authorize,
-      ),
-    ).toBe(200);
+    const authorize = Object.getOwnPropertyDescriptor(
+      LiveSourceAuthController.prototype,
+      'authorize',
+    )?.value as LiveSourceAuthController['authorize'];
+    expect(Reflect.getMetadata(IS_PUBLIC_KEY, authorize)).toBe(true);
+    expect(Reflect.getMetadata('__httpCode__', authorize)).toBe(200);
   });
 
   it('answers 503 and never allows when the credential is unset or blank', async () => {
@@ -240,5 +235,63 @@ describe('POST /radio/live-source/auth', () => {
       expect((error as Error).message).not.toContain(SENTINEL);
     }
     expect(prisma.presenter.findUnique).not.toHaveBeenCalled();
+  });
+});
+
+describe('LiveSourceAuthController decorator metadata', () => {
+  type ControllerModule = {
+    LiveSourceAuthController: typeof LiveSourceAuthController;
+  };
+
+  afterEach(() => jest.resetModules());
+
+  it('records Object for the constructor types when ConfigService and PresenterAuthService are unresolved', () => {
+    let paramTypes: unknown;
+    jest.isolateModules(() => {
+      jest.doMock('@nestjs/config', () => ({}));
+      jest.doMock('./presenter-auth.service', () => ({}));
+      const isolated = jest.requireActual<ControllerModule>(
+        './live-source-auth.controller',
+      );
+      paramTypes = Reflect.getMetadata(
+        'design:paramtypes',
+        isolated.LiveSourceAuthController,
+      );
+    });
+    expect(paramTypes).toEqual([Object, Object]);
+  });
+
+  it('records Object as the authorize return type when Promise is unavailable', () => {
+    const realPromise = globalThis.Promise;
+    const returnType = (): unknown => {
+      const isolated = jest.requireActual<ControllerModule>(
+        './live-source-auth.controller',
+      );
+      return Reflect.getMetadata(
+        'design:returntype',
+        isolated.LiveSourceAuthController.prototype,
+        'authorize',
+      );
+    };
+    let resolved: unknown;
+    let unavailable: unknown;
+    jest.isolateModules(() => {
+      resolved = returnType();
+    });
+    jest.isolateModules(() => {
+      // Load the collaborators first, so only the controller's decoration runs without Promise.
+      jest.requireActual('@nestjs/common');
+      jest.requireActual('@nestjs/config');
+      jest.requireActual('../auth/public.decorator');
+      jest.requireActual('./presenter-auth.service');
+      (globalThis as { Promise?: unknown }).Promise = undefined;
+      try {
+        unavailable = returnType();
+      } finally {
+        globalThis.Promise = realPromise;
+      }
+    });
+    expect(resolved).toBe(realPromise);
+    expect(unavailable).toBe(Object);
   });
 });

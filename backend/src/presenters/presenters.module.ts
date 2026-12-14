@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
+import { PresenterAccess } from '../tenancy/presenter-access';
 import { LiveSourceAuthAuditService } from './live-source-auth-audit.service';
 import { LiveSourceAuthController } from './live-source-auth.controller';
 import { PresenterAuthService } from './presenter-auth.service';
@@ -13,6 +14,7 @@ import { PresenterService } from './presenter.service';
     PresenterService,
     PresenterAuthService,
     LiveSourceAuthAuditService,
+    PresenterAccess,
   ],
   exports: [PresenterService, PresenterAuthService],
 })

@@ -1,5 +1,6 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
+import { PresenterAccess } from '../tenancy/presenter-access';
 import {
   createDummyPresenterHash,
   verifyPresenterPassword,
@@ -35,6 +36,7 @@ export class PresenterAuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: LiveSourceAuthAuditService,
+    private readonly presenters: PresenterAccess,
   ) {
     // Started once, so an unknown login's verify costs what a real verify costs.
     this.dummyHash = createDummyPresenterHash();
@@ -74,7 +76,7 @@ export class PresenterAuthService {
 
   private async lookup(login: string) {
     try {
-      return await this.prisma.presenter.findUnique({
+      return await this.presenters.db().presenter.findUnique({
         where: { login },
         select: {
           id: true,
@@ -109,7 +111,7 @@ export class PresenterAuthService {
     const programIds = [
       ...new Set(windows.map((window) => window.programStateId)),
     ];
-    let grids;
+    let grids: Array<{ programStateId: number; timeZone: string }>;
     try {
       grids = await this.prisma.radioDaypartGrid.findMany({
         where: { programStateId: { in: programIds } },
