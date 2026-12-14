@@ -109,7 +109,7 @@ export class PresenterAuthService {
     const programIds = [
       ...new Set(windows.map((window) => window.programStateId)),
     ];
-    let grids;
+    let grids: { programStateId: number; timeZone: string }[];
     try {
       grids = await this.prisma.radioDaypartGrid.findMany({
         where: { programStateId: { in: programIds } },
@@ -120,7 +120,7 @@ export class PresenterAuthService {
         'Live-source authorization is unavailable.',
       );
     }
-    const zones = new Map(
+    const zones = new Map<number, string>(
       grids.map((grid) => [grid.programStateId, grid.timeZone]),
     );
     return windows.some((window) => {
