@@ -42,7 +42,11 @@ import {
   RadioMetricsService,
   type LogSongScopePath,
 } from '../radio/radio-metrics.service';
-import { generateRadioLog, parseRadioLogRules } from './radio-log-generator';
+import {
+  generateRadioLog,
+  parseRadioLogRules,
+  radioLogLabelIds,
+} from './radio-log-generator';
 import { fillRadioRundown, parseFillerRules } from './radio-rundown-filler';
 import { fixedStartWindowRefusal } from './fixed-start-window';
 import type {
@@ -723,7 +727,7 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
     ruleInput: unknown,
   ): Promise<FlightCue[]> {
     const rules = parseRadioLogRules(ruleInput);
-    const labelIds = [...new Set(rules.slots.map((slot) => slot.labelId))];
+    const labelIds = radioLogLabelIds(rules);
     const songDb = await this.programSongDb('generate', programId);
     const [labels, songs, previous] = await Promise.all([
       // The program team's labels, through the client its songs use; unscoped when that client is (team 0) or absent.

@@ -5,7 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma.service';
-import { parseRadioLogRules, type RadioLogRules } from './radio-log-generator';
+import {
+  parseRadioLogRules,
+  type RadioClockSlot,
+  type RadioLogRules,
+} from './radio-log-generator';
 
 export interface RadioClockInput {
   name?: unknown;
@@ -42,17 +46,36 @@ function nameOf(value: unknown): string {
 }
 
 /** Only the fields the generator reads are stored, so a clock never carries anything it would ignore. */
+function slotOf(slot: RadioClockSlot): RadioClockSlot {
+  if (slot.kind === 'instant')
+    return {
+      kind: 'instant',
+      clockOffsetSeconds: slot.clockOffsetSeconds,
+      ...(slot.instantId === undefined ? {} : { instantId: slot.instantId }),
+    };
+  if (slot.kind === 'break')
+    return { kind: 'break', clockOffsetSeconds: slot.clockOffsetSeconds };
+  if (slot.kind === 'hardTime')
+    return {
+      kind: 'hardTime',
+      labelId: slot.labelId.trim(),
+      count: slot.count,
+      clockOffsetSeconds: slot.clockOffsetSeconds,
+    };
+  return {
+    labelId: slot.labelId.trim(),
+    count: slot.count,
+    ...(slot.clockOffsetSeconds !== undefined
+      ? { clockOffsetSeconds: slot.clockOffsetSeconds }
+      : {}),
+  };
+}
+
 function rulesOf(value: unknown): RadioLogRules {
   const rules = parseRadioLogRules(value);
   return {
     artistSeparation: rules.artistSeparation,
-    slots: rules.slots.map((slot) => ({
-      labelId: slot.labelId.trim(),
-      count: slot.count,
-      ...(slot.clockOffsetSeconds !== undefined
-        ? { clockOffsetSeconds: slot.clockOffsetSeconds }
-        : {}),
-    })),
+    slots: rules.slots.map(slotOf),
   };
 }
 

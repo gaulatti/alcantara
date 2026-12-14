@@ -98,6 +98,54 @@ describe('RadioClocksService', () => {
     });
   });
 
+  it('stores the kind, instantId and fixed offset of instant, hardTime and break slots, and drops the tag fields they never use', async () => {
+    const { service, prisma } = setup();
+    const made = await service.create('p', {
+      name: 'Fixed hours',
+      rules: {
+        artistSeparation: 0,
+        slots: [
+          {
+            kind: 'instant',
+            clockOffsetSeconds: 0,
+            instantId: 7,
+            labelId: 'ignored',
+            count: 3,
+          },
+          { kind: 'instant', clockOffsetSeconds: 60 },
+          {
+            kind: 'hardTime',
+            labelId: ' hits ',
+            count: 1,
+            clockOffsetSeconds: 120,
+          },
+          { kind: 'break', clockOffsetSeconds: 1800, labelId: 'x', count: 2 },
+          { kind: 'song', labelId: ' gold ', count: 1 },
+        ],
+      },
+    });
+    const expected = {
+      artistSeparation: 0,
+      slots: [
+        { kind: 'instant', clockOffsetSeconds: 0, instantId: 7 },
+        { kind: 'instant', clockOffsetSeconds: 60 },
+        {
+          kind: 'hardTime',
+          labelId: 'hits',
+          count: 1,
+          clockOffsetSeconds: 120,
+        },
+        { kind: 'break', clockOffsetSeconds: 1800 },
+        { labelId: 'gold', count: 1 },
+      ],
+    };
+    const stored = prisma.radioClock.create.mock.calls[0][0].data as {
+      rules: unknown;
+    };
+    expect(stored.rules).toEqual(expected);
+    expect(made.rules).toEqual(expected);
+  });
+
   it('refuses a missing name, a long name and rules the generator would refuse', async () => {
     const { service } = setup();
     await expect(service.create('p', { rules })).rejects.toThrow(
