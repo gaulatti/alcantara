@@ -387,6 +387,49 @@ describe('PalazzoMachineClient', () => {
     );
   });
 
+  // gaulatti/alcantara#921: the instant's gainDb is serialised beside volume, and omitted when absent.
+  it('serialises the instant gainDb with the volume, and no gainDb key when there is none', async () => {
+    const sent: string[] = [];
+    const fetchImpl = jest.fn((url: string, init: RequestInit) => {
+      sent.push(String(init.body));
+      return Promise.resolve(
+        Response.json({ ok: true, playbackRequestId: 'instant-1' }),
+      );
+    });
+    const client = new PalazzoMachineClient(
+      config(),
+      new RadioMetricsService(),
+      fetchImpl as unknown as typeof fetch,
+    );
+    const url = 'https://media.example/instant.mp3';
+    await client.playInstant(BASE_URL, PROGRAM_ID, {
+      playbackId: 'instant-1',
+      url,
+      volume: 0.5,
+      gainDb: -6,
+    });
+    await client.playInstant(BASE_URL, PROGRAM_ID, {
+      playbackId: 'instant-1',
+      url,
+      volume: 0.5,
+    });
+
+    expect(JSON.parse(sent[0])).toEqual({
+      programId: PROGRAM_ID,
+      playbackId: 'instant-1',
+      url,
+      volume: 0.5,
+      gainDb: -6,
+    });
+    expect(JSON.parse(sent[1])).toEqual({
+      programId: PROGRAM_ID,
+      playbackId: 'instant-1',
+      url,
+      volume: 0.5,
+    });
+    expect(sent[1]).not.toContain('gainDb');
+  });
+
   it('uses private program routes for instant, mixer, state, stop, and SSE', async () => {
     const fetchImpl = jest.fn((url: string, init: RequestInit) => {
       if (url.endsWith('/playback/instant')) {

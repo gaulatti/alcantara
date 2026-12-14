@@ -129,6 +129,8 @@ export interface PalazzoInstantCommand {
   volume?: number;
   /** The content key of the instant's file (gaulatti/palazzo#64); absent when it has none. */
   contentKey?: string;
+  /** The loudness gain in dB for the instant's measured audio (gaulatti/alcantara#921); absent when not measured. */
+  gainDb?: number;
 }
 
 interface RequestOptions {
@@ -462,6 +464,7 @@ export class PalazzoMachineClient {
           ...(command.contentKey !== undefined && {
             contentKey: command.contentKey,
           }),
+          ...(command.gainDb !== undefined && { gainDb: command.gainDb }),
         },
       },
     );

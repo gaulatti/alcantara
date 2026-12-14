@@ -118,6 +118,14 @@ export interface PlayoutReports {
   playoutReport(programId: string): 'up' | 'down' | 'stale' | 'unknown' | null;
 }
 
+/**
+ * The loudness gain that brings an instant to -16 LUFS, clamped to -24..+12 dB (gaulatti/alcantara#921).
+ * Pure: no rounding and no true-peak ceiling.
+ */
+export function instantGainDb(integratedLufs: number): number {
+  return Math.min(12, Math.max(-24, -16 - integratedLufs));
+}
+
 /** Fields a form sends as null when it has nothing in them: nothing to validate or write. */
 const NULL_MEANS_UNSET = [
   'palazzoUrl',
@@ -1152,8 +1160,31 @@ export class RadioService {
   }
 
   /**
+   * The gain for an instant's audio, from its successful analysis with a finite integrated loudness (gaulatti/alcantara#921).
+   * Null when there is none, or when the lookup fails: a failed lookup never blocks an instant, it just plays without gain.
+   */
+  private async instantGainFor(assetId: string): Promise<number | undefined> {
+    try {
+      const analysis = await this.prisma.mediaAssetAnalysis.findUnique({
+        where: { assetId },
+      });
+      if (
+        analysis?.status === 'success' &&
+        typeof analysis.integratedLufs === 'number' &&
+        Number.isFinite(analysis.integratedLufs)
+      ) {
+        return instantGainDb(analysis.integratedLufs);
+      }
+      return undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
    * Plays one instant. The caller passes the instant row it is playing, so its content key is the one of the audio
-   * that airs (gaulatti/palazzo#64); nothing is looked up here, so no lookup can stop an instant.
+   * that airs (gaulatti/palazzo#64). Its loudness gain is looked up only when the row has an asset, in its own
+   * failure-isolated read, so no lookup can stop an instant.
    */
   async playInstant(
     programId: string,
@@ -1164,12 +1195,16 @@ export class RadioService {
   ): Promise<void> {
     const settings = await this.requireRadioSettings(programId);
     const requestId = playbackRequestId?.trim() || randomUUID();
+    const gainDb = instant?.assetId
+      ? await this.instantGainFor(instant.assetId)
+      : undefined;
     try {
       await this.palazzo.playInstant(this.palazzoUrl(settings), programId, {
         playbackId: requestId,
         url: audioUrl,
         volume,
         contentKey: instant ? instantContentKey(instant) : undefined,
+        ...(gainDb !== undefined && { gainDb }),
       });
     } catch (error) {
       this.logMachineFailure('playInstant', programId, error);

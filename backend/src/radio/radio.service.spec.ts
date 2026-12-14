@@ -246,7 +246,10 @@ describe('RadioService settings', () => {
 
   // gaulatti/palazzo#64: the key comes from the instant row being played, and a route play names only an instant of
   // its own program's team with its own audio; anything else is a 400 and nothing is sent.
-  function instantFixture(teamId: number | null = 3) {
+  function instantFixture(
+    teamId: number | null = 3,
+    mediaAssetAnalysis?: { findUnique: jest.Mock },
+  ) {
     const instantRow = {
       id: 7,
       teamId,
@@ -262,6 +265,7 @@ describe('RadioService settings', () => {
       },
       program: { findUnique: jest.fn().mockResolvedValue({ teamId: 3 }) },
       instant: { findUnique: jest.fn().mockResolvedValue(instantRow) },
+      ...(mediaAssetAnalysis && { mediaAssetAnalysis }),
     };
     const palazzo = {
       playInstant: jest.fn().mockResolvedValue({ playbackRequestId: 'r-7' }),
@@ -296,6 +300,139 @@ describe('RadioService settings', () => {
         contentKey: 'asset:asset-9:2026-11-28T10:00:00.000Z',
       }),
     );
+  });
+
+  // gaulatti/alcantara#921: the instant's measured loudness sets a gainDb, clamp(-16 - LUFS, -24, 12); volume is untouched.
+  describe('the instant loudness gain (gaulatti/alcantara#921)', () => {
+    const URL = 'https://media.example/i.mp3';
+
+    async function playCommand(
+      fixture: ReturnType<typeof instantFixture>,
+      volume: number | undefined = 0.5,
+    ): Promise<Record<string, unknown>> {
+      await fixture.service.playInstant(
+        'radio-1',
+        URL,
+        volume,
+        'r-7',
+        fixture.instantRow,
+      );
+      return fixture.palazzo.playInstant.mock.calls.at(-1)?.[2] as Record<
+        string,
+        unknown
+      >;
+    }
+
+    it('an analysis at -10 LUFS sends gainDb -6, reading the instant asset, and volume unchanged', async () => {
+      const findUnique = jest
+        .fn()
+        .mockResolvedValue({ status: 'success', integratedLufs: -10 });
+      const fixture = instantFixture(3, { findUnique });
+
+      const command = await playCommand(fixture, 0.25);
+
+      expect(findUnique).toHaveBeenCalledWith({
+        where: { assetId: 'asset-9' },
+      });
+      expect(command).toMatchObject({
+        playbackId: 'r-7',
+        url: URL,
+        volume: 0.25,
+        gainDb: -6,
+      });
+    });
+
+    it('an absent volume stays absent alongside the gain', async () => {
+      const findUnique = jest
+        .fn()
+        .mockResolvedValue({ status: 'success', integratedLufs: -10 });
+      const fixture = instantFixture(3, { findUnique });
+      await fixture.service.playInstant(
+        'radio-1',
+        URL,
+        undefined,
+        'r-7',
+        fixture.instantRow,
+      );
+      const command = fixture.palazzo.playInstant.mock.calls[0][2];
+      expect(command.volume).toBeUndefined();
+      expect(command.gainDb).toBe(-6);
+    });
+
+    it.each([
+      [-10, -6],
+      [-28, 12],
+      [-27, 11],
+      [-29, 12],
+      [-40, 12],
+      [8, -24],
+      [7, -23],
+      [10, -24],
+      [-16, 0],
+    ])(
+      'an analysis at %d LUFS sends gainDb %d, within -24 to +12',
+      async (integratedLufs, gainDb) => {
+        const findUnique = jest
+          .fn()
+          .mockResolvedValue({ status: 'success', integratedLufs });
+        const command = await playCommand(instantFixture(3, { findUnique }));
+        expect(command.gainDb).toBe(gainDb);
+        expect(command.volume).toBe(0.5);
+      },
+    );
+
+    it.each([
+      ['no analysis row', null],
+      ['a pending analysis', { status: 'pending', integratedLufs: -10 }],
+      ['a failed analysis', { status: 'failed', integratedLufs: -10 }],
+      [
+        'a null integrated loudness',
+        { status: 'success', integratedLufs: null },
+      ],
+      [
+        'a non-finite integrated loudness',
+        { status: 'success', integratedLufs: Infinity },
+      ],
+    ])(
+      '%s sends no gainDb key, and the play still goes ahead',
+      async (_label, analysis) => {
+        const findUnique = jest.fn().mockResolvedValue(analysis);
+        const fixture = instantFixture(3, { findUnique });
+        const command = await playCommand(fixture);
+        expect(Object.keys(command)).not.toContain('gainDb');
+        expect(command.volume).toBe(0.5);
+        expect(fixture.palazzo.playInstant).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('a failed analysis lookup sends no gainDb key and does not stop the instant', async () => {
+      const findUnique = jest.fn().mockRejectedValue(new Error('db down'));
+      const fixture = instantFixture(3, { findUnique });
+      const command = await playCommand(fixture);
+      expect(Object.keys(command)).not.toContain('gainDb');
+      expect(command.playbackId).toBe('r-7');
+      expect(fixture.palazzo.playInstant).toHaveBeenCalledTimes(1);
+    });
+
+    it('an instant with no asset, or no instant row, looks nothing up and sends no gainDb key', async () => {
+      const findUnique = jest
+        .fn()
+        .mockResolvedValue({ status: 'success', integratedLufs: -10 });
+      const fixture = instantFixture(3, { findUnique });
+
+      await fixture.service.playInstant('radio-1', URL, 0.5, 'r-7', {
+        assetId: null,
+        updatedAt: new Date('2026-11-28T10:00:00.000Z'),
+      });
+      await fixture.service.playInstant('radio-1', URL, 0.5, 'r-7');
+      await fixture.service.playInstant('radio-1', URL, 0.5, 'r-7', null);
+
+      expect(findUnique).not.toHaveBeenCalled();
+      for (const [, , command] of fixture.palazzo.playInstant.mock.calls) {
+        expect(Object.keys(command)).not.toContain('gainDb');
+        expect(command.volume).toBe(0.5);
+      }
+    });
   });
 
   it('a route play names an instant of its program with its own audio, and returns that instant', async () => {
