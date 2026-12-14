@@ -31,6 +31,13 @@ export function readableMediaAssetWhere(
   const allowed: Prisma.MediaAssetWhereInput[] = [];
   if (hasPermission(permissions, ALCANTARA_PERMISSIONS.media.read)) {
     allowed.push({ mediaType: MediaAssetType.IMAGE });
+    allowed.push({
+      mediaType: MediaAssetType.VIDEO,
+      audioClip: null,
+      backgroundAudio: null,
+      song: null,
+      transition: null,
+    });
   }
   if (hasPermission(permissions, ALCANTARA_PERMISSIONS.instant.read)) {
     allowed.push({ audioClip: { isNot: null } });
@@ -57,7 +64,12 @@ export function canManageMediaAsset(
   const permissions = new Set(effectivePermissions);
   if (permissions.has('*')) return true;
   if (
-    asset.mediaType === MediaAssetType.IMAGE &&
+    (asset.mediaType === MediaAssetType.IMAGE ||
+      (asset.mediaType === MediaAssetType.VIDEO &&
+        !asset.audioClip &&
+        !asset.backgroundAudio &&
+        !asset.song &&
+        !asset.transition)) &&
     hasPermission(permissions, ALCANTARA_PERMISSIONS.media.manage)
   ) {
     return true;

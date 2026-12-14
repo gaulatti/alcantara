@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { UploadsController } from './uploads.controller';
 import { UploadsModule } from './uploads.module';
+import { PrismaService } from '../prisma.service';
 import { UploadsService } from './uploads.service';
 
 jest.mock('@aws-sdk/client-s3', () => ({
@@ -111,7 +112,10 @@ describe('UploadsModule (coverage)', () => {
         ConfigModule.forRoot({ ignoreEnvFile: true, isGlobal: true }),
         UploadsModule,
       ],
-    }).compile();
+    })
+      .overrideProvider(PrismaService)
+      .useValue({})
+      .compile();
 
     expect(moduleRef.get(UploadsController)).toBeInstanceOf(UploadsController);
     expect(moduleRef.get(UploadsService)).toBeInstanceOf(UploadsService);

@@ -27,6 +27,13 @@ describe('media asset authorization (coverage)', () => {
       ).toEqual({
         OR: [
           { mediaType: MediaAssetType.IMAGE },
+          {
+            mediaType: MediaAssetType.VIDEO,
+            audioClip: null,
+            backgroundAudio: null,
+            song: null,
+            transition: null,
+          },
           { audioClip: { isNot: null } },
           { backgroundAudio: { isNot: null } },
           { song: { isNot: null } },
@@ -37,7 +44,16 @@ describe('media asset authorization (coverage)', () => {
 
     it('grants each capability on its own', () => {
       expect(readableMediaAssetWhere([P.media.read])).toEqual({
-        OR: [{ mediaType: MediaAssetType.IMAGE }],
+        OR: [
+          { mediaType: MediaAssetType.IMAGE },
+          {
+            mediaType: MediaAssetType.VIDEO,
+            audioClip: null,
+            backgroundAudio: null,
+            song: null,
+            transition: null,
+          },
+        ],
       });
       expect(readableMediaAssetWhere([P.instant.read])).toEqual({
         OR: [{ audioClip: { isNot: null } }],

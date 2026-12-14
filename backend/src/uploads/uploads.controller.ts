@@ -1,3 +1,4 @@
+import { callerTeam } from '../tenancy/caller-team';
 import type { MultipartFile } from '@fastify/multipart';
 import { BadRequestException, Controller, Post, Req } from '@nestjs/common';
 import { UploadsService } from './uploads.service';
@@ -47,6 +48,13 @@ export class UploadsController {
       kind: 'song',
       ...file,
     });
+  }
+
+  @Post('clip')
+  async uploadClip(@Req() req: any) {
+    const teamId = callerTeam(req);
+    const file = await this.readSingleFile(req);
+    return this.uploadsService.upload({ kind: 'clip', teamId, ...file });
   }
 
   @Post('stinger')

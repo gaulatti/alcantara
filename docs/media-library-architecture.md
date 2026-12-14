@@ -9,6 +9,26 @@ different questions and must not be collapsed into one enum.
 `MediaAsset.mediaType` describes the bytes: `IMAGE`, `AUDIO`, or `VIDEO`. It is
 stable even when the asset gains another use.
 
+`POST /uploads/clip` accepts multipart MP4 uploads with both `video/mp4` MIME
+and a `.mp4` filename (case insensitive), up to 200 MiB. It requires the existing
+`upload.create` permission and a caller team. After storing the original bytes,
+it creates a standalone `MediaAsset` with that team, `mediaType: VIDEO`, the
+original filename as its name and the stored public URL as `sourceUrl`. The
+response includes `assetId` alongside the usual upload fields. A clip is VIDEO
+bytes, with no new `MediaAssetKind` or playback capability. Standalone VIDEO clips use the existing
+`media.read` permission for catalog and label listings and retrieval, and
+`media.manage` for label assignment and deletion, within the caller's team.
+VIDEO assets with typed capabilities keep their capability-specific permissions
+(for example, transitions require stinger permissions); media permissions do not
+grant access to them. No clip-specific grants are introduced. Stingers continue to accept WebM under their existing rules.
+
+Clip uploads do not transcode or analyse the file, import from a URL, or add
+player, scene or MCP behavior. Invalid MIME, extension or size returns 400 before
+storage. Storage failure creates no row; a database failure fails the request
+and can leave an unreferenced object, since S3 and PostgreSQL do not share a
+transaction. Existing bounded HTTP metrics cover upload success and rejection;
+this change adds no metric or label.
+
 Typed capability records describe what an asset can do. The current capability
 set is instant audio, scene-background audio, song playback, and video
 transition. Capabilities are additive: one audio asset may be both an instant
@@ -337,8 +357,9 @@ read failed. A deploy candidate does not read it.
 ## Authorization and public rendering
 
 The unified catalog filters each result through the existing per-capability
-read permission. Managing labels on an asset requires management permission for
-that asset's capability; one audio permission does not grant mutation rights to
+read permission. Standalone VIDEO clips use `media.read` and `media.manage`
+for reads and management respectively. Managing labels on a capability-bearing
+asset requires management permission for that asset's capability; one audio permission does not grant mutation rights to
 all audio. Label creation and metadata changes require at least one existing
 media-management permission.
 

@@ -29,9 +29,12 @@ const LOCAL = {
 };
 
 function build(values: Record<string, string | undefined>) {
-  return new UploadsService({
-    get: jest.fn((key: string) => values[key]),
-  } as never);
+  return new UploadsService(
+    {
+      get: jest.fn((key: string) => values[key]),
+    } as never,
+    {} as never,
+  );
 }
 
 async function uploadSong(service: UploadsService) {

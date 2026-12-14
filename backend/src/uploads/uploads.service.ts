@@ -8,6 +8,9 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { MediaAssetType } from '@prisma/client';
+import { PrismaService } from '../prisma.service';
+import { forTeam } from '../tenancy/scoped-prisma';
 import { parseBuffer } from 'music-metadata';
 import { randomUUID } from 'node:crypto';
 import { basename, extname } from 'node:path';
@@ -26,16 +29,22 @@ import {
   type SafeFetchDeps,
 } from '../outbound/safe-fetch';
 
-type UploadKind = 'instant' | 'background' | 'artwork' | 'song' | 'stinger';
+type UploadKind =
+  | 'instant'
+  | 'background'
+  | 'artwork'
+  | 'song'
+  | 'stinger'
+  | 'clip';
 
-interface UploadPayload {
-  kind: UploadKind;
+type UploadPayload = {
   buffer: Buffer;
   mimeType: string;
   originalFilename: string;
-}
+} & ({ kind: 'clip'; teamId: number } | { kind: Exclude<UploadKind, 'clip'> });
 
 export interface UploadResult {
+  assetId?: string;
   key: string;
   url: string;
   bucket: string;
@@ -106,6 +115,9 @@ const ARTWORK_MIME_TYPES = new Set<string>([
   'image/webp',
 ]);
 
+const CLIP_MIME_TYPES = new Set<string>(['video/mp4']);
+const CLIP_EXTENSIONS = new Set<string>(['.mp4']);
+
 const STINGER_MIME_TYPES = new Set<string>(['video/webm']);
 
 const STINGER_EXTENSIONS = new Set<string>(['.webm']);
@@ -157,6 +169,7 @@ export class UploadsService {
 
   constructor(
     private readonly configService: ConfigService,
+    private readonly prisma: PrismaService,
     @Optional() private readonly metrics?: ManagedMetricsService,
   ) {
     this.bucket = (
@@ -206,7 +219,21 @@ export class UploadsService {
         ? await this.extractAndUploadSongMetadata(payload)
         : undefined;
 
+    const asset =
+      payload.kind === 'clip'
+        ? await forTeam(this.prisma, payload.teamId).mediaAsset.create({
+            data: {
+              id: `media:${randomUUID()}`,
+              teamId: payload.teamId,
+              mediaType: MediaAssetType.VIDEO,
+              name: payload.originalFilename,
+              sourceUrl: this.buildPublicUrl(key),
+            },
+          })
+        : undefined;
+
     return {
+      ...(asset ? { assetId: asset.id } : {}),
       key,
       url: this.buildPublicUrl(key),
       bucket: this.bucket,
@@ -307,27 +334,34 @@ export class UploadsService {
       payload.kind === 'song';
     const isStingerUpload = payload.kind === 'stinger';
     const { maxBytes, allowedMimeTypes, allowedExtensions, fileTypeLabel } =
-      isStingerUpload
+      payload.kind === 'clip'
         ? {
-            maxBytes: MAX_STINGER_BYTES,
-            allowedMimeTypes: STINGER_MIME_TYPES,
-            allowedExtensions: STINGER_EXTENSIONS,
-            fileTypeLabel: 'stinger video',
+            maxBytes: MAX_SONG_BYTES,
+            allowedMimeTypes: CLIP_MIME_TYPES,
+            allowedExtensions: CLIP_EXTENSIONS,
+            fileTypeLabel: 'clip video',
           }
-        : isAudioUpload
+        : isStingerUpload
           ? {
-              maxBytes:
-                payload.kind === 'song' ? MAX_SONG_BYTES : MAX_INSTANT_BYTES,
-              allowedMimeTypes: INSTANT_MIME_TYPES,
-              allowedExtensions: INSTANT_EXTENSIONS,
-              fileTypeLabel: 'audio',
+              maxBytes: MAX_STINGER_BYTES,
+              allowedMimeTypes: STINGER_MIME_TYPES,
+              allowedExtensions: STINGER_EXTENSIONS,
+              fileTypeLabel: 'stinger video',
             }
-          : {
-              maxBytes: MAX_ARTWORK_BYTES,
-              allowedMimeTypes: ARTWORK_MIME_TYPES,
-              allowedExtensions: ARTWORK_EXTENSIONS,
-              fileTypeLabel: 'image',
-            };
+          : isAudioUpload
+            ? {
+                maxBytes:
+                  payload.kind === 'song' ? MAX_SONG_BYTES : MAX_INSTANT_BYTES,
+                allowedMimeTypes: INSTANT_MIME_TYPES,
+                allowedExtensions: INSTANT_EXTENSIONS,
+                fileTypeLabel: 'audio',
+              }
+            : {
+                maxBytes: MAX_ARTWORK_BYTES,
+                allowedMimeTypes: ARTWORK_MIME_TYPES,
+                allowedExtensions: ARTWORK_EXTENSIONS,
+                fileTypeLabel: 'image',
+              };
 
     if (payload.buffer.length > maxBytes) {
       throw new BadRequestException(
@@ -338,7 +372,11 @@ export class UploadsService {
     const isMimeAllowed = !!mimeType && allowedMimeTypes.has(mimeType);
     const isExtensionAllowed = !!extension && allowedExtensions.has(extension);
 
-    if (!isMimeAllowed && !isExtensionAllowed) {
+    if (
+      payload.kind === 'clip'
+        ? !isMimeAllowed || !isExtensionAllowed
+        : !isMimeAllowed && !isExtensionAllowed
+    ) {
       throw new BadRequestException(`Unsupported ${fileTypeLabel} file type`);
     }
   }

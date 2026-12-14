@@ -595,7 +595,20 @@ describe('MediaAssetsService (coverage)', () => {
         where: { name: { contains: 'lab', mode: 'insensitive' } },
         include: {
           assets: {
-            where: { asset: { OR: [{ mediaType: MediaAssetType.IMAGE }] } },
+            where: {
+              asset: {
+                OR: [
+                  { mediaType: MediaAssetType.IMAGE },
+                  {
+                    mediaType: MediaAssetType.VIDEO,
+                    audioClip: null,
+                    backgroundAudio: null,
+                    song: null,
+                    transition: null,
+                  },
+                ],
+              },
+            },
             include: { asset: { include: expect.any(Object) } },
             orderBy: { position: 'asc' },
           },

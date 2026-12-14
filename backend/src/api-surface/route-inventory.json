@@ -1459,6 +1459,12 @@
   },
   {
     "method": "POST",
+    "path": "/uploads/clip",
+    "public": false,
+    "permission": "alcantara:upload:create"
+  },
+  {
+    "method": "POST",
     "path": "/uploads/instant",
     "public": false,
     "permission": "alcantara:upload:create"

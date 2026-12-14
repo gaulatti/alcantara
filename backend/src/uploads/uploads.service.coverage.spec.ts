@@ -30,7 +30,7 @@ function build(env: Record<string, string | undefined> = {}) {
     ...env,
   };
   const config = { get: jest.fn((key: string) => values[key]) };
-  return new UploadsService(config as never);
+  return new UploadsService(config as never, {} as never);
 }
 
 const BUF = Buffer.from('abc');
@@ -497,7 +497,7 @@ describe('UploadsService metadata (coverage)', () => {
       const mod = require('./uploads.service');
       expect(
         Reflect.getMetadata('design:paramtypes', mod.UploadsService),
-      ).toEqual([expect.any(Function), Object]);
+      ).toEqual([expect.any(Function), expect.any(Function), Object]);
     });
     jest.dontMock('../observability/managed-metrics.service');
   });
@@ -509,7 +509,7 @@ describe('UploadsService metadata (coverage)', () => {
       const mod = require('./uploads.service');
       expect(
         Reflect.getMetadata('design:paramtypes', mod.UploadsService),
-      ).toEqual([Object, expect.any(Function)]);
+      ).toEqual([Object, expect.any(Function), expect.any(Function)]);
     });
     jest.dontMock('@nestjs/config');
   });

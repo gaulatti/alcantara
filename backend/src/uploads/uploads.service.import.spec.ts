@@ -43,7 +43,11 @@ function build(script: Parameters<typeof scriptedTransport>[1]) {
       key === 'MEDIA_S3_BUCKET' ? 'bkt' : undefined,
     ),
   };
-  const service = new UploadsService(config as never, metrics as never);
+  const service = new UploadsService(
+    config as never,
+    {} as never,
+    metrics as never,
+  );
   const transport = scriptedTransport(names, script);
   service.outboundDeps = transport;
   return { service, recorded, transport };
@@ -238,7 +242,7 @@ describe('UploadsService.importFromUrl', () => {
 
   it('counts nothing when no metrics service is wired', async () => {
     const config = { get: jest.fn(() => 'bkt') };
-    const service = new UploadsService(config as never);
+    const service = new UploadsService(config as never, {} as never);
     service.outboundDeps = scriptedTransport(names, {
       [`${SECRET_HOST}/a.mp3`]: audio(),
     });

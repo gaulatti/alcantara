@@ -48,7 +48,19 @@ describe('independent media capability authorization boundaries', () => {
     'grants only the matching %s read filter and management capability',
     (_name, asset, capability, filter) => {
       expect(readableMediaAssetWhere([capability.read])).toEqual({
-        OR: [filter],
+        OR:
+          capability === permissions.media
+            ? [
+                filter,
+                {
+                  mediaType: MediaAssetType.VIDEO,
+                  audioClip: null,
+                  backgroundAudio: null,
+                  song: null,
+                  transition: null,
+                },
+              ]
+            : [filter],
       });
       expect(canManageMediaAsset(asset, [capability.manage])).toBe(true);
       expect(() =>
@@ -108,6 +120,32 @@ describe('independent media capability authorization boundaries', () => {
       expect((error as ForbiddenException).getResponse()).toEqual({
         error: 'MEDIA_ASSET_MANAGE_FORBIDDEN',
       });
+    }
+  });
+
+  it('restricts standalone VIDEO management to media managers', () => {
+    const clip = { mediaType: MediaAssetType.VIDEO };
+    expect(canManageMediaAsset(clip, [permissions.media.manage])).toBe(true);
+    expect(canManageMediaAsset(clip, [permissions.media.read])).toBe(false);
+    for (const relation of [
+      'audioClip',
+      'backgroundAudio',
+      'song',
+      'transition',
+    ]) {
+      expect(
+        canManageMediaAsset({ ...clip, [relation]: {} }, [
+          permissions.media.manage,
+        ]),
+      ).toBe(false);
+    }
+    for (const capability of [
+      permissions.instant,
+      permissions.scene,
+      permissions.song,
+      permissions.stinger,
+    ]) {
+      expect(canManageMediaAsset(clip, [capability.manage])).toBe(false);
     }
   });
 
