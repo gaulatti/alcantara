@@ -36,6 +36,7 @@ import { AsRunModule } from './as-run/as-run.module';
 import { MediaAnalysisModule } from './media-analysis/media-analysis.module';
 import { McpModule } from './mcp/mcp.module';
 import { AccessModule } from './access/access.module';
+import { PresentersModule } from './presenters/presenters.module';
 
 @Module({
   imports: [
@@ -77,6 +78,8 @@ import { AccessModule } from './access/access.module';
     AccessModule,
     // gaulatti/alcantara#221: /mcp, /register and the OAuth discovery documents.
     McpModule,
+    // gaulatti/alcantara#925: presenter logins and POST /radio/live-source/auth.
+    PresentersModule,
   ],
   controllers: [AppController, MetricsController],
   providers: [AppService],

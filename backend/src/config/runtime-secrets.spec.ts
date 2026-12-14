@@ -85,6 +85,43 @@ describe('loadRuntimeSecrets', () => {
     });
   });
 
+  it('maps the optional live-source credential and removes a leftover when it is absent or blank', async () => {
+    // gaulatti/alcantara#925: a test value only; the real value is owner-provisioned.
+    const LIVE_SOURCE_TEST_VALUE = 'test-live-source-credential-value';
+    const base = {
+      palazzoAllowedUrls: 'http://palazzo:3100',
+      alanaControlToken: ALANA_TOKEN,
+      alanaControlUrl: 'http://alana:8080',
+      externalSourceConfigCurrentVersion: '1',
+      externalSourceConfigKeys: sourceKeys,
+    };
+    const provided = productionEnvironment();
+    await loadRuntimeSecrets(provided, {
+      send: jest.fn().mockResolvedValue({
+        SecretString: JSON.stringify({
+          ...base,
+          liveSourceAuthCredential: LIVE_SOURCE_TEST_VALUE,
+        }),
+      }),
+    });
+    expect(provided).toMatchObject({
+      LIVE_SOURCE_AUTH_CREDENTIAL: LIVE_SOURCE_TEST_VALUE,
+    });
+
+    for (const secret of [base, { ...base, liveSourceAuthCredential: '   ' }]) {
+      const environment = {
+        ...productionEnvironment(),
+        LIVE_SOURCE_AUTH_CREDENTIAL: 'leftover-container-value',
+      };
+      await loadRuntimeSecrets(environment, {
+        send: jest
+          .fn()
+          .mockResolvedValue({ SecretString: JSON.stringify(secret) }),
+      });
+      expect(environment).not.toHaveProperty('LIVE_SOURCE_AUTH_CREDENTIAL');
+    }
+  });
+
   it('fails closed for an absent or malformed external-source keyring', () => {
     expect(() => validateExternalSourceEncryption({})).toThrow('malformed');
     expect(() =>

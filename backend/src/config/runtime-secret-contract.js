@@ -12,6 +12,8 @@ const RUNTIME_SECRET_KEYS = Object.freeze([
 const ALLOWLISTED_OPTIONAL_SECRET_KEYS = Object.freeze([
   'programTemplateOrigins',
   'POMPEII_ACCESS_CREDENTIAL',
+  // gaulatti/alcantara#925: Palazzo's Bearer credential for POST /radio/live-source/auth; absent, the route answers 503.
+  'liveSourceAuthCredential',
 ]);
 // gaulatti/alcantara#354: LiveKit and the WebRTC session secret. All four or none:
 // none leaves guest calls and the return feed off, as before; a partial set fails.

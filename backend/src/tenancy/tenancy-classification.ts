@@ -48,6 +48,9 @@ export const TENANCY_CLASSIFICATION: Readonly<Record<string, TenancyClass>> = {
   // The program table (gaulatti/alcantara#147): one row per program with its own team.
   Program: tenant,
 
+  // Presenter logins (gaulatti/alcantara#925): the presenter's own team id, when given.
+  Presenter: tenant,
+
   // Program-owned: a programId.
   ProgramState: program,
   // Owned through the Program row (its team), gaulatti/alcantara#335.
@@ -101,6 +104,9 @@ export const TENANCY_CLASSIFICATION: Readonly<Record<string, TenancyClass>> = {
   RadioPlayoutHeard: childOf('ProgramState'),
   RadioPlayoutAnnounced: childOf('ProgramState'),
   NowPlayingConsumer: childOf('ProgramState'),
+  // Presenter logins and their login audit (gaulatti/alcantara#925).
+  PresenterWindow: childOf('Presenter'),
+  LiveSourceAuthAudit: childOf('Presenter'),
 
   // Per person.
   OperatorPreference: principal,

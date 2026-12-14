@@ -132,6 +132,17 @@ export async function loadRuntimeSecrets(
     // The secret is authoritative: a container leftover must not configure origins.
     delete environment.PROGRAM_TEMPLATE_ORIGINS;
   }
+  // gaulatti/alcantara#925: absent or blank, the route refuses every login (503); the variable is removed.
+  // The declaration file lists the contract's keys and does not yet name this one, so it is read by name.
+  const liveSourceAuthCredential = Reflect.get(
+    selected,
+    'liveSourceAuthCredential',
+  ) as string | undefined;
+  if (liveSourceAuthCredential) {
+    environment.LIVE_SOURCE_AUTH_CREDENTIAL = liveSourceAuthCredential;
+  } else {
+    delete environment.LIVE_SOURCE_AUTH_CREDENTIAL;
+  }
   if (selected.POMPEII_ACCESS_CREDENTIAL) {
     environment.POMPEII_ACCESS_CREDENTIAL = selected.POMPEII_ACCESS_CREDENTIAL;
   } else {

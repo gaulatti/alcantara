@@ -108,6 +108,7 @@ model ProgramState {
   updatedAt                 DateTime                        @updatedAt
   rendererKey               ProgramRendererKey?
   commercialBreaks          Break[]
+  presenterWindows          PresenterWindow[]
 }
 
 model BroadcastDestination {
@@ -1133,4 +1134,48 @@ model SpotPlacement {
 
   @@unique([breakId, position])
   @@index([campaignId])
+}
+
+/// gaulatti/alcantara#925: a presenter who may take the live source. The password is never kept, only its salted
+/// scrypt hash; `login` is stored lower-cased and is unique.
+model Presenter {
+  id           Int                   @id @default(autoincrement())
+  login        String                @unique
+  name         String
+  teamId       Int?
+  passwordHash String
+  active       Boolean               @default(true)
+  anyTime      Boolean               @default(false)
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+  windows      PresenterWindow[]
+  authAudits   LiveSourceAuthAudit[]
+}
+
+/// gaulatti/alcantara#925: one weekly on-air window of a presenter in one program. dayOfWeek 0 = Sunday; the minutes
+/// are [startMinute, endMinute) in the program's RadioDaypartGrid time zone, with no midnight wrap.
+model PresenterWindow {
+  id             Int          @id @default(autoincrement())
+  presenterId    Int
+  presenter      Presenter    @relation(fields: [presenterId], references: [id], onDelete: Cascade)
+  programStateId Int
+  programState   ProgramState @relation(fields: [programStateId], references: [id], onDelete: Cascade)
+  dayOfWeek      Int
+  startMinute    Int
+  endMinute      Int
+
+  @@index([presenterId])
+  @@index([programStateId])
+}
+
+/// gaulatti/alcantara#925: one row per login decision on the live-source route. Audit only: the outcome and the
+/// presenter, never a password, a hash or the service credential.
+model LiveSourceAuthAudit {
+  id          String     @id @default(uuid())
+  outcome     String
+  presenterId Int?
+  presenter   Presenter? @relation(fields: [presenterId], references: [id], onDelete: SetNull)
+  createdAt   DateTime   @default(now())
+
+  @@index([createdAt])
 }

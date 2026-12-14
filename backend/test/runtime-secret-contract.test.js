@@ -138,3 +138,31 @@ test('incomplete production input names only the missing keys', () => {
     assert.doesNotMatch(result.stdout + result.stderr, new RegExp(value));
   }
 });
+
+test('accepts the optional live-source credential, absent or blank, and does not require it', () => {
+  // gaulatti/alcantara#925: a test value only; the real value is owner-provisioned.
+  const payload = JSON.parse(readFileSync(fixturePath, 'utf8'));
+  delete payload.liveSourceAuthCredential;
+  assert.equal(
+    parseRuntimeSecretPayload(JSON.stringify(payload)).liveSourceAuthCredential,
+    undefined,
+  );
+
+  payload.liveSourceAuthCredential = '   ';
+  assert.equal(
+    parseRuntimeSecretPayload(JSON.stringify(payload)).liveSourceAuthCredential,
+    '',
+  );
+
+  payload.liveSourceAuthCredential = ' test-live-source-credential-value ';
+  assert.equal(
+    parseRuntimeSecretPayload(JSON.stringify(payload)).liveSourceAuthCredential,
+    'test-live-source-credential-value',
+  );
+
+  payload.liveSourceAuthCredential = 42;
+  assert.throws(
+    () => parseRuntimeSecretPayload(JSON.stringify(payload)),
+    /liveSourceAuthCredential is malformed/,
+  );
+});

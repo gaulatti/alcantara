@@ -1302,6 +1302,12 @@
     "permission": "alcantara:radio:read"
   },
   {
+    "method": "POST",
+    "path": "/radio/live-source/auth",
+    "public": true,
+    "permission": null
+  },
+  {
     "method": "GET",
     "path": "/register",
     "public": true,
