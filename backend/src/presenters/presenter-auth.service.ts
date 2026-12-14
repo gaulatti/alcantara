@@ -120,8 +120,11 @@ export class PresenterAuthService {
         'Live-source authorization is unavailable.',
       );
     }
-    const zones = new Map(
-      grids.map((grid) => [grid.programStateId, grid.timeZone]),
+    const zones = new Map<number, string>(
+      grids.map((grid): [number, string] => [
+        grid.programStateId,
+        grid.timeZone,
+      ]),
     );
     return windows.some((window) => {
       const zone = zones.get(window.programStateId);
