@@ -35,6 +35,9 @@ type Where = Record<string, unknown> & { at?: { gte?: Date; lte?: Date } };
 
 const SX_HEADER =
   'Transmission Category Code,Featured Artist Name,Sound Recording Title,ISRC,Album Title,Marketing Label,Actual Total Performances';
+// #919: the gaps section after the main table; these fixtures carry no ISRC, so every row is a gap.
+const GAP_HEADER =
+  'Missing Fields,Featured Artist Name,Sound Recording Title,ISRC,Actual Total Performances';
 
 /**
  * An in-memory stand-in for the AsRunRecord table that enforces the same
@@ -205,7 +208,13 @@ describe('AsRunService inferred ends', () => {
 
     const sx = await service.export('radio-1', { format: 'soundexchange' });
     expect(sx).toBe(
-      [SX_HEADER, 'E,Artist A,Dropped Connection,,,,1'].join('\n'),
+      [
+        SX_HEADER,
+        'E,Artist A,Dropped Connection,,,,1',
+        '',
+        GAP_HEADER,
+        'ISRC,Artist A,Dropped Connection,,1',
+      ].join('\n'),
     );
   });
 
@@ -259,7 +268,15 @@ describe('AsRunService inferred ends', () => {
       expect.objectContaining({ inferred: false, reviewFlag: null }),
     ]);
     const sx = await service.export('radio-1', { format: 'soundexchange' });
-    expect(sx).toBe([SX_HEADER, 'E,Artist B,Normal Play,,,,1'].join('\n'));
+    expect(sx).toBe(
+      [
+        SX_HEADER,
+        'E,Artist B,Normal Play,,,,1',
+        '',
+        GAP_HEADER,
+        'ISRC,Artist B,Normal Play,,1',
+      ].join('\n'),
+    );
   });
 
   it('distinguishes inferred ends in the CSV and lists them separately in the SoundExchange export', async () => {
@@ -297,6 +314,10 @@ describe('AsRunService inferred ends', () => {
         SX_HEADER,
         'E,Artist A,Dropped Connection,,,,1',
         'E,Artist B,Normal Play,,,,1',
+        '',
+        GAP_HEADER,
+        'ISRC,Artist A,Dropped Connection,,1',
+        'ISRC,Artist B,Normal Play,,1',
       ].join('\n'),
     );
     expect(
@@ -304,13 +325,29 @@ describe('AsRunService inferred ends', () => {
         format: 'soundexchange',
         inferred: 'ONLY',
       }),
-    ).toBe([SX_HEADER, 'E,Artist A,Dropped Connection,,,,1'].join('\n'));
+    ).toBe(
+      [
+        SX_HEADER,
+        'E,Artist A,Dropped Connection,,,,1',
+        '',
+        GAP_HEADER,
+        'ISRC,Artist A,Dropped Connection,,1',
+      ].join('\n'),
+    );
     expect(
       await service.export('radio-1', {
         format: 'soundexchange',
         inferred: 'exclude',
       }),
-    ).toBe([SX_HEADER, 'E,Artist B,Normal Play,,,,1'].join('\n'));
+    ).toBe(
+      [
+        SX_HEADER,
+        'E,Artist B,Normal Play,,,,1',
+        '',
+        GAP_HEADER,
+        'ISRC,Artist B,Normal Play,,1',
+      ].join('\n'),
+    );
   });
 
   it('flags short and start-less inferred ends for review but still counts them', async () => {
@@ -361,6 +398,10 @@ describe('AsRunService inferred ends', () => {
         SX_HEADER,
         'E,Artist A,Dropped Connection,,,,1',
         'E,Artist B,Normal Play,,,,2',
+        '',
+        GAP_HEADER,
+        'ISRC,Artist A,Dropped Connection,,1',
+        'ISRC,Artist B,Normal Play,,2',
       ].join('\n'),
     );
   });
@@ -623,6 +664,12 @@ describe('as-run log for a scripted engine session', () => {
         const song = titleOf(url);
         return `E,${song.artist},${song.title},,,,1`;
       }),
+      '',
+      GAP_HEADER,
+      ...onAir.map((url) => {
+        const song = titleOf(url);
+        return `ISRC,${song.artist},${song.title},,1`;
+      }),
     ].join('\n');
     const sx = await asRun.export('radio-1', { format: 'soundexchange' });
     expect(sx).toBe(expectedExport);
@@ -632,6 +679,14 @@ describe('as-run log for a scripted engine session', () => {
         format: 'soundexchange',
         inferred: 'only',
       }),
-    ).toBe([SX_HEADER, `E,${dropped.artist},${dropped.title},,,,1`].join('\n'));
+    ).toBe(
+      [
+        SX_HEADER,
+        `E,${dropped.artist},${dropped.title},,,,1`,
+        '',
+        GAP_HEADER,
+        `ISRC,${dropped.artist},${dropped.title},,1`,
+      ].join('\n'),
+    );
   });
 });

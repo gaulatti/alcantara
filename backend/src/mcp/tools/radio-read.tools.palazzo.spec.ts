@@ -899,13 +899,16 @@ describe('MCP radio read tools against a fake Palazzo and the console endpoints'
 
     it('get_royalty_summary: the counts equal the console SoundExchange export', async () => {
       const answer = await h.call('get_royalty_summary', WINDOW);
-      const exported = (
+      // The main table only: it ends at the blank line before the #919 gaps section.
+      const exportText = (
         await h.consoleGet(
           `/program/${PROGRAM}/as-run?format=soundexchange&from=${WINDOW.from}&to=${WINDOW.to}`,
         )
-      ).text
-        .split('\n')
-        .slice(1)
+      ).text;
+      const lines = exportText.split('\n');
+      const end = lines.indexOf('');
+      const exported = lines
+        .slice(1, end === -1 ? undefined : end)
         .map((line) => line.split(','));
       expect(exported.length).toBeGreaterThan(0);
       const fromTool = answer.body.songs.map(

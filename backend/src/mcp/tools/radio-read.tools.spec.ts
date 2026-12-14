@@ -1345,12 +1345,15 @@ describe('MCP radio read tools', () => {
         asRunRow({ id: 8, songId: 2, at: at(7), endReason: 'preempted' }),
       ];
       const answer = await h.session(ALL).run('get_royalty_summary', window);
-      const exported = (
-        await h.asRun.export(PROGRAM, { ...window, format: 'soundexchange' })
-      )
-        .split('\n')
-        .slice(1)
-        .map((line) => line.split(','));
+      // The main table only: it ends at the blank line before the #919 gaps section.
+      const mainTable = (text: string) => {
+        const lines = text.split('\n');
+        const end = lines.indexOf('');
+        return lines.slice(1, end === -1 ? undefined : end);
+      };
+      const exported = mainTable(
+        await h.asRun.export(PROGRAM, { ...window, format: 'soundexchange' }),
+      ).map((line) => line.split(','));
       const asRows = (list: any[]) =>
         list
           .map(

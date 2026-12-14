@@ -126,6 +126,8 @@ export interface AsRunPerformance {
   artist: string;
   title: string;
   count: number;
+  /** The normalized ISRC of the played file, or null when none is known (#919). */
+  isrc?: string | null;
 }
 
 /** One as-run log row as a read-only consumer sees it. */

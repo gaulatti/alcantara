@@ -39,6 +39,9 @@ type Where = Record<string, unknown> & { at?: { gte?: Date; lte?: Date } };
 
 const SX_HEADER =
   'Transmission Category Code,Featured Artist Name,Sound Recording Title,ISRC,Album Title,Marketing Label,Actual Total Performances';
+// #919: the gaps section after the main table; these fixtures carry no ISRC, so every row is a gap.
+const GAP_HEADER =
+  'Missing Fields,Featured Artist Name,Sound Recording Title,ISRC,Actual Total Performances';
 const CSV_HEADER =
   'id,programId,songId,assetId,title,artist,state,at,createdAt,inferred,reviewFlag,endReason,actorPrincipalId,actorVia,actorClient';
 
@@ -636,8 +639,14 @@ describe('as-run records for plays the engine ends itself', () => {
       const song = SONGS.find((candidate) => candidate.audioUrl === url)!;
       return `E,${song.artist},${song.title},,,,${count}`;
     });
+    const gaps = [...counts.entries()].map(([url, count]) => {
+      const song = SONGS.find((candidate) => candidate.audioUrl === url)!;
+      return `ISRC,${song.artist},${song.title},,${count}`;
+    });
     const sx = await s.asRun.export('radio-1', { format: 'soundexchange' });
-    expect(sx).toBe([SX_HEADER, ...expected].join('\n'));
+    expect(sx).toBe(
+      [SX_HEADER, ...expected, '', GAP_HEADER, ...gaps].join('\n'),
+    );
     expect(
       [...counts.values()].reduce((total, count) => total + count, 0),
     ).toBe(12);
@@ -792,7 +801,9 @@ describe('as-run export of each end reason', () => {
         format: 'soundexchange',
         inferred: 'only',
       }),
-    ).toBe([SX_HEADER, row].join('\n'));
+    ).toBe(
+      [SX_HEADER, row, '', GAP_HEADER, 'ISRC,Artist 4,Track 04,,1'].join('\n'),
+    );
     expect(
       await service.export('radio-1', {
         format: 'soundexchange',
@@ -811,6 +822,12 @@ describe('as-run export of each end reason', () => {
       'E,Artist 2,Track 02,,,,1',
       'E,Artist 3,Track 03,,,,1',
       'E,Artist 4,Track 04,,,,1',
+      '',
+      GAP_HEADER,
+      'ISRC,Artist 1,Track 01,,1',
+      'ISRC,Artist 2,Track 02,,1',
+      'ISRC,Artist 3,Track 03,,1',
+      'ISRC,Artist 4,Track 04,,1',
     ]);
   });
 

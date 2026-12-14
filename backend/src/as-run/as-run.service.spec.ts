@@ -25,6 +25,9 @@ describe('AsRunService', () => {
       findFirst: jest.Mock;
       findMany: jest.Mock;
     };
+    mediaAssetAnalysis: {
+      findMany: jest.Mock;
+    };
   };
   let radioMetrics: {
     recordRadioLogResult: jest.Mock;
@@ -50,6 +53,9 @@ describe('AsRunService', () => {
       },
       mediaAsset: {
         findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      mediaAssetAnalysis: {
         findMany: jest.fn().mockResolvedValue([]),
       },
     };
@@ -663,6 +669,110 @@ describe('AsRunService', () => {
       expect(sx).toBe(
         'Transmission Category Code,Featured Artist Name,Sound Recording Title,ISRC,Album Title,Marketing Label,Actual Total Performances',
       );
+    });
+
+    it('exports the ISRC of a song from its file and adds no gaps section when none are missing', async () => {
+      prisma.asRunRecord.findMany.mockResolvedValueOnce([
+        {
+          id: 2,
+          programId: 'radio-1',
+          songId: 1,
+          assetId: null,
+          state: 'ended',
+          at: new Date('2026-11-15T10:03:00.000Z'),
+          createdAt: new Date('2026-11-15T10:03:00.000Z'),
+        },
+      ]);
+      prisma.song.findMany.mockResolvedValueOnce([
+        {
+          id: 1,
+          title: 'Summer Breeze',
+          artist: 'Seals & Crofts',
+          assetId: 'asset-song-1',
+        },
+      ]);
+      prisma.mediaAsset.findMany.mockResolvedValueOnce([
+        { id: 'asset-song-1', name: 'Summer Breeze.mp3' },
+      ]);
+      prisma.mediaAssetAnalysis.findMany.mockResolvedValueOnce([
+        { assetId: 'asset-song-1', isrc: 'us-rc1-76-07839' },
+      ]);
+
+      const sx = await service.exportSoundExchange('radio-1');
+
+      expect(prisma.mediaAssetAnalysis.findMany).toHaveBeenCalledWith({
+        where: { assetId: { in: ['asset-song-1'] } },
+        select: { assetId: true, isrc: true },
+      });
+      expect(sx).toBe(
+        [
+          'Transmission Category Code,Featured Artist Name,Sound Recording Title,ISRC,Album Title,Marketing Label,Actual Total Performances',
+          'E,Seals & Crofts,Summer Breeze,USRC17607839,,,1',
+        ].join('\n'),
+      );
+    });
+
+    it('keeps a row missing its ISRC, artist or title in the main table and lists it in gaps', async () => {
+      prisma.asRunRecord.findMany.mockResolvedValueOnce([
+        {
+          id: 2,
+          programId: 'radio-1',
+          songId: 1,
+          assetId: null,
+          state: 'ended',
+          at: new Date('2026-11-15T10:03:00.000Z'),
+          createdAt: new Date('2026-11-15T10:03:00.000Z'),
+        },
+        // Asset without song and without an analysed ISRC
+        {
+          id: 6,
+          programId: 'radio-1',
+          songId: null,
+          assetId: 'asset-jingle',
+          state: 'ended',
+          at: new Date('2026-11-15T12:00:30.000Z'),
+          createdAt: new Date('2026-11-15T12:00:30.000Z'),
+        },
+        // Unidentified play
+        {
+          id: 8,
+          programId: 'radio-1',
+          songId: null,
+          assetId: null,
+          state: 'ended',
+          at: new Date('2026-11-15T12:30:00.000Z'),
+          createdAt: new Date('2026-11-15T12:30:00.000Z'),
+        },
+      ]);
+      prisma.song.findMany.mockResolvedValueOnce([
+        {
+          id: 1,
+          title: 'Summer Breeze',
+          artist: 'Seals & Crofts',
+          assetId: 'asset-song-1',
+        },
+      ]);
+      prisma.mediaAsset.findMany.mockResolvedValueOnce([
+        { id: 'asset-song-1', name: 'Summer Breeze.mp3' },
+        { id: 'asset-jingle', name: 'Station Jingle' },
+      ]);
+      prisma.mediaAssetAnalysis.findMany.mockResolvedValueOnce([
+        { assetId: 'asset-song-1', isrc: 'USRC17607839' },
+        { assetId: 'asset-jingle', isrc: null },
+      ]);
+
+      const sx = await service.exportSoundExchange('radio-1');
+
+      expect(sx.split('\n')).toEqual([
+        'Transmission Category Code,Featured Artist Name,Sound Recording Title,ISRC,Album Title,Marketing Label,Actual Total Performances',
+        'E,Seals & Crofts,Summer Breeze,USRC17607839,,,1',
+        'E,,Station Jingle,,,,1',
+        'E,,,,,,1',
+        '',
+        'Missing Fields,Featured Artist Name,Sound Recording Title,ISRC,Actual Total Performances',
+        'ISRC;Featured Artist Name,,Station Jingle,,1',
+        'ISRC;Featured Artist Name;Sound Recording Title,,,,1',
+      ]);
     });
   });
 

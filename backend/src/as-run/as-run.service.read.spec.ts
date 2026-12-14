@@ -33,6 +33,7 @@ function setup(records: unknown[]) {
     mediaAsset: {
       findMany: jest.fn().mockResolvedValue([{ id: 'a1', name: 'Clip' }]),
     },
+    mediaAssetAnalysis: { findMany: jest.fn().mockResolvedValue([]) },
   };
   return {
     prisma,
@@ -105,9 +106,30 @@ describe('AsRunService read views', () => {
       row({ id: 4 }),
     ]);
     expect(await service.summarizePerformances('p1', from, to)).toEqual([
-      { songId: 7, assetId: null, artist: 'Band', title: 'Seven', count: 2 },
-      { songId: null, assetId: 'a1', artist: '', title: 'Clip', count: 1 },
-      { songId: null, assetId: null, artist: '', title: '', count: 1 },
+      {
+        songId: 7,
+        assetId: null,
+        artist: 'Band',
+        title: 'Seven',
+        count: 2,
+        isrc: null,
+      },
+      {
+        songId: null,
+        assetId: 'a1',
+        artist: '',
+        title: 'Clip',
+        count: 1,
+        isrc: null,
+      },
+      {
+        songId: null,
+        assetId: null,
+        artist: '',
+        title: '',
+        count: 1,
+        isrc: null,
+      },
     ]);
   });
 });
@@ -238,6 +260,7 @@ describe('AsRunService paged reads', () => {
         asRunRecord: { findMany: table.findMany },
         song: { findMany: songFind },
         mediaAsset: { findMany: jest.fn().mockResolvedValue([]) },
+        mediaAssetAnalysis: { findMany: jest.fn().mockResolvedValue([]) },
       } as unknown as PrismaService,
       { teamId: 0 } as never,
     );

@@ -31,6 +31,7 @@ import {
   type AsRunTrackEvent,
 } from './as-run.types';
 import { readProgramTeam } from '../tenancy/program-team';
+import { normalizeIsrc } from '../media-analysis/ffmpeg-audio.analyzer';
 
 const INFERRED_FILTERS: readonly string[] = ['include', 'only', 'exclude'];
 
@@ -704,7 +705,16 @@ export class AsRunService implements OnModuleInit, OnModuleDestroy {
       'Actual Total Performances',
     ].join(',');
 
+    const gapHeader = [
+      'Missing Fields',
+      'Featured Artist Name',
+      'Sound Recording Title',
+      'ISRC',
+      'Actual Total Performances',
+    ].join(',');
+
     const lines = [header];
+    const gapLines: string[] = [];
 
     for (const performance of await this.summarizePerformances(
       programId,
@@ -712,11 +722,20 @@ export class AsRunService implements OnModuleInit, OnModuleDestroy {
       to,
       inferred,
     )) {
-      // Plays lacking an ISRC are listed as gaps (empty string field in SoundExchange layout)
-      const isrc = '';
+      // #919: the ISRC from the file's analysis; a row without one is a gap, never a silent blank.
+      const isrc = normalizeIsrc(performance.isrc ?? null) ?? '';
       const albumTitle = '';
       const marketingLabel = '';
       const categoryCode = 'E'; // Eligible nonsubscription transmission (37 CFR § 370.4)
+
+      const required: [name: string, value: string][] = [
+        ['ISRC', isrc],
+        ['Featured Artist Name', performance.artist],
+        ['Sound Recording Title', performance.title],
+      ];
+      const missing = required
+        .filter(([, value]) => value.trim() === '')
+        .map(([name]) => name);
 
       const row = [
         escapeCsvField(categoryCode),
@@ -729,7 +748,22 @@ export class AsRunService implements OnModuleInit, OnModuleDestroy {
       ].join(',');
 
       lines.push(row);
+
+      if (missing.length) {
+        gapLines.push(
+          [
+            escapeCsvField(missing.join(';')),
+            escapeCsvField(performance.artist),
+            escapeCsvField(performance.title),
+            escapeCsvField(isrc),
+            escapeCsvField(performance.count),
+          ].join(','),
+        );
+      }
     }
+
+    // The gaps follow the main table after one blank line; no section when there are none.
+    if (gapLines.length) lines.push('', gapHeader, ...gapLines);
 
     return lines.join('\n');
   }
@@ -789,24 +823,29 @@ export class AsRunService implements OnModuleInit, OnModuleDestroy {
       ),
     );
 
-    const assetIds = Array.from(
-      new Set(
-        records
-          .map((r) => r.assetId)
-          .filter((id): id is string => typeof id === 'string'),
-      ),
-    );
-
     const db =
-      songIds.length || assetIds.length
+      songIds.length || records.some((r) => r.assetId !== null)
         ? await this.teamDb('summary', programId)
         : null;
     const songs = db
       ? await db.song.findMany({
           where: { id: { in: songIds } },
-          select: { id: true, title: true, artist: true },
+          select: { id: true, title: true, artist: true, assetId: true },
         })
       : [];
+    const songMap = new Map(songs.map((s) => [s.id, s]));
+
+    // #919: the file a play is of is the asset it was recorded against, or the song's own file for a song-only play.
+    const playedAssetId = (r: AsRunRecordRow): string | null =>
+      r.assetId ??
+      (r.songId !== null ? (songMap.get(r.songId)?.assetId ?? null) : null);
+    const assetIds = Array.from(
+      new Set(
+        records
+          .map(playedAssetId)
+          .filter((id): id is string => typeof id === 'string'),
+      ),
+    );
 
     const assets = db
       ? await db.mediaAsset.findMany({
@@ -814,21 +853,35 @@ export class AsRunService implements OnModuleInit, OnModuleDestroy {
           select: { id: true, name: true },
         })
       : [];
-
-    const songMap = new Map(songs.map((s) => [s.id, s]));
     const assetMap = new Map(assets.map((a) => [a.id, a]));
+
+    // The ISRC is read only for assets the team-scoped read returned, so another team's file never leaks in.
+    const scopedAssetIds = assets.map((a) => a.id);
+    const analyses =
+      db && scopedAssetIds.length
+        ? await db.mediaAssetAnalysis.findMany({
+            where: { assetId: { in: scopedAssetIds } },
+            select: { assetId: true, isrc: true },
+          })
+        : [];
+    const isrcByAsset = new Map(
+      analyses.map((a) => [a.assetId, normalizeIsrc(a.isrc)]),
+    );
 
     return [...performanceCounts.values()].map(({ count, record }) => {
       const song =
         record.songId !== null ? songMap.get(record.songId) : undefined;
       const asset =
         record.assetId !== null ? assetMap.get(record.assetId) : undefined;
+      const fileId = playedAssetId(record);
+      const isrc = fileId !== null ? (isrcByAsset.get(fileId) ?? null) : null;
       return {
         songId: record.songId,
         assetId: record.assetId,
         artist: song?.artist ?? '',
         title: song?.title ?? asset?.name ?? '',
         count,
+        isrc,
       };
     });
   }
