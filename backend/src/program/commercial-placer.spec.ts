@@ -123,6 +123,26 @@ describe('placeCommercialBreaks (gaulatti/alcantara#922)', () => {
     ]);
   });
 
+  it('places nothing in a break whose existing placements already conflict', () => {
+    const existing = (campaignId: number, position: number) => ({
+      breakId: 1,
+      position,
+      campaignId,
+      advertiserId: campaignId,
+      category: 'auto',
+      durationSeconds: 10,
+    });
+
+    const placements = placeCommercialBreaks({
+      day: DAY,
+      breaks: breaks(1, 120),
+      campaigns: [campaign(3, { advertiserId: 3, category: 'travel' })],
+      existingPlacements: [existing(1, 0), existing(2, 1)],
+    });
+
+    expect(placements).toEqual([]);
+  });
+
   it('stops a campaign at its cap across breaks in one run', () => {
     const limited = campaign(1, { spotsPerDay: 2 });
 

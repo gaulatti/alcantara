@@ -81,3 +81,38 @@ describe('presenter windows in program time', () => {
     }
   });
 });
+
+describe('localWeekdayAndMinute with an unusable formatter result', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  const withParts = (parts: Intl.DateTimeFormatPart[]) =>
+    jest.spyOn(Intl, 'DateTimeFormat').mockImplementation(
+      () =>
+        ({
+          formatToParts: () => parts,
+        }) as unknown as Intl.DateTimeFormat,
+    );
+
+  it('returns null when the weekday part is missing', () => {
+    withParts([
+      { type: 'hour', value: '10' },
+      { type: 'minute', value: '30' },
+    ]);
+    expect(localWeekdayAndMinute(new Date(), 'UTC')).toBeNull();
+  });
+
+  it('returns null when the hour or minute is not a whole number', () => {
+    withParts([
+      { type: 'weekday', value: 'Mon' },
+      { type: 'hour', value: 'xx' },
+      { type: 'minute', value: '30' },
+    ]);
+    expect(localWeekdayAndMinute(new Date(), 'UTC')).toBeNull();
+    withParts([
+      { type: 'weekday', value: 'Mon' },
+      { type: 'hour', value: '10' },
+      { type: 'minute', value: 'xx' },
+    ]);
+    expect(localWeekdayAndMinute(new Date(), 'UTC')).toBeNull();
+  });
+});

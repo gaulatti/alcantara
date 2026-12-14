@@ -83,11 +83,11 @@ export function buildCommercialAffidavit(
     byCampaign.set(placement.campaignId, rows);
   }
 
-  return [...byCampaign.keys()]
-    .sort((a, b) => a - b)
-    .map((campaignId) => ({
+  return [...byCampaign.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([campaignId, rows]) => ({
       campaignId,
-      rows: (byCampaign.get(campaignId) ?? []).sort((a, b) =>
+      rows: rows.sort((a, b) =>
         (a.date + a.time).localeCompare(b.date + b.time),
       ),
     }));

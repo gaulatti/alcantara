@@ -169,4 +169,10 @@ describe('buildCommercialAffidavit (gaulatti/alcantara#922)', () => {
   it('returns no campaigns for no placements', () => {
     expect(buildCommercialAffidavit([], asRun)).toEqual([]);
   });
+
+  it('keeps campaign groups and their rows ordered regardless of placement order', () => {
+    expect(buildCommercialAffidavit([...placements].reverse(), asRun)).toEqual(
+      buildCommercialAffidavit(placements, asRun),
+    );
+  });
 });

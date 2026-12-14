@@ -388,4 +388,33 @@ describe('PresenterService edge paths', () => {
     );
     expect(prisma.presenter.findUnique).not.toHaveBeenCalled();
   });
+
+  it('update rethrows a failure that is not a duplicate login', async () => {
+    prisma.presenter.findUnique.mockResolvedValueOnce(row());
+    prisma.presenter.update.mockRejectedValueOnce(new Error('connection lost'));
+    const error = await expectRedacted(service.update(4, { active: true }));
+    expect((error as Error).message).toBe('connection lost');
+  });
+
+  it('create reads a supplied anyTime flag and treats a non-string login and name as empty', async () => {
+    prisma.presenter.create.mockResolvedValue(row({ anyTime: true }));
+    await service.create({
+      login: 'ada',
+      name: 'Ada',
+      password: SENTINEL,
+      active: false,
+      anyTime: true,
+    });
+    expect(prisma.presenter.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ active: false, anyTime: true }),
+      }),
+    );
+    await expect(
+      service.create({ login: 42, name: 'Ada', password: SENTINEL }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.create({ login: 'ada', name: 42, password: SENTINEL }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
 });

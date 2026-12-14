@@ -831,6 +831,23 @@ describe('FlightService song playout', () => {
     ...extra,
   });
 
+  it('refuses a scheduled song when no program song database is available', async () => {
+    const { internals, prisma, program } = harness();
+    jest.spyOn(internals, 'programSongDb').mockResolvedValue(null);
+
+    await expect(
+      internals.executePlaySongCue('radio-1', {
+        id: 'c',
+        kind: 'playSong',
+        songId: 101,
+      }),
+    ).rejects.toThrow(new BadRequestException('scheduled song is unavailable'));
+
+    expect(prisma.song.findUnique).not.toHaveBeenCalled();
+    expect(program.updateProgramAudioBus).not.toHaveBeenCalled();
+    expect(program.takeCatalogSongOnAir).not.toHaveBeenCalled();
+  });
+
   it('builds a manual sequence with empty cover and undefined duration for sparse songs', async () => {
     const { internals, prisma, program } = harness();
     prisma.song.findUnique.mockResolvedValue(song());

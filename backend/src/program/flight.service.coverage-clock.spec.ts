@@ -6,7 +6,11 @@ import {
 } from '@nestjs/common';
 import { FlightService } from './flight.service';
 import { RadioMetricsService } from '../radio/radio-metrics.service';
-import { generateRadioLog, parseRadioLogRules } from './radio-log-generator';
+import {
+  generateRadioLog,
+  parseRadioLogRules,
+  radioLogLabelIds,
+} from './radio-log-generator';
 import { fillRadioRundown, parseFillerRules } from './radio-rundown-filler';
 import './flight.types';
 import { noRecorder } from '../operator-change/operator-change-recorder.testing';
@@ -16,6 +20,7 @@ jest.mock('./radio-rundown-filler');
 
 const mockedParseRules = parseRadioLogRules as jest.Mock;
 const mockedGenerate = generateRadioLog as jest.Mock;
+const mockedLabelIds = radioLogLabelIds as jest.Mock;
 const mockedParseFiller = parseFillerRules as jest.Mock;
 const mockedFill = fillRadioRundown as jest.Mock;
 
@@ -101,6 +106,82 @@ const playable = {
 afterEach(() => {
   jest.useRealTimers();
   jest.restoreAllMocks();
+});
+
+describe('FlightService fixed-start dry run', () => {
+  const scheduledAt = '2030-01-01T10:00:00.000Z';
+  const items = [{ id: 'a', kind: 'stopSong', clockOffsetSeconds: 60 }];
+
+  it('refuses to save cues outside the same fixed-start window', async () => {
+    const { service, prisma } = harness();
+    await expect(
+      service.createFlightSequence('radio-1', {
+        name: 'Outside the window',
+        scheduledAt,
+        items: [
+          { id: 'a', kind: 'stopSong', clockOffsetSeconds: 0 },
+          { id: 'b', kind: 'stopSong', clockOffsetSeconds: 21600 },
+        ],
+      }),
+    ).rejects.toThrow('more than 6 hours');
+    expect(prisma.flightSequence.create).not.toHaveBeenCalled();
+  });
+
+  it('avoids reads when neither cues nor the start change', async () => {
+    const { service, prisma } = harness();
+    await expect(
+      service.fixedStartWindowProblem('radio-1', 7, {}),
+    ).resolves.toBeNull();
+    expect(prisma.programState.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('checks new cues against the next block without persisting anything', async () => {
+    const { service, prisma } = harness();
+    prisma.flightSequence.findMany.mockResolvedValue([
+      { id: 8, scheduledAt: new Date('2030-01-01T10:01:00.000Z') },
+    ]);
+    await expect(
+      service.fixedStartWindowProblem('radio-1', null, { scheduledAt, items }),
+    ).resolves.toContain('after the next block starts');
+    expect(prisma.flightSequence.findFirst).not.toHaveBeenCalled();
+    expect(prisma.flightSequence.create).not.toHaveBeenCalled();
+    expect(prisma.flightSequence.update).not.toHaveBeenCalled();
+  });
+
+  it('uses the saved start and cues when only the other field is supplied', async () => {
+    const { service, prisma } = harness();
+    prisma.flightSequence.findFirst.mockResolvedValue({
+      scheduledAt: new Date(scheduledAt),
+      items,
+    });
+    await expect(
+      service.fixedStartWindowProblem('radio-1', 7, { items }),
+    ).resolves.toBeNull();
+    await expect(
+      service.fixedStartWindowProblem('radio-1', 7, { scheduledAt }),
+    ).resolves.toBeNull();
+    expect(prisma.flightSequence.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          programStateId: 1,
+          scheduledAt: { gt: new Date(scheduledAt) },
+          id: { not: 7 },
+        },
+      }),
+    );
+  });
+
+  it('allows an unscheduled or missing block without looking for the next start', async () => {
+    const { service, prisma } = harness();
+    prisma.flightSequence.findFirst.mockResolvedValue(null);
+    await expect(
+      service.fixedStartWindowProblem('radio-1', 7, { items }),
+    ).resolves.toBeNull();
+    await expect(
+      service.fixedStartWindowProblem('radio-1', 7, { scheduledAt: null }),
+    ).resolves.toBeNull();
+    expect(prisma.flightSequence.findMany).not.toHaveBeenCalled();
+  });
 });
 
 describe('FlightService cue normalization through the list boundary', () => {
@@ -998,6 +1079,7 @@ describe('FlightService tagged log generation', () => {
     const sequence = draft();
     prisma.flightSequence.findFirst.mockResolvedValue(sequence);
     mockedParseRules.mockReturnValue(rules);
+    mockedLabelIds.mockReturnValue(['a', 'b']);
     prisma.mediaLabel.findMany.mockResolvedValue([{ id: 'a', name: 'A' }]);
     prisma.song.findMany
       .mockResolvedValueOnce([{ id: 1 }])
@@ -1059,6 +1141,7 @@ describe('FlightService tagged log generation', () => {
     onTeamSeven(prisma, internals, scoped);
     prisma.flightSequence.findFirst.mockResolvedValue(draft());
     mockedParseRules.mockReturnValue(rules);
+    mockedLabelIds.mockReturnValue(['a', 'b']);
     mockedGenerate.mockReturnValue([
       { id: 'g', kind: 'playSong', songId: 1, clockOffsetSeconds: 0 },
     ]);
