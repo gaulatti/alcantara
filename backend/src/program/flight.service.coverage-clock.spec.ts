@@ -1040,13 +1040,15 @@ describe('FlightService tagged log generation', () => {
       },
       orderBy: { scheduledAt: 'desc' },
       take: 24,
-      select: { items: true },
+      select: { items: true, scheduledAt: true },
     });
     expect(mockedGenerate).toHaveBeenCalledWith(
       rules,
       [{ id: 1 }],
       [{ id: 'a', name: 'A' }],
       [10, 30],
+      // No artistWindowMinutes: no time-based history is read.
+      [],
     );
     expect(result).toEqual({ items: generated });
     expect(recorded).toHaveBeenCalledWith('generated');
