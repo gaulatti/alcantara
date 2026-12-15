@@ -176,7 +176,7 @@ jobs:
       # deployment contract tests run in Backend Deploy's test job before production.
       - name: Run backend unit tests
         if: *verify-code
-        run: pnpm --dir backend exec jest
+        run: pnpm --dir backend exec jest -c jest.unit.config.cjs
       - name: Build backend
         if: *verify-code
         run: pnpm --dir backend run build
