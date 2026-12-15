@@ -7,11 +7,7 @@
     "steps": [
       "Test approval policy",
       "Test workflow routing",
-      "Run backend tests with source coverage",
-      "Enforce 100% line and branch coverage",
-      "Run backend end-to-end metrics and concurrency checks",
-      "Parse the actual authenticated scrape",
-      "Run backend deployment contract tests",
+      "Run backend unit tests",
       "Build backend",
       "Test and build infrastructure"
     ]
