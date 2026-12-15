@@ -46,8 +46,18 @@ as active:
    after the next top of the hour.
 3. The private metrics endpoint reports a successful `database-backup` job and
    a recent last-success timestamp.
-4. Download one object into an isolated environment, decompress it, and perform
-   a PostgreSQL restore drill. Never restore over production.
+4. Run the restore drill on an isolated runner against a downloaded object:
+   `node backend/scripts/database-restore-drill.mjs --dump <object.sql.gz>
+   --status <status.json>`. `DATABASE_URL` must name a throwaway PostgreSQL on
+   a loopback host (`127.0.0.1`, `localhost` or `::1`); the script refuses any
+   other host before it reads the dump. It restores through `psql` with
+   `ON_ERROR_STOP=1`, runs `prisma migrate status`, and checks that `Program`,
+   `Song` and `AsRunRecord` (rows in the last 24 hours) are non-empty. It exits
+   0 on success and 1 on failure. The status file records `job`, `result`,
+   `stage` (the failing stage, or `complete`) and
+   `last_success_timestamp_seconds` on success only. The weekly scheduled run
+   and its failure issue await owner authorization. Never restore over
+   production.
 
 If a run fails, the process logs only the bounded stage (`prepare`, `dump`,
 `upload`, or `cleanup`) and retries naturally at the next hour. Use the
