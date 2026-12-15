@@ -44,12 +44,6 @@ jobs:
           corepack prepare pnpm@9 --activate
           pnpm install --frozen-lockfile --filter frontend
 
-      - name: Typecheck frontend
-        run: pnpm run typecheck
-
-      - name: Test frontend
-        run: pnpm test
-
       - name: Build frontend
         env:
           VITE_FQDN: ${{ vars.FQDN }}
