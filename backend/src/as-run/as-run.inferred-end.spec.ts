@@ -60,27 +60,40 @@ function memoryStore(songs: CatalogSong[]) {
     });
   const prisma = {
     asRunRecord: {
-      create: jest.fn(({ data }: { data: Omit<Row, 'id' | 'createdAt' | 'isInstant'> & { isInstant?: boolean } }) => {
-        if (
-          data.playbackRequestId !== null &&
-          rows.some(
-            (row) =>
-              row.programId === data.programId &&
-              row.playbackRequestId === data.playbackRequestId &&
-              row.state === data.state,
-          )
-        ) {
-          return Promise.reject(
-            new Prisma.PrismaClientKnownRequestError(
-              'Unique constraint failed',
-              { code: 'P2002', clientVersion: 'test' },
-            ),
-          );
-        }
-        const row: Row = { isInstant: false, ...data, id: rows.length + 1, createdAt: data.at };
-        rows.push(row);
-        return Promise.resolve(row);
-      }),
+      create: jest.fn(
+        ({
+          data,
+        }: {
+          data: Omit<Row, 'id' | 'createdAt' | 'isInstant'> & {
+            isInstant?: boolean;
+          };
+        }) => {
+          if (
+            data.playbackRequestId !== null &&
+            rows.some(
+              (row) =>
+                row.programId === data.programId &&
+                row.playbackRequestId === data.playbackRequestId &&
+                row.state === data.state,
+            )
+          ) {
+            return Promise.reject(
+              new Prisma.PrismaClientKnownRequestError(
+                'Unique constraint failed',
+                { code: 'P2002', clientVersion: 'test' },
+              ),
+            );
+          }
+          const row: Row = {
+            isInstant: false,
+            ...data,
+            id: rows.length + 1,
+            createdAt: data.at,
+          };
+          rows.push(row);
+          return Promise.resolve(row);
+        },
+      ),
       findFirst: jest.fn(({ where }: { where: Where }) =>
         Promise.resolve(rows.find((row) => matches(row, where)) ?? null),
       ),

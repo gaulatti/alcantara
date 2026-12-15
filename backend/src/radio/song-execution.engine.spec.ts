@@ -3508,19 +3508,35 @@ describe('SongExecutionEngine track events', () => {
         occurredAt: endedAt.toISOString(),
       } as never);
       await Promise.all(
-        Array.from((asRun as unknown as { recordChains: Map<string, Promise<void>> }).recordChains.values()),
+        Array.from(
+          (
+            asRun as unknown as { recordChains: Map<string, Promise<void>> }
+          ).recordChains.values(),
+        ),
       );
 
       expect(rows).toHaveLength(2);
-      expect(rows.map(({ state, at, playbackRequestId, isInstant, kind, durationSeconds: savedDuration, durationSource: savedSource }) => ({
-        state,
-        at,
-        playbackRequestId,
-        isInstant,
-        kind,
-        durationSeconds: savedDuration,
-        durationSource: savedSource,
-      }))).toEqual([
+      expect(
+        rows.map(
+          ({
+            state,
+            at,
+            playbackRequestId,
+            isInstant,
+            kind,
+            durationSeconds: savedDuration,
+            durationSource: savedSource,
+          }) => ({
+            state,
+            at,
+            playbackRequestId,
+            isInstant,
+            kind,
+            durationSeconds: savedDuration,
+            durationSource: savedSource,
+          }),
+        ),
+      ).toEqual([
         {
           state: 'started',
           at: startedAt,
