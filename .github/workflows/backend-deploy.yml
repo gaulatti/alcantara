@@ -52,7 +52,9 @@ jobs:
   # The backend deploy waits for the repository's own tests (gaulatti/alcantara#188): the unit
   # suite and the end-to-end specs that run standalone, against a migrated PostgreSQL. This is
   # separate from the Clouseau coverage gate, which it does not wait for.
-  test:
+  # Promotion (owner, 2026-12-14): the tests CI no longer runs (PostgreSQL, migrations,
+  # end-to-end) gate the production deploy here.
+  promotion:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -101,7 +103,7 @@ jobs:
           --testPathPatterns='metrics|media-label-concurrency|filler-persistence|deploy-candidate|as-run-actor-migration|external-sources|media-analysis-duration|radio-monitor|recording|app.e2e-spec|broadcast-destinations'
 
   build:
-    needs: [production-config-preflight, test]
+    needs: [production-config-preflight, promotion]
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -440,7 +442,7 @@ jobs:
   # (gaulatti/alcantara#487, after modoitaliano/spritz#48). github-script: no CLI, no secrets.
   notify-failure:
     if: failure() && github.ref == 'refs/heads/main'
-    needs: [production-config-preflight, test, build, deploy]
+    needs: [production-config-preflight, promotion, build, deploy]
     runs-on: ubuntu-latest
     permissions:
       contents: read
