@@ -32,6 +32,9 @@ export interface FlightRecipeUse {
   params: { songId?: number; artist?: string; labelId?: string | null };
 }
 
+/** A radio-log rule a song broke to be placed, recorded on its row (gaulatti/alcantara#923). */
+export type FlightCueBrokenRule = 'artistWindow' | 'artistSeparation';
+
 export interface FlightCue {
   isFiller?: boolean;
   /**
@@ -60,6 +63,8 @@ export interface FlightCue {
 
   // playSong only
   songId?: number;
+  // playSong only: the rule relaxed to place this song; absent when every rule held.
+  brokenRule?: FlightCueBrokenRule;
 
   // sceneUpdate only
   metadataPatch?: Record<string, unknown>;

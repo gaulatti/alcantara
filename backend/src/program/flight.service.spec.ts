@@ -1,4 +1,4 @@
-import { FlightService } from './flight.service';
+import { FlightService, normalizeFlightItems } from './flight.service';
 import { RadioMetricsService } from '../radio/radio-metrics.service';
 import { PrismaService } from '../prisma.service';
 import { ProgramService } from './program.service';
@@ -389,6 +389,41 @@ describe('FlightService tag generation and live log edits', () => {
       'alcantara_radio_log_transitions_total{result="generated"} 1',
     );
   });
+  it('counts timed instant duration when locating a prior play across the hour boundary', async () => {
+    const { service } = setup();
+    const scheduledAt = new Date('2026-12-14T12:00:00Z');
+    const previousPlays = await (service as any).previousPlaysOnAir(
+      {
+        song: {
+          findMany: jest
+            .fn()
+            .mockResolvedValue([
+              { id: 2, artist: 'Boundary Artist', durationMs: 180_000 },
+            ]),
+        },
+      },
+      [
+        {
+          scheduledAt: new Date(scheduledAt.getTime() - 60 * 60 * 1000),
+          items: [
+            {
+              id: 'instant',
+              kind: 'instant',
+              instantId: 7,
+              durationMs: 240_000,
+              clockOffsetSeconds: 3300,
+            },
+            { id: 'song', kind: 'playSong', songId: 2 },
+          ],
+        },
+      ],
+      scheduledAt,
+    );
+
+    expect(previousPlays).toEqual([
+      { artist: 'Boundary Artist', startSeconds: -60 },
+    ]);
+  });
   it('refuses generation for published logs, stale revisions, and programs without a radio leg', async () => {
     const { service, record, prisma, metrics } = setup();
     record.publishedAt = new Date();
@@ -767,4 +802,27 @@ it('marks scheduled runtimes interrupted on startup without replaying them or ch
   expect(metrics.render()).toContain(
     'alcantara_radio_log_transitions_total{result="interrupted"} 1',
   );
+});
+
+describe('normalizeFlightItems brokenRule (gaulatti/alcantara#923)', () => {
+  it('keeps a valid brokenRule on a playSong cue and drops an invalid one', () => {
+    const [kept, unknownRule, notAString] = normalizeFlightItems([
+      { id: 'a', kind: 'playSong', songId: 1, brokenRule: 'artistWindow' },
+      { id: 'b', kind: 'playSong', songId: 2, brokenRule: 'artistPriority' },
+      { id: 'c', kind: 'playSong', songId: 3, brokenRule: 7 },
+    ]);
+    expect(kept.brokenRule).toBe('artistWindow');
+    expect(unknownRule).not.toHaveProperty('brokenRule');
+    expect(notAString).not.toHaveProperty('brokenRule');
+    expect(
+      normalizeFlightItems([
+        {
+          id: 'd',
+          kind: 'playSong',
+          songId: 4,
+          brokenRule: 'artistSeparation',
+        },
+      ])[0].brokenRule,
+    ).toBe('artistSeparation');
+  });
 });

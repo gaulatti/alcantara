@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { artistKey } from '../artist-labels/artist-key';
-import type { FlightCue } from './flight.types';
+import type { FlightCue, FlightCueBrokenRule } from './flight.types';
 import { randomUUID } from 'node:crypto';
 
 /** A tagged music block. A slot with no kind is a song slot. */
@@ -36,6 +36,8 @@ export type RadioClockSlot =
 export interface RadioLogRules {
   slots: RadioClockSlot[];
   artistSeparation: number;
+  /** The same artist may not start again within this many minutes of an earlier play. Unset: off (gaulatti/alcantara#923). */
+  artistWindowMinutes?: number;
 }
 
 /** Return only tags used by song-producing slots; tagless slots ignore extra input fields. */
@@ -55,6 +57,11 @@ export interface TaggedSong {
   artist: string;
   durationMs: number | null;
   asset: { labels: { labelId: string; position: number }[] } | null;
+}
+/** An earlier play on air. `startSeconds` is relative to this block's start, negative for the prior hour. */
+export interface PreviousPlay {
+  artist: string;
+  startSeconds: number;
 }
 
 const SLOT_KINDS: ReadonlySet<unknown> = new Set([
@@ -81,6 +88,13 @@ export function parseRadioLogRules(value: unknown): RadioLogRules {
     throw new BadRequestException(
       'Artist separation must be 0-20 intervening songs',
     );
+  if (
+    rules.artistWindowMinutes !== undefined &&
+    (!Number.isInteger(rules.artistWindowMinutes) ||
+      rules.artistWindowMinutes < 1 ||
+      rules.artistWindowMinutes > 240)
+  )
+    throw new BadRequestException('Artist window must be 1-240 minutes');
   let count = 0;
   let fixed = -1;
   // Each slot is read as untrusted input until its kind and fields are checked.
@@ -151,14 +165,49 @@ export function generateRadioLog(
   songs: TaggedSong[],
   labels: { id: string; name: string }[],
   previousSongIds: number[],
+  previousPlays: PreviousPlay[] = [],
 ): FlightCue[] {
+  const windowSeconds =
+    rules.artistWindowMinutes === undefined
+      ? undefined
+      : rules.artistWindowMinutes * 60;
   const selected: TaggedSong[] = [];
   const used = new Set<number>();
   const items: FlightCue[] = [];
   const lastUse = new Map(previousSongIds.map((id, index) => [id, index]));
+  // Start times, in seconds from this block's start, of every play of each artist: earlier plays, then this log's picks.
+  const startsByArtist = new Map<string, number[]>();
+  const addStart = (artist: string, startSeconds: number) => {
+    const key = artistKey(artist);
+    const starts = startsByArtist.get(key);
+    if (starts) starts.push(startSeconds);
+    else startsByArtist.set(key, [startSeconds]);
+  };
+  for (const play of previousPlays) addStart(play.artist, play.startSeconds);
+  const inWindow = (song: TaggedSong, startSeconds: number) =>
+    windowSeconds !== undefined &&
+    (startsByArtist.get(artistKey(song.artist)) ?? []).some(
+      (other) => other <= startSeconds && startSeconds - other < windowSeconds,
+    );
+  // Relaxation order: strict; then the time window; then the count rule. Tags and no-repeat always hold.
+  const stages: {
+    brokenRule?: FlightCueBrokenRule;
+    window: boolean;
+    count: boolean;
+  }[] = [
+    { window: true, count: true },
+    ...(windowSeconds === undefined
+      ? []
+      : [{ brokenRule: 'artistWindow' as const, window: false, count: true }]),
+    { brokenRule: 'artistSeparation', window: false, count: false },
+  ];
+  // Where the next pick starts when no fixed offset applies: the previous pick's end.
+  let cursor = 0;
   for (const [blockIndex, slot] of rules.slots.entries()) {
     if (slot.kind === 'break') continue;
     if (slot.kind === 'instant') {
+      // A fixed instant advances the rundown timeline for a following unfixed song slot.
+      cursor = slot.clockOffsetSeconds;
       items.push({
         id: randomUUID(),
         kind: 'instant',
@@ -172,22 +221,31 @@ export function generateRadioLog(
       throw new BadRequestException(
         `Block ${blockIndex + 1}: tag no longer exists`,
       );
-    const pool = songs
-      .filter((song) =>
-        song.asset?.labels.some(
-          (membership) => membership.labelId === slot.labelId,
-        ),
-      )
-      .sort(
-        (left, right) =>
-          (lastUse.get(left.id) ?? -1) - (lastUse.get(right.id) ?? -1) ||
-          left.asset!.labels.find((tag) => tag.labelId === slot.labelId)!
-            .position -
-            right.asset!.labels.find((tag) => tag.labelId === slot.labelId)!
-              .position ||
-          left.id - right.id,
-      );
+    const tagged = songs.filter((song) =>
+      song.asset?.labels.some(
+        (membership) => membership.labelId === slot.labelId,
+      ),
+    );
+    // With the window set, a song with no duration has no place on the timeline, so it is left out.
+    const noDuration = tagged.filter((song) => song.durationMs === null).length;
+    const pool = (
+      windowSeconds === undefined
+        ? tagged
+        : tagged.filter((song) => song.durationMs !== null)
+    ).sort(
+      (left, right) =>
+        (lastUse.get(left.id) ?? -1) - (lastUse.get(right.id) ?? -1) ||
+        left.asset!.labels.find((tag) => tag.labelId === slot.labelId)!
+          .position -
+          right.asset!.labels.find((tag) => tag.labelId === slot.labelId)!
+            .position ||
+        left.id - right.id,
+    );
     for (let index = 0; index < slot.count; index++) {
+      const start =
+        index === 0 && slot.clockOffsetSeconds !== undefined
+          ? slot.clockOffsetSeconds
+          : cursor;
       const recentArtists = new Set(
         rules.artistSeparation === 0
           ? []
@@ -195,17 +253,33 @@ export function generateRadioLog(
               .slice(-rules.artistSeparation)
               .map((song) => artistKey(song.artist)),
       );
-      const song = pool.find(
-        (candidate) =>
-          !used.has(candidate.id) &&
-          !recentArtists.has(artistKey(candidate.artist)),
-      );
+      let song: TaggedSong | undefined;
+      let brokenRule: FlightCueBrokenRule | undefined;
+      for (const stage of stages) {
+        const recent = stage.count ? recentArtists : new Set<string>();
+        song = pool.find(
+          (candidate) =>
+            !used.has(candidate.id) &&
+            !recent.has(artistKey(candidate.artist)) &&
+            !(stage.window && inWindow(candidate, start)),
+        );
+        if (song) {
+          brokenRule = stage.brokenRule;
+          break;
+        }
+      }
       if (!song)
         throw new BadRequestException(
-          `Block ${blockIndex + 1} (${label.name}): not enough eligible songs for the count and artist separation. Change the tag, count, or rule.`,
+          `Block ${blockIndex + 1} (${label.name}): not enough eligible songs for the count and artist separation.${
+            windowSeconds === undefined
+              ? ''
+              : ` ${noDuration} song(s) with no duration were excluded by the artist window.`
+          } Change the tag, count, or rule.`,
         );
       used.add(song.id);
       selected.push(song);
+      addStart(song.artist, start);
+      cursor = start + (song.durationMs ?? 0) / 1000;
       items.push({
         id: randomUUID(),
         kind: 'playSong',
@@ -213,6 +287,7 @@ export function generateRadioLog(
         ...(index === 0 && slot.clockOffsetSeconds !== undefined
           ? { clockOffsetSeconds: slot.clockOffsetSeconds }
           : {}),
+        ...(brokenRule ? { brokenRule } : {}),
       });
     }
   }

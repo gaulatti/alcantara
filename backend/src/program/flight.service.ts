@@ -46,6 +46,7 @@ import {
   generateRadioLog,
   parseRadioLogRules,
   radioLogLabelIds,
+  type PreviousPlay,
 } from './radio-log-generator';
 import { fillRadioRundown, parseFillerRules } from './radio-rundown-filler';
 import { fixedStartWindowRefusal } from './fixed-start-window';
@@ -229,6 +230,12 @@ function normalizeFlightCue(value: unknown): FlightCue | null {
   const songId = normalizeOptionalNumber(value.songId);
   if (songId !== undefined) {
     cue.songId = songId;
+  }
+
+  // Only the two rules the generator can relax; anything else is dropped rather than saved.
+  const brokenRule = value.brokenRule;
+  if (brokenRule === 'artistWindow' || brokenRule === 'artistSeparation') {
+    cue.brokenRule = brokenRule;
   }
 
   const durationMs = normalizeOptionalNumber(value.durationMs);
@@ -765,7 +772,7 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
         },
         orderBy: { scheduledAt: 'desc' },
         take: 24,
-        select: { items: true },
+        select: { items: true, scheduledAt: true },
       }),
     ]);
     const previousSongIds = previous
@@ -775,11 +782,79 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
           cue.kind === 'playSong' && cue.songId ? [cue.songId] : [],
         ),
       );
-    const items = generateRadioLog(rules, songs, labels, previousSongIds);
+    const previousPlays =
+      rules.artistWindowMinutes === undefined
+        ? []
+        : await this.previousPlaysOnAir(songDb, previous, scheduledAt);
+    const items = generateRadioLog(
+      rules,
+      songs,
+      labels,
+      previousSongIds,
+      previousPlays,
+    );
     const preflight = await this.preflightClockItems(programId, items);
     if (!preflight.ready)
       throw new BadRequestException(preflight.issues.join('; '));
     return items;
+  }
+
+  /**
+   * Earlier plays on air, placed on the block's timeline (gaulatti/alcantara#923). Within a log a song starts at its
+   * fixed offset, or where the song before it ended. A play whose song row this program cannot see is skipped.
+   */
+  private async previousPlaysOnAir(
+    songDb: PrismaService | null,
+    logs: { items: unknown; scheduledAt: Date | null }[],
+    scheduledAt: Date,
+  ): Promise<PreviousPlay[]> {
+    const timed = logs.flatMap((log) =>
+      log.scheduledAt
+        ? [
+            {
+              offsetSeconds:
+                (log.scheduledAt.getTime() - scheduledAt.getTime()) / 1000,
+              cues: normalizeFlightItems(log.items),
+            },
+          ]
+        : [],
+    );
+    const songIds = [
+      ...new Set(
+        timed.flatMap(({ cues }) =>
+          cues.flatMap((cue) =>
+            cue.kind === 'playSong' && cue.songId ? [cue.songId] : [],
+          ),
+        ),
+      ),
+    ];
+    if (!songDb || songIds.length === 0) return [];
+    const rows = await songDb.song.findMany({
+      where: { id: { in: songIds } },
+      select: { id: true, artist: true, durationMs: true },
+    });
+    const songsById = new Map(rows.map((row) => [row.id, row]));
+    return timed.flatMap(({ offsetSeconds, cues }) => {
+      const plays: PreviousPlay[] = [];
+      let cursor = 0;
+      for (const cue of cues) {
+        const startSeconds = cue.clockOffsetSeconds ?? cursor;
+        if (cue.kind === 'playSong' && cue.songId) {
+          const song = songsById.get(cue.songId);
+          if (song)
+            plays.push({
+              artist: song.artist,
+              startSeconds: offsetSeconds + startSeconds,
+            });
+          cursor = startSeconds + (song?.durationMs ?? 0) / 1000;
+        } else {
+          // Timed instants occupy the same rundown timeline as songs. Ignoring
+          // them moves later songs earlier and can miss an artist-window clash.
+          cursor = startSeconds + (cue.durationMs ?? 0) / 1000;
+        }
+      }
+      return plays;
+    });
   }
 
   async fillRundown(
