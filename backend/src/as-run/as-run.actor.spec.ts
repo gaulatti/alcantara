@@ -108,7 +108,7 @@ function memoryStore(songs: CatalogSong[]) {
           }
           // The column defaults to NULL, as in the migration.
           const row: Row = {
-            isInstant: false,
+            ...{ isInstant: false },
             endReason: null,
             actorPrincipalId: null,
             actorVia: null,

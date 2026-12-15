@@ -2748,7 +2748,7 @@ function asRunStore() {
             );
           }
           const row: Row = {
-            isInstant: false,
+            ...{ isInstant: false },
             endReason: null,
             ...data,
             id: rows.length + 1,

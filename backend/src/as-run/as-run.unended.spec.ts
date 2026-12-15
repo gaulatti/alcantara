@@ -67,8 +67,8 @@ function table() {
             ),
           );
         const row: Row = {
-          isInstant: false,
-          createdAt: data.at,
+          ...{ isInstant: false },
+          ...{ createdAt: data.at },
           ...data,
           id: rows.length + 1,
         } as Row;

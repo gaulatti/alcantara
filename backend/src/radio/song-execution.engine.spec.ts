@@ -12,7 +12,6 @@ import type { PalazzoPlaybackState } from './palazzo-contract';
 import { SongSimilarityService } from './song-similarity.service';
 import { SIMILARITY_MODEL } from './song-similarity.utils';
 import { AsRunService } from '../as-run/as-run.service';
-import type { PrismaService } from '../prisma.service';
 
 function idleSnapshot(
   instanceId: string,
