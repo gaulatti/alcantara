@@ -22,6 +22,12 @@
   "src/operator-change/operator-change-recorder.ts": {
     "operatorChangeRecord": 1
   },
+  "src/presenters/presenter-auth.service.ts": {
+    "presenter": 1
+  },
+  "src/presenters/presenter.service.ts": {
+    "presenter": 4
+  },
   "src/program/flight.service.ts": {
     "instant": 1,
     "scene": 2

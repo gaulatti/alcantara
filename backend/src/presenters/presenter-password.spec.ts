@@ -6,6 +6,14 @@ import {
 } from './presenter-password';
 
 // gaulatti/alcantara#925: a test value only.
+// scrypt is wrapped so a test can make one derivation report an error.
+jest.mock('node:crypto', () => {
+  const actual =
+    jest.requireActual<typeof import('node:crypto')>('node:crypto');
+  return { ...actual, scrypt: jest.fn(actual.scrypt) };
+});
+const scryptMock = jest.requireMock<typeof import('node:crypto')>('node:crypto')
+  .scrypt as jest.Mock;
 const SENTINEL = 'sentinel-presenter-password-0001';
 
 describe('presenter password', () => {
@@ -51,6 +59,22 @@ describe('presenter password', () => {
     expect(isAcceptablePresenterPassword('è'.repeat(5))).toBe(false);
     expect(isAcceptablePresenterPassword(12345678901234)).toBe(false);
     expect(isAcceptablePresenterPassword(undefined)).toBe(false);
+  });
+
+  it('rejects, and never yields a hash or a match, when scrypt reports an error', async () => {
+    const failing = (...args: unknown[]) =>
+      (args[args.length - 1] as (error: Error | null) => void)(
+        new Error('scrypt failed'),
+      );
+    const stored = await hashPresenterPassword(SENTINEL);
+    scryptMock.mockImplementationOnce(failing);
+    await expect(hashPresenterPassword(SENTINEL)).rejects.toThrow(
+      'scrypt failed',
+    );
+    scryptMock.mockImplementationOnce(failing);
+    await expect(verifyPresenterPassword(SENTINEL, stored)).rejects.toThrow(
+      'scrypt failed',
+    );
   });
 
   it('builds the dummy hash that an unknown login verifies against', async () => {

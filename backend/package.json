@@ -23,7 +23,7 @@
     "lint:debt": "node --test test/lint-debt.test.mjs",
     "test": "jest",
     "pretest:coverage": "pnpm run prisma:generate",
-    "test:coverage": "jest --coverage --coverageProvider=v8 --coverageReporters=json --coverageDirectory=../coverage --collectCoverageFrom='**/*.(t|j)s' --collectCoverageFrom='!**/*.spec.ts' --collectCoverageFrom='!**/*.d.ts'",
+    "test:coverage": "jest --coverage --coverageProvider=v8 --coverageDirectory=../coverage --collectCoverageFrom='**/*.(t|j)s' --collectCoverageFrom='!**/*.spec.ts' --collectCoverageFrom='!**/*.d.ts'",
     "test:watch": "jest --watch",
     "test:cov": "pnpm run test:coverage-tooling && node scripts/run-source-coverage.cjs",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
@@ -114,6 +114,7 @@
       }
     },
     "coverageDirectory": "../coverage",
+    "coverageReporters": ["json", ["text", { "skipFull": true }]],
     "testEnvironment": "node",
     "coverageProvider": "babel"
   }

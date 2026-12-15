@@ -59,18 +59,12 @@ async function expectRedacted(promise: Promise<unknown>): Promise<unknown> {
 
 describe('POST /radio/live-source/auth', () => {
   it('is public to the session guard and is answered with 200 by default', () => {
-    expect(
-      Reflect.getMetadata(
-        IS_PUBLIC_KEY,
-        LiveSourceAuthController.prototype.authorize,
-      ),
-    ).toBe(true);
-    expect(
-      Reflect.getMetadata(
-        '__httpCode__',
-        LiveSourceAuthController.prototype.authorize,
-      ),
-    ).toBe(200);
+    const handler: unknown = Reflect.get(
+      LiveSourceAuthController.prototype,
+      'authorize',
+    );
+    expect(Reflect.getMetadata(IS_PUBLIC_KEY, handler as object)).toBe(true);
+    expect(Reflect.getMetadata('__httpCode__', handler as object)).toBe(200);
   });
 
   it('answers 503 and never allows when the credential is unset or blank', async () => {

@@ -123,6 +123,57 @@ describe('placeCommercialBreaks (gaulatti/alcantara#922)', () => {
     ]);
   });
 
+  it('adds nothing to a break whose existing placements already break separation', () => {
+    const fresh = campaign(5, { advertiserId: 5, category: 'travel' });
+    const existing = (
+      breakId: number,
+      position: number,
+      campaignId: number,
+      advertiserId: number,
+    ) => ({
+      breakId,
+      position,
+      campaignId,
+      advertiserId,
+      category: 'auto',
+      durationSeconds: 15,
+    });
+
+    const placements = placeCommercialBreaks({
+      day: DAY,
+      breaks: breaks(2, 120),
+      campaigns: [fresh],
+      existingPlacements: [
+        // Break 1: two auto advertisers already share it, so it stays untouched.
+        existing(1, 0, 1, 1),
+        existing(1, 1, 2, 2),
+        // Break 2: one auto advertiser twice is no conflict, so it is still filled.
+        existing(2, 0, 3, 3),
+        existing(2, 1, 4, 3),
+      ],
+    });
+
+    expect(placements).toEqual([
+      { breakId: 2, position: 2, campaignId: 5, spotId: 50 },
+    ]);
+  });
+
+  it('lets the advertiser already holding a category add another campaign', () => {
+    const holder = campaign(1, { advertiserId: 7, category: 'auto' });
+    const sameAdvertiser = campaign(2, { advertiserId: 7, category: 'auto' });
+
+    expect(
+      placeCommercialBreaks({
+        day: DAY,
+        breaks: breaks(1, 60),
+        campaigns: [holder, sameAdvertiser],
+      }),
+    ).toEqual([
+      { breakId: 1, position: 0, campaignId: 1, spotId: 10 },
+      { breakId: 1, position: 1, campaignId: 2, spotId: 20 },
+    ]);
+  });
+
   it('stops a campaign at its cap across breaks in one run', () => {
     const limited = campaign(1, { spotsPerDay: 2 });
 

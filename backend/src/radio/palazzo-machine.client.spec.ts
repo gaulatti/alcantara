@@ -391,7 +391,7 @@ describe('PalazzoMachineClient', () => {
   it('serialises the instant gainDb with the volume, and no gainDb key when there is none', async () => {
     const sent: string[] = [];
     const fetchImpl = jest.fn((url: string, init: RequestInit) => {
-      sent.push(String(init.body));
+      sent.push(init.body as string);
       return Promise.resolve(
         Response.json({ ok: true, playbackRequestId: 'instant-1' }),
       );

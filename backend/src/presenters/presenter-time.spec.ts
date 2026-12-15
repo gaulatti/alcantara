@@ -26,6 +26,27 @@ describe('presenter windows in program time', () => {
     expect(localWeekdayAndMinute(new Date(), 'Not/AZone')).toBeNull();
   });
 
+  it('returns null when the runtime reports no weekday or a non-numeric time (fail closed)', () => {
+    const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+    try {
+      for (const parts of [
+        {},
+        { weekday: 'Mon', hour: 'x', minute: '30' },
+        { weekday: 'Mon', hour: '10', minute: 'x' },
+      ]) {
+        spy.mockReturnValueOnce(
+          Object.entries(parts).map(([type, value]) => ({
+            type,
+            value,
+          })) as never,
+        );
+        expect(localWeekdayAndMinute(new Date(), 'UTC')).toBeNull();
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('includes the start and excludes the end, on the same weekday only', () => {
     const window = { dayOfWeek: 1, startMinute: 600, endMinute: 660 };
     expect(windowContains(window, { dayOfWeek: 1, minute: 600 })).toBe(true);

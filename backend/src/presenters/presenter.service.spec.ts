@@ -45,8 +45,8 @@ function makePrisma() {
     radioDaypartGrid: {
       findMany: jest.fn().mockResolvedValue([{ programStateId: 7 }]),
     },
-    $transaction: jest.fn(async (callback: (client: unknown) => unknown) =>
-      callback(prisma),
+    $transaction: jest.fn((callback: (client: unknown) => unknown) =>
+      Promise.resolve(callback(prisma)),
     ),
   };
   return prisma;
@@ -80,10 +80,12 @@ describe('PresenterService', () => {
   });
 
   it('create stores a salted scrypt hash and returns passwordSet, never the password', async () => {
-    prisma.presenter.create.mockImplementation(async ({ data }) => {
+    prisma.presenter.create.mockImplementation(({ data }) => {
       expect(data.passwordHash).toMatch(/^scrypt\$/);
       expect(JSON.stringify(data)).not.toContain(SENTINEL);
-      return row({ passwordHash: data.passwordHash, windows: [] });
+      return Promise.resolve(
+        row({ passwordHash: data.passwordHash, windows: [] }),
+      );
     });
     const result = await service.create({
       login: 'Ada',
@@ -220,9 +222,11 @@ describe('PresenterService', () => {
 
   it('update with a new password rehashes it and never returns it', async () => {
     prisma.presenter.findUnique.mockResolvedValueOnce(row());
-    prisma.presenter.update.mockImplementation(async ({ data }) => {
+    prisma.presenter.update.mockImplementation(({ data }) => {
       expect(JSON.stringify(data)).not.toContain(SENTINEL);
-      return row({ passwordHash: data.passwordHash, name: 'Renamed' });
+      return Promise.resolve(
+        row({ passwordHash: data.passwordHash, name: 'Renamed' }),
+      );
     });
     const result = await service.update(4, {
       name: 'Renamed',
@@ -249,11 +253,15 @@ describe('PresenterService', () => {
       .fn()
       .mockResolvedValue(row({ windows: [] }));
     prisma.$transaction.mockImplementationOnce(
-      async (callback: (client: unknown) => unknown) =>
-        callback({
-          presenterWindow: prisma.presenterWindow,
-          presenter: { findUniqueOrThrow: prisma.presenter.findUniqueOrThrow },
-        }),
+      (callback: (client: unknown) => unknown) =>
+        Promise.resolve(
+          callback({
+            presenterWindow: prisma.presenterWindow,
+            presenter: {
+              findUniqueOrThrow: prisma.presenter.findUniqueOrThrow,
+            },
+          }),
+        ),
     );
     const result = await service.replaceWindows(4, 7, {
       windows: [{ dayOfWeek: 2, startMinute: 0, endMinute: 60 }],
@@ -336,8 +344,10 @@ describe('PresenterService edge paths', () => {
 
   it('update sets active and anyTime, and returns passwordSet without the hash', async () => {
     prisma.presenter.findUnique.mockResolvedValueOnce(row());
-    prisma.presenter.update.mockImplementation(async ({ data }) =>
-      row({ active: data.active, anyTime: data.anyTime, windows: [] }),
+    prisma.presenter.update.mockImplementation(({ data }) =>
+      Promise.resolve(
+        row({ active: data.active, anyTime: data.anyTime, windows: [] }),
+      ),
     );
     const result = await service.update(4, {
       active: false,
@@ -368,6 +378,94 @@ describe('PresenterService edge paths', () => {
     });
     const error = await expectRedacted(attempt);
     expect(error).toBeInstanceOf(ConflictException);
+  });
+
+  it('update rethrows a failure that is not a duplicate login', async () => {
+    prisma.presenter.findUnique.mockResolvedValueOnce(row());
+    prisma.presenter.update.mockRejectedValueOnce(new Error('connection lost'));
+    const error = await expectRedacted(
+      service.update(4, { name: 'Renamed', password: SENTINEL }),
+    );
+    expect(error).not.toBeInstanceOf(ConflictException);
+    expect((error as Error).message).toBe('connection lost');
+  });
+
+  it('rethrows a non-object or null failure as is, never as a conflict', async () => {
+    prisma.presenter.create.mockRejectedValueOnce('socket closed');
+    await expect(
+      service.create({ login: 'ada', name: 'Ada', password: SENTINEL }),
+    ).rejects.toBe('socket closed');
+    prisma.presenter.findUnique.mockResolvedValueOnce(row());
+    prisma.presenter.update.mockRejectedValueOnce(null);
+    await expect(service.update(4, { name: 'Renamed' })).rejects.toBeNull();
+  });
+
+  it('create takes explicit active and anyTime flags', async () => {
+    prisma.presenter.create.mockResolvedValue(row({ windows: [] }));
+    await service.create({
+      login: 'ada',
+      name: 'Ada Presenter',
+      password: SENTINEL,
+      active: false,
+      anyTime: true,
+      teamId: null,
+    });
+    expect(prisma.presenter.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          active: false,
+          anyTime: true,
+          teamId: null,
+        }),
+      }),
+    );
+  });
+
+  it('create rejects malformed fields by name without echoing them', async () => {
+    const cases: Array<[unknown, string]> = [
+      [{ login: 42, name: 'x', password: SENTINEL }, 'login must be'],
+      [{ login: 'ada', name: 42, password: SENTINEL }, 'name must be'],
+      [
+        { login: 'ada', name: 'x'.repeat(121), password: SENTINEL },
+        'name must be',
+      ],
+      [
+        { login: 'ada', name: 'x', password: SENTINEL, teamId: 1.5 },
+        'teamId must be',
+      ],
+      [
+        { login: 'ada', name: 'x', password: SENTINEL, teamId: 0 },
+        'teamId must be',
+      ],
+      [
+        { login: 'ada', name: 'x', password: SENTINEL, anyTime: SENTINEL },
+        'anyTime must be true or false',
+      ],
+      [[], 'body must be an object'],
+      [SENTINEL, 'body must be an object'],
+    ];
+    for (const [input, message] of cases) {
+      const error = await service
+        .create(input)
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect((error as Error).message).toContain(message);
+      expect((error as Error).message).not.toContain(SENTINEL);
+    }
+    expect(prisma.presenter.create).not.toHaveBeenCalled();
+  });
+
+  it('replaceWindows with no windows clears the program and creates none', async () => {
+    prisma.presenter.findUnique.mockResolvedValueOnce(row());
+    prisma.presenter.findUniqueOrThrow.mockResolvedValueOnce(
+      row({ windows: [] }),
+    );
+    const result = await service.replaceWindows(4, 7, { windows: [] });
+    expect(prisma.presenterWindow.deleteMany).toHaveBeenCalledWith({
+      where: { presenterId: 4, programStateId: 7 },
+    });
+    expect(prisma.presenterWindow.createMany).not.toHaveBeenCalled();
+    expect(result.windows).toEqual([]);
   });
 
   it('update rejects a non-boolean flag without echoing it', async () => {

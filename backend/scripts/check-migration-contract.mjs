@@ -27,6 +27,42 @@ function git(args) {
   return result.stdout;
 }
 
+function isAncestorOfHead(base) {
+  const result = spawnSync('git', ['merge-base', '--is-ancestor', base, 'HEAD'], {
+    encoding: 'utf8',
+  });
+  if (result.error) throw result.error;
+  if (result.status === 0) return true;
+  if (result.status === 1) return false;
+  throw new Error(
+    result.stderr.trim() ||
+      `git merge-base --is-ancestor ${base} HEAD failed`,
+  );
+}
+
+function addedMigrationPaths(base) {
+  // A force-with-lease landing can leave the base commit off HEAD's history,
+  // so `base...HEAD` has no merge base. Diff the fetched base directly then.
+  let range = [`${base}...HEAD`];
+  if (!isAncestorOfHead(base)) {
+    console.log(
+      `migration contract check: ${base} is not an ancestor of HEAD; diffing ${base} directly against HEAD`,
+    );
+    range = [base, 'HEAD'];
+  }
+  return git([
+    'diff',
+    '--name-only',
+    '--diff-filter=A',
+    ...range,
+    '--',
+    MIGRATIONS_PATH,
+  ])
+    .trim()
+    .split('\n')
+    .filter(Boolean);
+}
+
 function scanSql(sql) {
   let code = '';
   const lineComments = [];
@@ -89,17 +125,7 @@ export function checkMigrationContracts(base) {
   let added;
   let baseFolders;
   try {
-    added = git([
-      'diff',
-      '--name-only',
-      '--diff-filter=A',
-      `${base}...HEAD`,
-      '--',
-      MIGRATIONS_PATH,
-    ])
-      .trim()
-      .split('\n')
-      .filter(Boolean);
+    added = addedMigrationPaths(base);
     baseFolders = git([
       'ls-tree',
       '--name-only',

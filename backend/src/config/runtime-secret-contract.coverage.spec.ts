@@ -39,6 +39,7 @@ describe('runtime secret contract', () => {
     expect(ALLOWLISTED_OPTIONAL_SECRET_KEYS).toEqual([
       'programTemplateOrigins',
       'POMPEII_ACCESS_CREDENTIAL',
+      'liveSourceAuthCredential',
     ]);
     expect(Object.isFrozen(ALLOWLISTED_OPTIONAL_SECRET_KEYS)).toBe(true);
   });

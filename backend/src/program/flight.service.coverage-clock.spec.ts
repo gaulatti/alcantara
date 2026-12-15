@@ -11,7 +11,12 @@ import { fillRadioRundown, parseFillerRules } from './radio-rundown-filler';
 import './flight.types';
 import { noRecorder } from '../operator-change/operator-change-recorder.testing';
 
-jest.mock('./radio-log-generator');
+// radioLogLabelIds stays real: the service derives the label query from the parsed rules with it.
+jest.mock('./radio-log-generator', () => ({
+  ...jest.requireActual<object>('./radio-log-generator'),
+  generateRadioLog: jest.fn(),
+  parseRadioLogRules: jest.fn(),
+}));
 jest.mock('./radio-rundown-filler');
 
 const mockedParseRules = parseRadioLogRules as jest.Mock;
