@@ -118,23 +118,6 @@ jobs:
           fi
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           node backend/scripts/check-migration-contract.mjs "$BASE_SHA"
-      - name: Start PostgreSQL for migration and metrics checks
-        if: *verify-code
-        run: |
-          docker run --detach --name alcantara-ci-postgres \
-            --env POSTGRES_DB=alcantara_ci \
-            --env POSTGRES_USER=alcantara \
-            --env POSTGRES_PASSWORD=alcantara-ci-password \
-            --publish 127.0.0.1:5432:5432 \
-            --health-cmd "pg_isready -U alcantara -d alcantara_ci" \
-            --health-interval 5s --health-timeout 5s --health-retries 12 \
-            pgvector/pgvector:pg17
-          for attempt in $(seq 1 30); do
-            test "$(docker inspect --format '{{.State.Health.Status}}' alcantara-ci-postgres)" = healthy && exit 0
-            sleep 2
-          done
-          docker logs alcantara-ci-postgres
-          exit 1
       - name: Set up Python for frozen shared tests
         if: *verify-code
         uses: actions/setup-python@v5
@@ -153,13 +136,9 @@ jobs:
         run: |
           npm ci --prefix .github/tests --ignore-scripts --no-audit --no-fund
           npm test --prefix .github/tests
-      - name: Generate the Prisma client and apply migrations
+      - name: Generate the Prisma client
         if: *verify-code
-        env:
-          DATABASE_URL: postgresql://alcantara:alcantara-ci-password@127.0.0.1:5432/alcantara_ci?schema=public
-        run: |
-          pnpm --dir backend run prisma:generate
-          pnpm --dir backend run db:migrate:prisma
+        run: pnpm --dir backend run prisma:generate
       - name: Typecheck backend source and specs
         if: *verify-code
         run: pnpm --dir backend exec tsc --noEmit -p tsconfig.json
@@ -191,37 +170,13 @@ jobs:
             "$bin/$tool" -hide_banner -version | sed -n 1p
           done
           echo "$bin" >> "$GITHUB_PATH"
-      - name: Run backend tests with source coverage
+      # Quick CI only (owner, 2026-12-14: "CI should be quick unit tests with mocked
+      # dependencies. Not even loading database."). Without DATABASE_URL the PostgreSQL
+      # integration and migration specs skip; they, the end-to-end metrics checks and the
+      # deployment contract tests run in Backend Deploy's test job before production.
+      - name: Run backend unit tests
         if: *verify-code
-        id: coverage
-        # gaulatti/alcantara#82: the PostgreSQL integration and migration specs (and the ffmpeg
-        # fixtures) skip without these, so the coverage run must see the CI database.
-        env:
-          DATABASE_URL: postgresql://alcantara:alcantara-ci-password@127.0.0.1:5432/alcantara_ci?schema=public
-          ALCANTARA_MIGRATION_TEST_DATABASE_URL: postgresql://alcantara:alcantara-ci-password@127.0.0.1:5432/alcantara_ci?schema=public
-        run: pnpm --dir backend run test:coverage
-      - name: Enforce 100% line and branch coverage
-        if: *verify-code
-        uses: ./.clouseau-ci
-        with:
-          operation: coverage
-          coverage-format: istanbul
-          coverage-report: backend/coverage/coverage-final.json
-          source-directory: backend/src
-      - name: Run backend end-to-end metrics and concurrency checks
-        if: *verify-code
-        env:
-          DATABASE_URL: postgresql://alcantara:alcantara-ci-password@127.0.0.1:5432/alcantara_ci?schema=public
-          METRICS_SCRAPE_OUTPUT: /tmp/alcantara.prom
-        run: pnpm --dir backend exec jest --config ./test/jest-e2e.json --runInBand --testPathPatterns='metrics|media-label-concurrency|filler-persistence|deploy-candidate|as-run-actor-migration|external-sources|media-analysis-duration|radio-monitor|recording|app.e2e-spec|broadcast-destinations'
-      - name: Parse the actual authenticated scrape
-        if: *verify-code
-        run: |
-          test -s /tmp/alcantara.prom
-          docker run --rm -i --entrypoint /bin/promtool prom/prometheus:v3.9.0 check metrics < /tmp/alcantara.prom
-      - name: Run backend deployment contract tests
-        if: *verify-code
-        run: pnpm --dir backend run test:deployment
+        run: pnpm --dir backend exec jest
       - name: Build backend
         if: *verify-code
         run: pnpm --dir backend run build
