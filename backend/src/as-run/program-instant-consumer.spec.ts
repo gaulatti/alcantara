@@ -2,7 +2,7 @@ import { ProgramService } from '../program/program.service';
 
 describe('program playing track instant events', () => {
   it('ignores instant starts and ends without queuing playing track updates', () => {
-    const service = Object.create(ProgramService.prototype) as any;
+    const service = Object.create(ProgramService.prototype);
     service.trackEventChains = new Map();
     service.normalizeProgramId = jest.fn((id: string) => id);
     service.applyTrackEvent = jest.fn();
