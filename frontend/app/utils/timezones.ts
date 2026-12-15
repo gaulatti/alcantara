@@ -53,6 +53,9 @@ function getCityLabel(timezone: string): string {
 }
 
 function getOffsetLabel(timezone: string, date: Date): string {
+  // UTC's offset is always zero; ICU labels it "GMT" on some versions and "UTC" on others, so name it GMT+0 directly.
+  if (timezone === 'UTC') return 'GMT+0';
+
   try {
     const parts = new Intl.DateTimeFormat('en-US', {
       timeZone: timezone,
