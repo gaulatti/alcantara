@@ -195,6 +195,34 @@ export class AsRunService implements OnModuleInit, OnModuleDestroy {
       typeof event.playbackRequestId === 'string' && event.playbackRequestId
         ? event.playbackRequestId
         : null;
+    const isInstant = event.isInstant === true;
+    let durationSeconds =
+      isInstant &&
+      typeof event.durationSeconds === 'number' &&
+      Number.isFinite(event.durationSeconds)
+        ? event.durationSeconds
+        : null;
+    let durationSource = durationSeconds !== null ? 'palazzo' : null;
+    if (
+      isInstant &&
+      state === 'ended' &&
+      durationSeconds === null &&
+      playbackRequestId
+    ) {
+      const started = await this.prisma.asRunRecord.findFirst({
+        where: {
+          programId: event.programId,
+          playbackRequestId,
+          state: 'started',
+          isInstant: true,
+        },
+        select: { at: true },
+      });
+      if (started && at.getTime() >= started.at.getTime()) {
+        durationSeconds = (at.getTime() - started.at.getTime()) / 1000;
+        durationSource = 'interval';
+      }
+    }
 
     // One record per play and state: a late real end after an inferred one
     // (or any repeated event) must not become a second performance.
@@ -251,6 +279,14 @@ export class AsRunService implements OnModuleInit, OnModuleDestroy {
           state,
           at,
           playbackRequestId,
+          ...(isInstant
+            ? {
+                isInstant: true,
+                kind: event.kind ?? null,
+                durationSeconds,
+                durationSource,
+              }
+            : {}),
           inferred,
           reviewFlag,
           // Omitted rather than null when absent: the column defaults to NULL.
@@ -274,7 +310,7 @@ export class AsRunService implements OnModuleInit, OnModuleDestroy {
       this.radioMetrics?.recordRadioLogResult('completed');
       // #241: closing an earlier unended play never fails the real end, nor the
       // engine's handling of it. A failure is logged by its class and counted.
-      if (playbackRequestId)
+      if (playbackRequestId && !isInstant)
         await this.closeUnendedEarlierPlays(
           event.programId,
           playbackRequestId,
@@ -315,6 +351,8 @@ export class AsRunService implements OnModuleInit, OnModuleDestroy {
       where: {
         programId,
         state: 'started',
+        // Instants overlap songs; they neither need song cleanup nor bound it.
+        isInstant: false,
         playbackRequestId: { not: null },
         at: {
           lt: endedStart.at,
@@ -575,6 +613,7 @@ export class AsRunService implements OnModuleInit, OnModuleDestroy {
     return this.prisma.asRunRecord.count({
       where: {
         programId,
+        isInstant: false,
         // exportWindow always sets `from` (#237), so the window always applies.
         at: atFilter,
         ...(soundExchange ? { state: 'ended' } : {}),
@@ -620,6 +659,7 @@ export class AsRunService implements OnModuleInit, OnModuleDestroy {
     // #237: read in pages, resolving each page's songs once.
     for await (const records of this.recordPages({
       programId,
+      isInstant: false,
       ...(from || to ? { at: atFilter } : {}),
     })) {
       const missing = Array.from(
@@ -796,6 +836,7 @@ export class AsRunService implements OnModuleInit, OnModuleDestroy {
     for await (const page of this.recordPages({
       programId,
       state: 'ended',
+      isInstant: false,
       ...(from || to ? { at: atFilter } : {}),
       ...(inferred === 'include' ? {} : { inferred: inferred === 'only' }),
     })) {

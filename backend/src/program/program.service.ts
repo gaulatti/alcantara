@@ -347,6 +347,7 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
    * it ends the song on air. Each change is one `playing_track_update`.
    */
   private handleTrackEvent(event: SongEngineTrackEvent): void {
+    if (event.isInstant) return;
     const programId = this.normalizeProgramId(event.programId);
     const previous = this.trackEventChains.get(programId) ?? Promise.resolve();
     this.trackEventChains.set(

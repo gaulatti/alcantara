@@ -6,6 +6,10 @@ export interface AsRunTrackEvent {
   artist: string | null;
   url: string | null;
   at: Date;
+  instantId?: string;
+  durationSeconds?: number;
+  kind?: AsRunInstantKind;
+  isInstant?: boolean;
   /** True on an end the engine inferred because the real end never arrived. */
   inferred?: boolean;
   /** Why the engine itself ended a started play; absent on Palazzo's own ends. */
@@ -19,6 +23,8 @@ export interface AsRunTrackEvent {
   actorVia?: string | null;
   actorClient?: string | null;
 }
+
+export type AsRunInstantKind = 'song_intro' | 'bumper' | 'instant';
 
 export const AS_RUN_ACTOR_VIAS: readonly string[] = ['console', 'mcp'];
 

@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { AsRunService } from './as-run.service';
+import type { AsRunTrackEvent } from './as-run.types';
 import { RadioMetricsService } from '../radio/radio-metrics.service';
 import type { PrismaService } from '../prisma.service';
 
@@ -12,6 +13,8 @@ type Row = {
   songId: number | null;
   assetId: string | null;
   state: string;
+  isInstant: boolean;
+  createdAt: Date;
   at: Date;
   playbackRequestId: string | null;
   inferred: boolean;
@@ -64,6 +67,8 @@ function table() {
             ),
           );
         const row: Row = {
+          isInstant: false,
+          createdAt: data.at,
           ...data,
           id: rows.length + 1,
         } as Row;
@@ -74,6 +79,9 @@ function table() {
         Promise.resolve(
           ordered(rows.filter((r) => matches(r, where)))[0] ?? null,
         ),
+      ),
+      count: jest.fn(({ where }: { where: Record<string, unknown> }) =>
+        Promise.resolve(rows.filter((r) => matches(r, where)).length),
       ),
       findMany: jest.fn(({ where }: { where: Record<string, unknown> }) =>
         Promise.resolve(ordered(rows.filter((r) => matches(r, where)))),
@@ -107,6 +115,7 @@ describe('as-run plays whose end never arrived (#241)', () => {
       type: 'track.started' | 'track.ended',
       id: string,
       at: string,
+      extra: Partial<AsRunTrackEvent> = {},
     ) =>
       service.handleTrackEvent({
         programId: 'p',
@@ -116,7 +125,8 @@ describe('as-run plays whose end never arrived (#241)', () => {
         title: null,
         artist: null,
         url: null,
-      } as never);
+        ...extra,
+      });
     const endOf = (id: string) =>
       store.rows.find((r) => r.playbackRequestId === id && r.state === 'ended');
     return { store, metrics, service, warn, event, endOf };
@@ -174,6 +184,100 @@ describe('as-run plays whose end never arrived (#241)', () => {
       reviewFlag: 'unended',
     });
     expect(s.endOf('INHERITED')).toMatchObject({ inferred: false });
+  });
+
+  it.each([undefined, 150])(
+    'keeps an open instant out of song cleanup and preserves its real end (Palazzo duration %s)',
+    async (durationSeconds) => {
+      const baseline = setup();
+      await baseline.event('track.started', 'SONG', '08:01:00');
+      await baseline.event('track.ended', 'SONG', '08:02:00');
+      const s = setup();
+      const instant = {
+        isInstant: true,
+        kind: 'bumper' as const,
+        durationSeconds,
+      };
+      await s.event('track.started', 'INSTANT', '08:00:00', instant);
+      await s.event('track.started', 'SONG', '08:01:00');
+      await s.event('track.ended', 'SONG', '08:02:00');
+
+      expect(s.endOf('INSTANT')).toBeUndefined();
+      const from = t('08:00:00');
+      const to = t('09:00:00');
+      const query = {
+        format: 'soundexchange',
+        from: from.toISOString(),
+        to: to.toISOString(),
+      };
+      const expectedExport = await baseline.service.exportSoundExchange(
+        'p',
+        from,
+        to,
+      );
+      expect(await baseline.service.countExportRows('p', query)).toBe(1);
+      expect(await s.service.exportSoundExchange('p', from, to)).toBe(
+        expectedExport,
+      );
+      expect(await s.service.countExportRows('p', query)).toBe(1);
+
+      await expect(
+        s.event('track.ended', 'INSTANT', '08:03:00', instant),
+      ).resolves.toMatchObject({
+        state: 'ended',
+        isInstant: true,
+        kind: 'bumper',
+        durationSeconds: durationSeconds ?? 180,
+        durationSource: durationSeconds === undefined ? 'interval' : 'palazzo',
+        inferred: false,
+        reviewFlag: null,
+      });
+      expect(
+        s.store.rows.filter((r) => r.playbackRequestId === 'INSTANT'),
+      ).toHaveLength(2);
+      expect(await s.service.exportSoundExchange('p', from, to)).toBe(
+        expectedExport,
+      );
+      expect(await s.service.countExportRows('p', query)).toBe(1);
+      expect(
+        await s.service.countExportRows('p', { ...query, format: 'csv' }),
+      ).toBe(2);
+      expect(s.warn).not.toHaveBeenCalled();
+      expect(s.metrics.render()).toMatch(
+        /alcantara_radio_log_transitions_total\{result="unended-closed"\} 0/,
+      );
+    },
+  );
+
+  it('ignores a completed instant when choosing the next song boundary for an unended song', async () => {
+    const s = setup();
+    await s.event('track.started', 'A', '08:00:00');
+    const instant = { isInstant: true, kind: 'song_intro' as const };
+    await s.event('track.started', 'INSTANT', '08:01:00', instant);
+    await s.event('track.ended', 'INSTANT', '08:01:05', instant);
+    expect(s.endOf('A')).toBeUndefined();
+    await s.event('track.started', 'B', '08:02:00');
+    await s.event('track.ended', 'B', '08:05:00');
+
+    expect(s.endOf('A')).toMatchObject({
+      at: t('08:02:00'),
+      isInstant: false,
+      inferred: true,
+      reviewFlag: 'unended',
+    });
+    expect(s.endOf('INSTANT')).toMatchObject({
+      at: t('08:01:05'),
+      isInstant: true,
+      kind: 'song_intro',
+      durationSeconds: 5,
+      durationSource: 'interval',
+      inferred: false,
+      reviewFlag: null,
+    });
+    expect(s.warn).toHaveBeenCalledTimes(1);
+    expect(s.metrics.render()).toMatch(
+      /alcantara_radio_log_transitions_total\{result="unended-closed"\} 1/,
+    );
   });
 
   it('leaves a crossfaded predecessor alone: it ends before the next does', async () => {

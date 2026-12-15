@@ -32,6 +32,7 @@ type Row = {
   songId: number | null;
   assetId: string | null;
   state: string;
+  isInstant: boolean;
   at: Date;
   createdAt: Date;
   playbackRequestId: string | null;
@@ -107,6 +108,7 @@ function memoryStore(songs: CatalogSong[]) {
           }
           // The column defaults to NULL, as in the migration.
           const row: Row = {
+            isInstant: false,
             endReason: null,
             actorPrincipalId: null,
             actorVia: null,

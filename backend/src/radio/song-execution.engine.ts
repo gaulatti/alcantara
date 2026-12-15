@@ -621,6 +621,10 @@ export type SongEngineTrackEvent = {
    * stop-reason label.
    */
   endReason?: SongEngineEndReason;
+  instantId?: string;
+  durationSeconds?: number;
+  kind?: 'song_intro' | 'bumper' | 'instant';
+  isInstant?: boolean;
 } & Partial<ActorFields>;
 
 /**
@@ -2627,7 +2631,13 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
         }
       | {
           type: 'instant.started' | 'instant.ended';
-          data: { playbackId: string; programId?: string | null };
+          data: {
+            playbackId: string;
+            programId?: string | null;
+            instantId?: string;
+            durationSeconds?: number;
+            kind?: 'song_intro' | 'bumper' | 'instant';
+          };
         },
   ): void {
     // Palazzo's own time for the event, so a replay after a reconnect keeps the real intervals.
@@ -2644,10 +2654,26 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
     }
 
     if (event.type === 'instant.started') {
+      const instantData = event.data;
+      const startedAt = Number.isFinite(palazzoAt) ? palazzoAt : Date.now();
+      this.emitInstantTrackEvent(
+        programId,
+        'track.started',
+        instantData,
+        startedAt,
+      );
       this.handleInstantStarted(programId, state, event.data.playbackId);
       return;
     }
     if (event.type === 'instant.ended') {
+      const instantData = event.data;
+      const endedAt = Number.isFinite(palazzoAt) ? palazzoAt : Date.now();
+      this.emitInstantTrackEvent(
+        programId,
+        'track.ended',
+        instantData,
+        endedAt,
+      );
       if (state.announcedSpotOnAir?.playbackId === event.data.playbackId) {
         state.announcedSpotOnAir = null;
         if (state.activeSong)
@@ -2779,6 +2805,41 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
         ended.data,
         false,
         notAired ? 'not_aired' : undefined,
+      );
+    }
+  }
+
+  private emitInstantTrackEvent(
+    programId: string,
+    type: SongEngineTrackEvent['type'],
+    data: {
+      playbackId: string;
+      instantId?: string;
+      durationSeconds?: number;
+      kind?: 'song_intro' | 'bumper' | 'instant';
+    },
+    atMs: number,
+  ): void {
+    const event: SongEngineTrackEvent = {
+      programId,
+      type,
+      playbackRequestId: data.instantId ?? data.playbackId,
+      title: null,
+      artist: null,
+      url: null,
+      at: new Date(atMs),
+      isInstant: true,
+      ...(data.instantId ? { instantId: data.instantId } : {}),
+      ...(data.durationSeconds !== undefined
+        ? { durationSeconds: data.durationSeconds }
+        : {}),
+      ...(data.kind ? { kind: data.kind } : {}),
+    };
+    try {
+      this.trackEventsSubject.next(event);
+    } catch (error) {
+      this.logger.error(
+        `Instant track event subscriber failed on ${programId}: ${String(error)}`,
       );
     }
   }

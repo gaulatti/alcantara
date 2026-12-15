@@ -280,6 +280,114 @@ describe('AsRunService', () => {
         }),
       );
     });
+
+    it('persists instant metadata and derives an interval duration without closing songs', async () => {
+      const startedAt = new Date('2026-11-15T02:00:00Z');
+      prisma.asRunRecord.findFirst.mockImplementation(({ where }) =>
+        where.state === 'started' && where.isInstant === true
+          ? Promise.resolve({ at: startedAt })
+          : Promise.resolve(null),
+      );
+      await service.handleTrackEvent({
+        programId: 'radio-1',
+        type: 'track.started',
+        playbackRequestId: 'instant-1',
+        title: null,
+        artist: null,
+        url: null,
+        at: startedAt,
+        isInstant: true,
+        kind: 'bumper',
+        instantId: 'instant-1',
+      });
+      await service.handleTrackEvent({
+        programId: 'radio-1',
+        type: 'track.ended',
+        playbackRequestId: 'instant-1',
+        title: null,
+        artist: null,
+        url: null,
+        at: new Date(startedAt.getTime() + 5000),
+        isInstant: true,
+        kind: 'bumper',
+        instantId: 'instant-1',
+      });
+      expect(prisma.asRunRecord.create).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            state: 'started',
+            isInstant: true,
+            kind: 'bumper',
+          }),
+        }),
+      );
+      expect(prisma.asRunRecord.create).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            state: 'ended',
+            isInstant: true,
+            kind: 'bumper',
+            durationSeconds: 5,
+            durationSource: 'interval',
+          }),
+        }),
+      );
+      expect(prisma.asRunRecord.findMany).not.toHaveBeenCalled();
+    });
+
+    it('uses Palazzo duration when supplied', async () => {
+      await service.handleTrackEvent({
+        programId: 'radio-1',
+        type: 'track.started',
+        playbackRequestId: 'instant-palazzo',
+        title: null,
+        artist: null,
+        url: null,
+        at: new Date('2026-11-15T02:00:00Z'),
+        isInstant: true,
+        kind: 'song_intro',
+        durationSeconds: 4.5,
+      });
+      await service.handleTrackEvent({
+        programId: 'radio-1',
+        type: 'track.ended',
+        playbackRequestId: 'instant-palazzo',
+        title: null,
+        artist: null,
+        url: null,
+        at: new Date('2026-11-15T02:00:05Z'),
+        isInstant: true,
+        kind: 'song_intro',
+        durationSeconds: 4.5,
+      });
+      expect(prisma.asRunRecord.create).toHaveBeenCalledTimes(2);
+      expect(prisma.asRunRecord.create).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            state: 'started',
+            isInstant: true,
+            kind: 'song_intro',
+            durationSeconds: 4.5,
+            durationSource: 'palazzo',
+          }),
+        }),
+      );
+      expect(prisma.asRunRecord.create).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            state: 'ended',
+            isInstant: true,
+            kind: 'song_intro',
+            durationSeconds: 4.5,
+            durationSource: 'palazzo',
+          }),
+        }),
+      );
+    });
   });
 
   describe('resolveSongAndAsset', () => {
