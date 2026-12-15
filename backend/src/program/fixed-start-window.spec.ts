@@ -1,7 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import { BadRequestException } from '@nestjs/common';
 import { noRecorder } from '../operator-change/operator-change-recorder.testing';
-import { PrismaService } from '../prisma.service';
 import { RadioMetricsService } from '../radio/radio-metrics.service';
 import { FlightService } from './flight.service';
 import {
@@ -10,6 +7,7 @@ import {
 } from './fixed-start-window';
 
 // #788 (MCP parity, item 4): the desk's fixed-start window (D3) on the save path the console and MCP share.
+// Prisma is a stand-in here; the same save path against PostgreSQL is in fixed-start-window.db.spec.ts.
 
 describe('fixedStartWindowRefusal', () => {
   const start = new Date('2099-01-01T07:10:00.000Z');
@@ -43,154 +41,163 @@ describe('fixedStartWindowRefusal', () => {
   });
 });
 
-// CI's coverage step runs without DATABASE_URL and starts this database; a local run sets DATABASE_URL to its own.
-const CI_DATABASE_URL =
-  'postgresql://alcantara:alcantara-ci-password@127.0.0.1:5432/alcantara_ci?schema=public';
-
-describe('the fixed-start window on the flight save path, against Postgres', () => {
-  const programId = `window-${randomUUID()}`;
-  let prisma: PrismaService;
-  let service: FlightService;
+describe('the fixed-start window before a save, on a stand-in client', () => {
   const at = (time: string) => `2099-03-04T${time}:00.000Z`;
   const song = (id: string, clockOffsetSeconds?: number) => ({
     id,
     kind: 'stopSong',
     ...(clockOffsetSeconds === undefined ? {} : { clockOffsetSeconds }),
   });
-
-  beforeAll(async () => {
-    process.env.DATABASE_URL ||= CI_DATABASE_URL;
-    prisma = new PrismaService();
-    await prisma.$connect();
-    await prisma.programState.create({ data: { programId, type: 'radio' } });
-    service = new FlightService(
-      prisma,
+  const tooFar = /is more than 6 hours after this block starts/;
+  // Program state 1 holds an older block at 12:00 (id 5) with a cue past the bound, and a next block at 14:00 (id 6).
+  const sequences = [
+    {
+      id: 5,
+      programStateId: 1,
+      scheduledAt: new Date(at('12:00')),
+      items: [song('o', 0), song('p', 30_000)],
+    },
+    {
+      id: 6,
+      programStateId: 1,
+      scheduledAt: new Date(at('14:00')),
+      items: [song('n', 0)],
+    },
+  ];
+  const build = () => {
+    const prisma = {
+      programState: {
+        findUnique: jest.fn(({ where }: { where: { programId: string } }) =>
+          Promise.resolve(where.programId === 'main' ? { id: 1 } : null),
+        ),
+      },
+      flightSequence: {
+        findFirst: jest.fn(
+          ({ where }: { where: { id: number; programStateId: number } }) =>
+            Promise.resolve(
+              sequences.find(
+                (one) =>
+                  one.id === where.id &&
+                  one.programStateId === where.programStateId,
+              ) ?? null,
+            ),
+        ),
+        findMany: jest.fn(
+          ({
+            where,
+          }: {
+            where: {
+              programStateId: number;
+              scheduledAt: { gt: Date };
+              id?: { not: number };
+            };
+          }) =>
+            Promise.resolve(
+              sequences
+                .filter(
+                  (one) =>
+                    one.programStateId === where.programStateId &&
+                    one.scheduledAt > where.scheduledAt.gt &&
+                    one.id !== where.id?.not,
+                )
+                .sort((a, b) => +a.scheduledAt - +b.scheduledAt)
+                .slice(0, 1),
+            ),
+        ),
+      },
+    };
+    const service = new FlightService(
+      prisma as never,
       { broadcastUpdate: jest.fn() } as never,
       new RadioMetricsService(),
       noRecorder(),
       { teamId: 0 } as never,
     );
+    return { prisma, service };
+  };
+
+  it('reads nothing when neither the cues nor the start change', async () => {
+    const { prisma, service } = build();
+    await expect(service.fixedStartWindowProblem('main', 5, {})).resolves.toBe(
+      null,
+    );
+    expect(prisma.programState.findUnique).not.toHaveBeenCalled();
   });
 
-  afterAll(async () => {
-    const state = await prisma?.programState.findUnique({
-      where: { programId },
-    });
-    if (state)
-      await prisma.flightSequence.deleteMany({
-        where: { programStateId: state.id },
-      });
-    await prisma?.programState.deleteMany({ where: { programId } });
-    await prisma?.$disconnect();
-  });
-
-  it('refuses to create or edit a block with a fixed start past the next block or the bound, as the desk does', async () => {
-    await service.createFlightSequence(programId, {
-      name: 'Next',
-      scheduledAt: at('07:30'),
-      items: [song('n', 0)],
-    });
+  it('says why a new block would be refused, against the bound and the next block', async () => {
+    const { prisma, service } = build();
     await expect(
-      service.createFlightSequence(programId, {
-        name: 'Morning',
-        scheduledAt: at('07:10'),
+      service.fixedStartWindowProblem('main', null, {
+        scheduledAt: at('15:00'),
+        items: [song('a', 0), song('b', 30_000)],
+      }),
+    ).resolves.toMatch(tooFar);
+    await expect(
+      service.fixedStartWindowProblem('main', null, {
+        scheduledAt: at('13:50'),
         items: [song('a', 0), song('b', 1200)],
       }),
-    ).rejects.toThrow(
-      new BadRequestException(
-        `A fixed start at +20:00 is after the next block starts at ${at('07:30')}.`,
-      ),
+    ).resolves.toBe(
+      `A fixed start at +20:00 is after the next block starts at ${at('14:00')}.`,
     );
-    const morning = await service.createFlightSequence(programId, {
-      name: 'Morning',
-      scheduledAt: at('07:10'),
-      items: [song('a', 0), song('b', 1199)],
+    expect(prisma.flightSequence.findFirst).not.toHaveBeenCalled();
+    expect(prisma.flightSequence.findMany).toHaveBeenLastCalledWith({
+      where: { programStateId: 1, scheduledAt: { gt: new Date(at('13:50')) } },
+      select: { id: true, scheduledAt: true },
+      orderBy: { scheduledAt: 'asc' },
+      take: 1,
     });
-    await expect(
-      service.updateFlightSequence(programId, morning.id, {
-        revision: morning.revision,
-        items: [song('a', 0), song('b', 1300)],
-      }),
-    ).rejects.toThrow(/is after the next block starts/);
-    // The next block itself is not limited by an earlier one, only by the bound.
-    const next = (await service.listFlightSequences(programId)).find(
-      (one) => one.name === 'Next',
-    )!;
-    await expect(
-      service.updateFlightSequence(programId, next.id, {
-        revision: next.revision,
-        items: [song('n', 0), song('m', 21_600)],
-      }),
-    ).rejects.toThrow(/is more than 6 hours after this block starts/);
   });
 
-  it('still loads and renames a block saved before the window rule, checking only what is written', async () => {
-    const state = await prisma.programState.findUniqueOrThrow({
-      where: { programId },
-    });
-    const older = await prisma.flightSequence.create({
-      data: {
-        programStateId: state.id,
-        name: 'Older',
-        scheduledAt: new Date(at('12:00')),
-        items: [song('o', 0), song('p', 30_000)],
-      },
-    });
-    expect(
-      (await service.listFlightSequences(programId)).some(
-        (one) => one.id === older.id,
-      ),
-    ).toBe(true);
-    const renamed = await service.updateFlightSequence(programId, older.id, {
-      revision: older.revision,
-      name: 'Older, renamed',
-    });
-    expect(renamed.name).toBe('Older, renamed');
+  it('judges stored cues against a new start, and a stored start against new cues, never the block against itself', async () => {
+    const { prisma, service } = build();
     await expect(
-      service.updateFlightSequence(programId, older.id, {
-        revision: renamed.revision,
-        items: [song('o', 0), song('p', 30_000)],
+      service.fixedStartWindowProblem('main', 5, { scheduledAt: at('13:00') }),
+    ).resolves.toMatch(tooFar);
+    await expect(
+      service.fixedStartWindowProblem('main', 5, {
+        items: [song('a', 0), song('b', 30_000)],
       }),
-    ).rejects.toThrow(/is more than 6 hours after this block starts/);
+    ).resolves.toMatch(tooFar);
+    await expect(
+      service.fixedStartWindowProblem('main', 6, {
+        items: [song('n', 0), song('m', 21_599)],
+      }),
+    ).resolves.toBeNull();
+    expect(prisma.flightSequence.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          programStateId: 1,
+          scheduledAt: { gt: new Date(at('14:00')) },
+          id: { not: 6 },
+        },
+      }),
+    );
+    expect(prisma.flightSequence.findFirst).toHaveBeenCalledWith({
+      where: { id: 5, programStateId: 1 },
+      select: { items: true, scheduledAt: true },
+    });
   });
 
-  it('says before a save why it would be refused, and nothing for one it would take', async () => {
-    const older = (await service.listFlightSequences(programId)).find(
-      (one) => one.name === 'Older, renamed',
-    )!;
+  it('has no window for an unscheduled block, nor for one that is not there', async () => {
+    const { prisma, service } = build();
     const items = [song('a', 0), song('b', 30_000)];
-    const tooFar = /is more than 6 hours after this block starts/;
-    expect(
-      await service.fixedStartWindowProblem(programId, null, {
-        scheduledAt: at('15:00'),
-        items,
-      }),
-    ).toMatch(tooFar);
-    // Its stored cues are judged against a new start, and its stored start against new cues.
-    expect(
-      await service.fixedStartWindowProblem(programId, older.id, {
-        scheduledAt: at('13:00'),
-      }),
-    ).toMatch(tooFar);
-    expect(
-      await service.fixedStartWindowProblem(programId, older.id, { items }),
-    ).toMatch(tooFar);
-    for (const data of [
-      {},
-      { items: [song('a', 0)] },
-      { scheduledAt: null, items },
-    ])
-      expect(
-        await service.fixedStartWindowProblem(programId, older.id, data),
-      ).toBeNull();
-    // A new unscheduled sequence, and an edit of one that is not there, have no window.
-    expect(
-      await service.fixedStartWindowProblem(programId, null, { items }),
-    ).toBeNull();
-    expect(
-      await service.fixedStartWindowProblem(programId, 2_000_000_000, {
-        items,
-      }),
-    ).toBeNull();
+    await expect(
+      service.fixedStartWindowProblem('main', null, { items }),
+    ).resolves.toBeNull();
+    await expect(
+      service.fixedStartWindowProblem('main', 5, { scheduledAt: null, items }),
+    ).resolves.toBeNull();
+    await expect(
+      service.fixedStartWindowProblem('main', 2_000_000_000, { items }),
+    ).resolves.toBeNull();
+    expect(prisma.flightSequence.findMany).not.toHaveBeenCalled();
+  });
+
+  it('refuses a program that is not there', async () => {
+    const { service } = build();
+    await expect(
+      service.fixedStartWindowProblem('elsewhere', null, { items: [] }),
+    ).rejects.toMatchObject({ status: 404 });
   });
 });

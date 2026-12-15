@@ -1,14 +1,8 @@
-import { testDatabaseUrl } from '../../test/test-database';
-import { isolateEnv } from '../../test/env-isolation';
-const restoreEnv = isolateEnv();
-afterAll(restoreEnv);
-import { randomUUID } from 'node:crypto';
 import { UnauthorizedException } from '@nestjs/common';
 import { ALCANTARA_PERMISSIONS } from '../auth/permissions';
 import { IS_PUBLIC_KEY } from '../auth/public.decorator';
 import { REQUIRED_PERMISSION_KEY } from '../auth/require-permission.decorator';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
-import { PrismaService } from '../prisma.service';
 import { CallChatController } from './call-chat.controller';
 import {
   CHAT_BODY_MAX,
@@ -18,189 +12,242 @@ import {
 } from './call-chat.service';
 import type { WebrtcService } from './webrtc.service';
 
-// The call chat (gaulatti/alcantara#895) against PostgreSQL: who sees which message is decided by its queries.
-describe('call chat, against Postgres', () => {
-  const programId = `chat-${randomUUID().slice(0, 8)}`;
-  const elsewhere = `${programId}-other`;
-  let prisma: PrismaService;
-  let metrics: ManagedMetricsService;
-  let chat: CallChatService;
-  // The session check itself is WebrtcService's (its own specs); here a session token names its invitation.
-  const webrtc = {
-    requireActiveSession: async (token: unknown) => {
-      const invitation = await prisma.guestInvitation.findFirst({
-        where: { id: String(token), revokedAt: null },
-      });
-      if (!invitation) throw new UnauthorizedException();
-      return { invitation, sessionId: 'session' };
+// The call chat (gaulatti/alcantara#895) on a stand-in client: the queries it asks, and what it does with the answers.
+// What PostgreSQL returns for those queries is in call-chat.service.db.spec.ts.
+describe('call chat, on a stand-in client', () => {
+  const NOW = new Date('2026-12-15T12:00:00.000Z');
+  const ADMITTED = new Date('2026-12-15T11:00:00.000Z');
+  type Invitation = {
+    id: string;
+    programId: string;
+    displayName: string;
+    admittedAt: Date | null;
+  };
+  const invitations: Record<string, Invitation> = {
+    ada: {
+      id: 'ada',
+      programId: 'main',
+      displayName: 'Ada',
+      admittedAt: ADMITTED,
     },
-  } as unknown as WebrtcService;
+    cy: { id: 'cy', programId: 'main', displayName: 'Cy', admittedAt: null },
+  };
+  const row = (over: Record<string, unknown> = {}) => ({
+    id: 1,
+    invitationId: null,
+    authorId: null,
+    authorName: 'Studio',
+    body: 'hi',
+    createdAt: NOW,
+    ...over,
+  });
 
-  const guest = async (
-    name: string,
-    over: {
-      admittedAt?: Date | null;
-      programId?: string;
-      revokedAt?: Date;
-    } = {},
-  ) => {
-    const id = randomUUID();
-    await prisma.guestInvitation.create({
+  const build = () => {
+    const prisma = {
+      guestInvitation: { findFirst: jest.fn().mockResolvedValue(null) },
+      callChatMessage: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+        create: jest.fn(({ data }: { data: Record<string, unknown> }) =>
+          Promise.resolve(row({ id: 9, ...data })),
+        ),
+      },
+    };
+    const webrtc = {
+      requireActiveSession: jest.fn((token: unknown) => {
+        const invitation = invitations[String(token)];
+        if (!invitation) return Promise.reject(new UnauthorizedException());
+        return Promise.resolve({ invitation, sessionId: 'session' });
+      }),
+    };
+    const metrics = new ManagedMetricsService();
+    const chat = new CallChatService(
+      prisma as never,
+      webrtc as unknown as WebrtcService,
+      metrics,
+    );
+    const counted = async (labels: string) =>
+      Number(
+        new RegExp(
+          `alcantara_webrtc_chat_messages_total\\{${labels}\\} (\\d+)`,
+        ).exec(await metrics.render(''))?.[1] ?? 0,
+      );
+    return { prisma, chat, counted };
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('lists the newest messages of the program for the studio, oldest first', async () => {
+    const { prisma, chat } = build();
+    prisma.callChatMessage.findMany.mockResolvedValue([
+      row({ id: 3, invitationId: 'ada', authorId: 'ada', authorName: 'Ada' }),
+      row({ id: 2, invitationId: 'ada' }),
+      row({ id: 1 }),
+    ]);
+    const listed = await chat.listForStudio('main');
+    expect(prisma.callChatMessage.findMany).toHaveBeenCalledWith({
+      where: { programId: 'main' },
+      orderBy: { id: 'desc' },
+      take: CHAT_LIST_LIMIT,
+    });
+    expect(
+      listed.messages.map((m) => [m.id, m.thread, m.author, m.authorName]),
+    ).toEqual([
+      [1, 'general', 'studio', 'Studio'],
+      [2, 'direct', 'studio', 'Studio'],
+      [3, 'direct', 'guest', 'Ada'],
+    ]);
+    expect(listed.messages[0].createdAt).toBe(NOW.toISOString());
+  });
+
+  it('shows an admitted guest their own thread and general from admission on, a waiting guest their thread only', async () => {
+    const { prisma, chat } = build();
+    await expect(chat.listForGuest('ada')).resolves.toEqual({
+      general: true,
+      you: 'ada',
+      messages: [],
+    });
+    expect(prisma.callChatMessage.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          programId: 'main',
+          OR: [
+            { invitationId: 'ada' },
+            { invitationId: null, createdAt: { gte: ADMITTED } },
+          ],
+        },
+      }),
+    );
+    await expect(chat.listForGuest('cy')).resolves.toMatchObject({
+      general: false,
+      you: 'cy',
+    });
+    expect(prisma.callChatMessage.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { programId: 'main', OR: [{ invitationId: 'cy' }] },
+      }),
+    );
+    await expect(chat.listForGuest('gone')).rejects.toMatchObject({
+      status: 401,
+    });
+  });
+
+  it('sends from the studio to general, or to a guest of this program that is not revoked', async () => {
+    const { prisma, chat, counted } = build();
+    await expect(
+      chat.sendFromStudio({
+        programId: 'main',
+        body: '  two\n\tlines\u0000 <b>  ',
+      }),
+    ).resolves.toMatchObject({
+      id: 9,
+      thread: 'general',
+      author: 'studio',
+      body: 'two lines  <b>',
+    });
+    expect(prisma.guestInvitation.findFirst).not.toHaveBeenCalled();
+    expect(prisma.callChatMessage.create).toHaveBeenLastCalledWith({
       data: {
-        id,
-        tokenHash: randomUUID(),
-        programId,
-        displayName: name,
-        expiresAt: new Date(Date.now() + 3_600_000),
-        admittedAt: new Date(Date.now() - 1_000),
-        createdByIdentity: 'operator-fixture',
-        ...over,
+        programId: 'main',
+        invitationId: null,
+        authorId: null,
+        authorName: 'Studio',
+        body: 'two lines  <b>',
       },
     });
-    return id;
-  };
-  const bodies = (list: { messages: { body: string }[] }) =>
-    list.messages.map((message) => message.body);
 
-  const savedDatabaseUrl = process.env.DATABASE_URL;
-  beforeAll(async () => {
-    process.env.DATABASE_URL = testDatabaseUrl();
-    prisma = new PrismaService();
-    await prisma.$connect();
-  });
-  beforeEach(async () => {
-    await prisma.callChatMessage.deleteMany({
-      where: { programId: { in: [programId, elsewhere] } },
+    await expect(
+      chat.sendFromStudio({ programId: 'main', invitationId: 'x', body: 'x' }),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(prisma.guestInvitation.findFirst).toHaveBeenCalledWith({
+      where: { id: 'x', programId: 'main', revokedAt: null },
+      select: { id: true },
     });
-    await prisma.guestInvitation.deleteMany({
-      where: { programId: { in: [programId, elsewhere] } },
-    });
-    metrics = new ManagedMetricsService();
-    chat = new CallChatService(prisma, webrtc, metrics);
-  });
-  afterAll(async () => {
-    await prisma.callChatMessage.deleteMany({
-      where: { programId: { in: [programId, elsewhere] } },
-    });
-    await prisma.guestInvitation.deleteMany({
-      where: { programId: { in: [programId, elsewhere] } },
-    });
-    await prisma.$disconnect();
-    if (savedDatabaseUrl === undefined) delete process.env.DATABASE_URL;
-    else process.env.DATABASE_URL = savedDatabaseUrl;
-  });
-
-  it('shows general to every admitted guest and a direct thread only to its guest', async () => {
-    const ada = await guest('Ada');
-    const bo = await guest('Bo');
-    await chat.sendFromStudio({ programId, body: 'to everyone' });
-    await chat.sendFromStudio({
-      programId,
-      invitationId: ada,
-      body: 'for Ada',
-    });
-    await chat.sendFromGuest({
-      sessionToken: bo,
-      thread: 'general',
-      body: 'Bo to all',
-    });
-    await chat.sendFromGuest({
-      sessionToken: bo,
-      thread: 'studio',
-      body: 'Bo to studio',
-    });
-
-    expect(bodies(await chat.listForGuest(ada))).toEqual([
-      'to everyone',
-      'for Ada',
-      'Bo to all',
-    ]);
-    expect(bodies(await chat.listForGuest(bo))).toEqual([
-      'to everyone',
-      'Bo to all',
-      'Bo to studio',
-    ]);
-    const studio = await chat.listForStudio(programId);
-    expect(bodies(studio)).toEqual([
-      'to everyone',
-      'for Ada',
-      'Bo to all',
-      'Bo to studio',
-    ]);
+    prisma.guestInvitation.findFirst.mockResolvedValueOnce({ id: 'ada' });
+    await expect(
+      chat.sendFromStudio({
+        programId: 'main',
+        invitationId: 'ada',
+        body: 'for Ada',
+      }),
+    ).resolves.toMatchObject({ thread: 'direct', invitationId: 'ada' });
+    await expect(
+      chat.sendFromStudio({ programId: 'main', invitationId: 7, body: 'x' }),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      chat.sendFromStudio({ programId: 'a/b', body: 'x' }),
+    ).rejects.toMatchObject({ status: 400 });
     expect(
-      studio.messages.map((m) => [m.thread, m.author, m.authorName]),
-    ).toEqual([
-      ['general', 'studio', 'Studio'],
-      ['direct', 'studio', 'Studio'],
-      ['general', 'guest', 'Bo'],
-      ['direct', 'guest', 'Bo'],
-    ]);
-    // A guest's own message to the studio is in their thread, nobody else's.
-    expect(studio.messages[3].invitationId).toBe(bo);
+      await counted('author="studio",thread="general",result="sent"'),
+    ).toBe(1);
+    expect(await counted('author="studio",thread="direct",result="sent"')).toBe(
+      1,
+    );
   });
 
-  it('gives a waiting guest their direct thread only, and general from admission on', async () => {
-    const waiting = await guest('Cy', { admittedAt: null });
-    await chat.sendFromStudio({ programId, body: 'said before Cy was in' });
-    await chat.sendFromStudio({
-      programId,
-      invitationId: waiting,
-      body: 'one moment',
-    });
-    await chat.sendFromGuest({
-      sessionToken: waiting,
-      thread: 'studio',
-      body: 'ready',
+  it('sends a guest message to general or their own thread, and general only once admitted', async () => {
+    const { prisma, chat, counted } = build();
+    await expect(
+      chat.sendFromGuest({
+        sessionToken: 'ada',
+        thread: 'general',
+        body: 'all',
+      }),
+    ).resolves.toMatchObject({
+      thread: 'general',
+      author: 'guest',
+      authorName: 'Ada',
     });
     await expect(
       chat.sendFromGuest({
-        sessionToken: waiting,
-        thread: 'general',
-        body: 'hello all',
+        sessionToken: 'cy',
+        thread: 'studio',
+        body: 'ready',
       }),
+    ).resolves.toMatchObject({ thread: 'direct', invitationId: 'cy' });
+    expect(
+      prisma.callChatMessage.create.mock.calls.map(([call]) => call),
+    ).toEqual([
+      {
+        data: {
+          programId: 'main',
+          invitationId: null,
+          authorId: 'ada',
+          authorName: 'Ada',
+          body: 'all',
+        },
+      },
+      {
+        data: {
+          programId: 'main',
+          invitationId: 'cy',
+          authorId: 'cy',
+          authorName: 'Cy',
+          body: 'ready',
+        },
+      },
+    ]);
+    await expect(
+      chat.sendFromGuest({ sessionToken: 'cy', thread: 'general', body: 'hi' }),
     ).rejects.toMatchObject({ status: 403 });
-    const before = await chat.listForGuest(waiting);
-    expect(before.general).toBe(false);
-    expect(bodies(before)).toEqual(['one moment', 'ready']);
-
-    await prisma.guestInvitation.update({
-      where: { id: waiting },
-      data: { admittedAt: new Date(Date.now() + 5) },
-    });
-    await new Promise((resolve) => setTimeout(resolve, 15));
-    await chat.sendFromStudio({ programId, body: 'welcome' });
-    const after = await chat.listForGuest(waiting);
-    expect(after.general).toBe(true);
-    expect(bodies(after)).toEqual(['one moment', 'ready', 'welcome']);
-  });
-
-  it('keeps programs apart and refuses a thread for another program or a revoked guest', async () => {
-    const ada = await guest('Ada');
-    const foreign = await guest('Dee', { programId: elsewhere });
-    const gone = await guest('Eve', { revokedAt: new Date() });
-    await chat.sendFromStudio({ programId: elsewhere, body: 'other program' });
-    expect(bodies(await chat.listForGuest(ada))).toEqual([]);
-    expect(bodies(await chat.listForStudio(programId))).toEqual([]);
-    for (const invitationId of [foreign, gone, randomUUID()])
-      await expect(
-        chat.sendFromStudio({ programId, invitationId, body: 'x' }),
-      ).rejects.toMatchObject({ status: 404 });
-    await expect(chat.listForGuest(gone)).rejects.toMatchObject({
-      status: 401,
-    });
     await expect(
-      chat.sendFromGuest({ sessionToken: gone, thread: 'studio', body: 'x' }),
-    ).rejects.toMatchObject({ status: 401 });
-    await expect(
-      chat.sendFromStudio({ programId, invitationId: 7, body: 'x' }),
+      chat.sendFromGuest({ sessionToken: 'ada', thread: 'direct', body: 'x' }),
     ).rejects.toMatchObject({ status: 400 });
-    await expect(chat.listForStudio('a/b')).rejects.toMatchObject({
-      status: 400,
-    });
+    await expect(
+      chat.sendFromGuest({ sessionToken: 'gone', thread: 'studio', body: 'x' }),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(
+      await counted('author="guest",thread="general",result="rejected"'),
+    ).toBe(1);
   });
 
-  it('takes one line of 1 to 500 characters and limits how often a guest sends', async () => {
-    const ada = await guest('Ada');
+  it('takes one line of 1 to 500 characters', async () => {
+    const { prisma, chat, counted } = build();
     for (const body of [
       '',
       '   ',
@@ -209,60 +256,48 @@ describe('call chat, against Postgres', () => {
       undefined,
     ])
       await expect(
-        chat.sendFromGuest({ sessionToken: ada, thread: 'studio', body }),
+        chat.sendFromGuest({ sessionToken: 'ada', thread: 'studio', body }),
       ).rejects.toMatchObject({ status: 400 });
     await expect(
-      chat.sendFromGuest({ sessionToken: ada, thread: 'direct', body: 'x' }),
-    ).rejects.toMatchObject({ status: 400 });
-    const sent = await chat.sendFromStudio({
-      programId,
-      body: '  two\n\tlines\u0000 <b>  ',
-    });
-    expect(sent.body).toBe('two lines  <b>');
-    await chat.sendFromStudio({ programId, body: 'x'.repeat(CHAT_BODY_MAX) });
-
-    for (let i = 0; i < CHAT_GUEST_PER_MINUTE; i += 1)
-      await chat.sendFromGuest({
-        sessionToken: ada,
-        thread: 'general',
-        body: `m${i}`,
-      });
-    await expect(
-      chat.sendFromGuest({
-        sessionToken: ada,
-        thread: 'studio',
-        body: 'one more',
+      chat.sendFromStudio({
+        programId: 'main',
+        body: 'x'.repeat(CHAT_BODY_MAX),
       }),
-    ).rejects.toMatchObject({ status: 429 });
-
-    const text = await metrics.render('');
-    const count = (labels: string) =>
-      Number(
-        new RegExp(
-          `alcantara_webrtc_chat_messages_total\\{${labels}\\} (\\d+)`,
-        ).exec(text)?.[1],
-      );
-    expect(count('author="guest",thread="general",result="sent"')).toBe(
-      CHAT_GUEST_PER_MINUTE,
-    );
-    expect(count('author="studio",thread="general",result="sent"')).toBe(2);
-    expect(count('author="guest",thread="direct",result="rejected"')).toBe(6);
+    ).resolves.toMatchObject({ body: 'x'.repeat(CHAT_BODY_MAX) });
+    expect(prisma.callChatMessage.count).not.toHaveBeenCalled();
+    expect(
+      await counted('author="guest",thread="direct",result="rejected"'),
+    ).toBe(5);
   });
 
-  it(`lists the newest ${CHAT_LIST_LIMIT}, oldest first`, async () => {
-    await prisma.callChatMessage.createMany({
-      data: Array.from({ length: CHAT_LIST_LIMIT + 5 }, (_, i) => ({
-        programId,
-        authorName: 'Studio',
-        body: `n${i}`,
-      })),
+  it(`limits a guest to ${CHAT_GUEST_PER_MINUTE} messages a minute`, async () => {
+    const { prisma, chat, counted } = build();
+    prisma.callChatMessage.count.mockResolvedValueOnce(
+      CHAT_GUEST_PER_MINUTE - 1,
+    );
+    await chat.sendFromGuest({
+      sessionToken: 'ada',
+      thread: 'studio',
+      body: 'ok',
     });
-    const listed = bodies(await chat.listForStudio(programId));
-    expect(listed).toHaveLength(CHAT_LIST_LIMIT);
-    expect([listed[0], listed.at(-1)]).toEqual([
-      'n5',
-      `n${CHAT_LIST_LIMIT + 4}`,
-    ]);
+    expect(prisma.callChatMessage.count).toHaveBeenCalledWith({
+      where: {
+        authorId: 'ada',
+        createdAt: { gt: new Date(NOW.getTime() - 60_000) },
+      },
+    });
+    prisma.callChatMessage.count.mockResolvedValueOnce(CHAT_GUEST_PER_MINUTE);
+    await expect(
+      chat.sendFromGuest({
+        sessionToken: 'ada',
+        thread: 'general',
+        body: 'more',
+      }),
+    ).rejects.toMatchObject({ status: 429 });
+    expect(prisma.callChatMessage.create).toHaveBeenCalledTimes(1);
+    expect(
+      await counted('author="guest",thread="general",result="rejected"'),
+    ).toBe(1);
   });
 });
 

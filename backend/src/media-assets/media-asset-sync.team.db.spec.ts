@@ -15,7 +15,8 @@ const CI_DATABASE_URL =
   'postgresql://alcantara:alcantara-ci-password@127.0.0.1:5432/alcantara_ci?schema=public';
 
 // Each writer of a mirrored asset stamps its row's team through the unscoped client, which is what the start-up
-// reconciliation uses (gaulatti/alcantara#122). Every case is rolled back.
+// reconciliation uses (gaulatti/alcantara#122). Every case is rolled back. The same writers and the fill's
+// batching on a stand-in client are in media-asset-team-fill.spec.ts.
 describe('media assets take the team of the row they mirror, against Postgres', () => {
   let prisma: PrismaService;
   const url = () => `https://media.test/${randomUUID()}`;
@@ -152,23 +153,5 @@ describe('media assets take the team of the row they mirror, against Postgres', 
         throw rollback;
       }),
     ).rejects.toBe(rollback);
-  });
-
-  it('asks again until a statement fills nothing, with the batch of 500 by default', async () => {
-    const statements: Prisma.Sql[] = [];
-    const counts = [500, 12, 0];
-    const total = await fillMediaAssetTeams({
-      $executeRaw: ((sql: Prisma.Sql) => {
-        statements.push(sql);
-        return Promise.resolve(counts.shift() ?? 0);
-      }) as never,
-    });
-    expect(total).toBe(512);
-    // Three statements for the first table, then one for each of the other four.
-    expect(statements).toHaveLength(7);
-    for (const statement of statements) {
-      expect(statement.sql).toContain('LIMIT ?');
-      expect(statement.values).toEqual([500]);
-    }
   });
 });

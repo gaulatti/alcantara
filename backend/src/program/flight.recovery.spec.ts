@@ -443,7 +443,9 @@ describe('manual rundown recovery on backend start', () => {
         waitingForSongEnd: false,
       });
       expect(await f.counts()).toEqual(only('resumed'));
-      await jest.advanceTimersByTimeAsync(24 * 3_600_000);
+      // A hold has no duration, so an hour past it proves as much as a day; each second runs the 1 s schedule poll, and
+      // a day of them overran the 5 s test timeout under a loaded parallel run.
+      await jest.advanceTimersByTimeAsync(3_600_000);
       expect(f.run).not.toHaveBeenCalled();
     });
 

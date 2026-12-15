@@ -1,6 +1,4 @@
-import { randomUUID } from 'node:crypto';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
-import { PrismaService } from '../prisma.service';
 import {
   MEDIA_ASSET_TEAM_GAUGE_INTERVAL_MS,
   MediaAssetTeamGaugeService,
@@ -57,6 +55,14 @@ describe('media assets without a team', () => {
     await expect(scraped(metrics)).resolves.toBe(3);
   });
 
+  it('counts assets with no team or a team of 0 or less', async () => {
+    const { prisma, service } = build();
+    await service.refresh();
+    expect(prisma.mediaAsset.count).toHaveBeenCalledWith({
+      where: { OR: [{ teamId: null }, { teamId: { lte: 0 } }] },
+    });
+  });
+
   it('reads nothing on a deploy candidate', async () => {
     process.env.ALCANTARA_DEPLOY_CANDIDATE = '1';
     const { prisma, service } = build();
@@ -86,57 +92,5 @@ describe('media assets without a team', () => {
     });
     jest.dontMock('../prisma.service');
     jest.dontMock('../observability/managed-metrics.service');
-  });
-});
-
-// CI's coverage step runs without DATABASE_URL and starts this database; a local run sets DATABASE_URL to its own
-// disposable one. Without a database the suite fails rather than passing unrun.
-const CI_DATABASE_URL =
-  'postgresql://alcantara:alcantara-ci-password@127.0.0.1:5432/alcantara_ci?schema=public';
-
-describe('media assets without a team, against Postgres', () => {
-  let prisma: PrismaService;
-
-  beforeAll(async () => {
-    process.env.DATABASE_URL ||= CI_DATABASE_URL;
-    prisma = new PrismaService();
-    await prisma.$connect();
-  });
-
-  afterAll(async () => {
-    await prisma?.$disconnect();
-  });
-
-  // The database is shared with other specs, so this counts what its own rows add inside one transaction
-  // that no other session sees and that is rolled back.
-  it('counts assets with no team or team 0, and no other', async () => {
-    const read = async (db: PrismaService) => {
-      const metrics = new ManagedMetricsService();
-      await new MediaAssetTeamGaugeService(db, metrics).refresh();
-      return (await scraped(metrics))!;
-    };
-    const rollback = new Error('rollback');
-    await expect(
-      prisma.$transaction(
-        async (tx) => {
-          const before = await read(tx as unknown as PrismaService);
-          for (const teamId of [null, 0, 7]) {
-            await tx.mediaAsset.create({
-              data: {
-                id: `media:${randomUUID()}`,
-                mediaType: 'AUDIO',
-                name: 'gauge',
-                sourceUrl: 'https://media.test/gauge.mp3',
-                teamId,
-              },
-            });
-          }
-          const after = await read(tx as unknown as PrismaService);
-          expect(after - before).toBe(2);
-          throw rollback;
-        },
-        { isolationLevel: 'RepeatableRead' },
-      ),
-    ).rejects.toBe(rollback);
   });
 });

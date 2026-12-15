@@ -1,88 +1,44 @@
-import { testDatabaseUrl } from '../../test/test-database';
-import { PrismaClient } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
-import { createPostgresAdapter } from '../prisma-adapter';
+import type { PrismaClient } from '@prisma/client';
 import { forTeam, SCOPED_TENANT_MODELS } from './scoped-prisma';
 import { TENANCY_CLASSIFICATION } from './tenancy-classification';
 
-// gaulatti/alcantara#150: the team-scoped client against a real PostgreSQL
-// database with the migrations applied (CI's, or a disposable local one), never a
-// mock of Prisma. Every row it creates is fictional and removed afterwards.
+// gaulatti/alcantara#150 on a stand-in client: how the team-scoped client rewrites the arguments of each call before
+// Prisma runs it. What PostgreSQL then returns for those arguments is in scoped-prisma.db.spec.ts.
 
-// CI's documented local database (.github/workflows/ci.yml), started and migrated before
-// test:coverage, which runs without DATABASE_URL. A local run sets DATABASE_URL to its own
-// disposable database.
-const RUN = randomUUID();
-const TEAM_A = 2_000_000_001;
-const TEAM_B = 2_000_000_002;
+type Hook = (params: {
+  model: string;
+  operation: string;
+  args: unknown;
+  query: (args: unknown) => Promise<unknown>;
+}) => Promise<unknown>;
 
-describe('forTeam against PostgreSQL', () => {
-  let prisma: PrismaClient;
-  let teamA: ReturnType<typeof forTeam>;
+const TEAM = 7;
 
-  const source = (name: string, teamId: number) => ({
-    name: `${RUN}:${name}`,
-    teamId,
-    transport: 'srt',
-    transportConfigCiphertext: 'fictional-ciphertext',
-    transportConfigNonce: 'fictional-nonce',
-    configKeyVersion: 1,
-    createdBySubject: 'fictional-subject',
-  });
-  const ours = { name: { startsWith: `${RUN}:` } };
+function scoped(teamId = TEAM) {
+  let hook: Hook | undefined;
+  let name: string | undefined;
+  const $extends = jest.fn(
+    (extension: {
+      name: string;
+      query: { $allModels: { $allOperations: Hook } };
+    }) => {
+      name = extension.name;
+      hook = extension.query.$allModels.$allOperations;
+      return 'extended';
+    },
+  );
+  const client = forTeam({ $extends } as unknown as PrismaClient, teamId);
+  // What the hook hands to Prisma for one call.
+  const run = async (model: string, operation: string, args: unknown) => {
+    const query = jest.fn((sent: unknown) => Promise.resolve(sent));
+    await hook!({ model, operation, args, query });
+    expect(query).toHaveBeenCalledTimes(1);
+    return query.mock.calls[0][0] as Record<string, unknown>;
+  };
+  return { client, name: () => name, run };
+}
 
-  beforeAll(async () => {
-    prisma = new PrismaClient({
-      adapter: createPostgresAdapter(testDatabaseUrl()),
-    });
-    try {
-      await prisma.$connect();
-      await prisma.$queryRaw`SELECT 1 FROM "ExternalSource" LIMIT 1`;
-    } catch (error) {
-      const target = new URL(testDatabaseUrl());
-      throw new Error(
-        `scoped-prisma.spec.ts needs a migrated local PostgreSQL database "alcantara_ci" at ${target.hostname}:${target.port || '5432'} ` +
-          '(CI starts one; locally, start a disposable one, run `pnpm run db:migrate:deploy` against it and set DATABASE_URL; see backend/README.md "Run tests"). ' +
-          `Underlying error: ${(error as { code?: string }).code ?? ''} ${
-            error instanceof Error
-              ? (error.message
-                  .split('\n')
-                  .find((line) => line.trim().length > 0)
-                  ?.trim() ?? error.name)
-              : String(error)
-          }`,
-      );
-    }
-    teamA = forTeam(prisma, TEAM_A);
-  });
-
-  beforeEach(async () => {
-    await prisma.externalSource.deleteMany({ where: ours });
-    await prisma.externalSource.createMany({
-      data: [
-        source('a-1', TEAM_A),
-        source('a-2', TEAM_A),
-        source('b-1', TEAM_B),
-      ],
-    });
-  });
-
-  afterAll(async () => {
-    if (!prisma) return;
-    await prisma.externalSource.deleteMany({ where: ours });
-    await prisma.mediaLabel.deleteMany({
-      where: { name: { startsWith: `${RUN}:` } },
-    });
-    await prisma.$disconnect();
-  });
-
-  const idOf = async (name: string) =>
-    (
-      await prisma.externalSource.findFirstOrThrow({
-        where: { name: `${RUN}:${name}` },
-      })
-    ).id;
-
+describe('forTeam', () => {
   it('scopes every model the classification calls tenant, and no other', () => {
     expect([...SCOPED_TENANT_MODELS].sort()).toEqual(
       Object.entries(TENANCY_CLASSIFICATION)
@@ -98,236 +54,132 @@ describe('forTeam against PostgreSQL', () => {
     }
   });
 
-  // gaulatti/alcantara#122: a third tenant sees none of the others' rows through the scoped client.
-  it("gives a third team none of the other teams' library rows, nor the rows no team owns", async () => {
-    const third = forTeam(prisma, 2_000_000_003);
-    const labels = [
-      { name: `${RUN}:lib-a`, teamId: TEAM_A },
-      { name: `${RUN}:lib-b`, teamId: TEAM_B },
-      { name: `${RUN}:lib-none`, teamId: null },
-    ];
-    await prisma.mediaLabel.createMany({ data: labels });
-    const mine = { name: { startsWith: `${RUN}:lib-` } };
-    expect(await third.mediaLabel.findMany({ where: mine })).toEqual([]);
-    expect(await third.mediaLabel.count({ where: mine })).toBe(0);
-    expect(
-      await third.mediaLabel.updateMany({
-        where: mine,
-        data: { description: 'x' },
-      }),
-    ).toEqual({ count: 0 });
-    expect(await third.mediaLabel.deleteMany({ where: mine })).toEqual({
-      count: 0,
-    });
-    const made = await third.mediaLabel.create({
-      data: { name: `${RUN}:lib-third` },
-    });
-    expect(made.teamId).toBe(2_000_000_003);
-    expect(
-      (await third.mediaLabel.findMany({ where: mine })).map((row) => row.name),
-    ).toEqual([`${RUN}:lib-third`]);
-    expect(
-      (await teamA.mediaLabel.findMany({ where: mine })).map((row) => row.name),
-    ).toEqual([`${RUN}:lib-a`]);
-  });
-
-  it("never reads another team's rows, with or without the caller's where", async () => {
-    const all = await teamA.externalSource.findMany({
-      where: ours,
-      orderBy: { name: 'asc' },
-    });
-    const named = await teamA.externalSource.findMany({
-      where: { name: `${RUN}:b-1` },
-    });
-    const withAnd = await teamA.externalSource.findMany({
-      where: { AND: { name: { startsWith: `${RUN}:` } } },
-    });
-    const withAndList = await teamA.externalSource.findMany({
-      where: {
-        AND: [{ name: { startsWith: `${RUN}:` } }, { transport: 'srt' }],
-      },
-    });
-
-    expect(all.map((row) => [row.name, row.teamId])).toEqual([
-      [`${RUN}:a-1`, TEAM_A],
-      [`${RUN}:a-2`, TEAM_A],
-    ]);
-    expect(named).toEqual([]);
-    expect(withAnd.map((row) => row.teamId)).toEqual([TEAM_A, TEAM_A]);
-    expect(withAndList.map((row) => row.teamId)).toEqual([TEAM_A, TEAM_A]);
-    expect(
-      await teamA.externalSource.findFirst({ where: { name: `${RUN}:b-1` } }),
-    ).toBeNull();
-    expect(
-      await teamA.externalSource.findUnique({
-        where: { id: await idOf('b-1') },
-      }),
-    ).toBeNull();
-    expect(
-      await teamA.externalSource.findUnique({
-        where: { id: await idOf('a-1') },
-      }),
-    ).toMatchObject({
-      teamId: TEAM_A,
-    });
-    expect(await teamA.externalSource.count({ where: ours })).toBe(2);
-    expect(await teamA.externalSource.count()).toBe(
-      await prisma.externalSource.count({ where: { teamId: TEAM_A } }),
-    );
-  });
-
-  it("cannot widen its scope with the caller's own teamId", async () => {
-    expect(
-      await teamA.externalSource.findMany({
-        where: { ...ours, teamId: TEAM_B },
-      }),
-    ).toEqual([]);
-    expect(
-      await teamA.externalSource.count({ where: { ...ours, teamId: TEAM_B } }),
-    ).toBe(0);
-    expect(
-      await teamA.externalSource.findMany({
-        where: { ...ours, teamId: TEAM_A },
-      }),
-    ).toHaveLength(2);
-  });
-
-  it("stores this team's teamId on create, createMany and upsert, whatever the caller supplied", async () => {
-    const created = await teamA.externalSource.create({
-      data: source('a-created', TEAM_B),
-    });
-    await teamA.externalSource.createMany({
-      data: [source('a-many-1', TEAM_B), source('a-many-2', TEAM_B)],
-    });
-    await teamA.externalSource.createMany({ data: source('a-many-3', TEAM_B) });
-    const upserted = await teamA.externalSource.upsert({
-      where: { id: randomUUID() },
-      create: source('a-upserted', TEAM_B),
-      update: {},
-    });
-
-    expect(created.teamId).toBe(TEAM_A);
-    expect(upserted.teamId).toBe(TEAM_A);
-    expect(
-      (
-        await prisma.externalSource.findMany({
-          where: {
-            name: {
-              in: ['a-many-1', 'a-many-2', 'a-many-3'].map(
-                (name) => `${RUN}:${name}`,
-              ),
-            },
-          },
-        })
-      ).map((row) => row.teamId),
-    ).toEqual([TEAM_A, TEAM_A, TEAM_A]);
-  });
-
-  it("does not update or delete another team's row, and cannot move a row to another team", async () => {
-    const theirs = await idOf('b-1');
-    const mine = await idOf('a-1');
-
-    await expect(
-      teamA.externalSource.update({
-        where: { id: theirs },
-        data: { health: 'touched' },
-      }),
-    ).rejects.toMatchObject({ code: 'P2025' });
-    await expect(
-      teamA.externalSource.delete({ where: { id: theirs } }),
-    ).rejects.toMatchObject({ code: 'P2025' });
-    expect(
-      await teamA.externalSource.updateMany({
-        where: { id: theirs },
-        data: { health: 'touched' },
-      }),
-    ).toEqual({
-      count: 0,
-    });
-    expect(
-      await teamA.externalSource.deleteMany({ where: { id: theirs } }),
-    ).toEqual({ count: 0 });
-    // An upsert on another team's id finds nothing in scope, so it creates this team's own row.
-    const fresh = await teamA.externalSource.upsert({
-      where: { id: theirs },
-      create: source('a-upsert-fresh', TEAM_B),
-      update: { health: 'touched' },
-    });
-    expect(fresh.id).not.toBe(theirs);
-    expect(fresh.teamId).toBe(TEAM_A);
-    expect(
-      await prisma.externalSource.findUniqueOrThrow({ where: { id: theirs } }),
-    ).toMatchObject({
-      teamId: TEAM_B,
-      health: 'unknown',
-    });
-
-    const moved = await teamA.externalSource.update({
-      where: { id: mine },
-      data: { teamId: TEAM_B, health: 'ok' },
-    });
-    expect(moved).toMatchObject({ teamId: TEAM_A, health: 'ok' });
-    expect(
-      await teamA.externalSource.updateMany({
-        where: ours,
-        data: { teamId: TEAM_B },
-      }),
-    ).toEqual({ count: 3 });
-    const upserted = await teamA.externalSource.upsert({
-      where: { id: mine },
-      create: source('never', TEAM_A),
-      update: { teamId: TEAM_B, health: 'upserted' },
-    });
-    expect(upserted).toMatchObject({ teamId: TEAM_A, health: 'upserted' });
-    expect(
-      await prisma.externalSource.count({ where: { ...ours, teamId: TEAM_A } }),
-    ).toBe(3);
-
-    await teamA.externalSource.delete({ where: { id: mine } });
-    expect(
-      await prisma.externalSource.findUnique({ where: { id: mine } }),
-    ).toBeNull();
-    expect(await teamA.externalSource.deleteMany({ where: ours })).toEqual({
-      count: 2,
-    });
-    expect(await prisma.externalSource.count({ where: ours })).toBe(1);
-  });
-
-  it('refuses tenant-model operations it does not scope', async () => {
-    await expect(
-      teamA.externalSource.aggregate({ _count: true }),
-    ).rejects.toThrow(
-      'Operation aggregate is not scoped to a team and is refused on a tenant model.',
-    );
-    await expect(
-      teamA.externalSource.findFirstOrThrow({ where: ours }),
-    ).rejects.toThrow(
-      'Operation findFirstOrThrow is not scoped to a team and is refused on a tenant model.',
-    );
-  });
-
-  it('leaves non-tenant models exactly as the base client', async () => {
-    const row = {
-      subject: `${RUN}:person`,
-      deviceClass: 'desktop',
-      profile: {},
-    };
-    await teamA.operatorPreference.create({ data: row });
-    const where = { subject: row.subject };
-
-    expect(await teamA.operatorPreference.findMany({ where })).toEqual(
-      await prisma.operatorPreference.findMany({ where }),
-    );
-    expect(await teamA.operatorPreference.count({ where })).toBe(1);
-    await prisma.operatorPreference.deleteMany({ where });
-  });
-
   it.each([0, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1])(
-    'rejects the team id %p',
+    'rejects the team id %p, extending nothing',
     (teamId) => {
-      expect(() => forTeam(prisma, teamId)).toThrow(
-        new Error('A team id must be a positive integer.'),
+      const $extends = jest.fn();
+      expect(() =>
+        forTeam({ $extends } as unknown as PrismaClient, teamId),
+      ).toThrow(new Error('A team id must be a positive integer.'));
+      expect($extends).not.toHaveBeenCalled();
+    },
+  );
+
+  it('returns the client extended under the name of its team', () => {
+    const { client, name } = scoped();
+    expect(client).toBe('extended');
+    expect(name()).toBe(`team-${TEAM}`);
+  });
+
+  it.each([
+    'findMany',
+    'findFirst',
+    'findUnique',
+    'count',
+    'delete',
+    'deleteMany',
+  ])(
+    "ANDs the team into the caller's where on %s, whatever the where holds",
+    async (operation) => {
+      const { run } = scoped();
+      await expect(run('ExternalSource', operation, {})).resolves.toEqual({
+        where: { AND: [{ teamId: TEAM }] },
+      });
+      await expect(
+        run('ExternalSource', operation, {
+          where: { name: 'x', teamId: 8 },
+          take: 2,
+        }),
+      ).resolves.toEqual({
+        where: { name: 'x', teamId: 8, AND: [{ teamId: TEAM }] },
+        take: 2,
+      });
+      await expect(
+        run('ExternalSource', operation, { where: { AND: { name: 'x' } } }),
+      ).resolves.toEqual({
+        where: { AND: [{ name: 'x' }, { teamId: TEAM }] },
+      });
+      await expect(
+        run('ExternalSource', operation, {
+          where: { AND: [{ name: 'x' }, { transport: 'srt' }] },
+        }),
+      ).resolves.toEqual({
+        where: { AND: [{ name: 'x' }, { transport: 'srt' }, { teamId: TEAM }] },
+      });
+    },
+  );
+
+  it.each(['update', 'updateMany'])(
+    'scopes the where of %s and keeps the row in this team',
+    async (operation) => {
+      const { run } = scoped();
+      await expect(
+        run('ExternalSource', operation, {
+          where: { id: 'a' },
+          data: { teamId: 8, health: 'ok' },
+        }),
+      ).resolves.toEqual({
+        where: { id: 'a', AND: [{ teamId: TEAM }] },
+        data: { teamId: TEAM, health: 'ok' },
+      });
+    },
+  );
+
+  it('stores this team on create, createMany (one row or a list) and both sides of an upsert', async () => {
+    const { run } = scoped();
+    await expect(
+      run('ExternalSource', 'create', { data: { name: 'a', teamId: 8 } }),
+    ).resolves.toEqual({ data: { name: 'a', teamId: TEAM } });
+    await expect(
+      run('ExternalSource', 'createMany', {
+        data: [{ name: 'a', teamId: 8 }, { name: 'b' }],
+        skipDuplicates: true,
+      }),
+    ).resolves.toEqual({
+      data: [
+        { name: 'a', teamId: TEAM },
+        { name: 'b', teamId: TEAM },
+      ],
+      skipDuplicates: true,
+    });
+    await expect(
+      run('ExternalSource', 'createMany', { data: { name: 'c', teamId: 8 } }),
+    ).resolves.toEqual({ data: { name: 'c', teamId: TEAM } });
+    await expect(
+      run('ExternalSource', 'upsert', {
+        where: { id: 'a' },
+        create: { name: 'a', teamId: 8 },
+        update: { teamId: 8 },
+      }),
+    ).resolves.toEqual({
+      where: { id: 'a', AND: [{ teamId: TEAM }] },
+      create: { name: 'a', teamId: TEAM },
+      update: { teamId: TEAM },
+    });
+  });
+
+  it.each([
+    'aggregate',
+    'groupBy',
+    'findFirstOrThrow',
+    'findUniqueOrThrow',
+    'createManyAndReturn',
+  ])(
+    'refuses %s on a tenant model rather than run it unscoped',
+    async (operation) => {
+      const { run } = scoped();
+      await expect(run('ExternalSource', operation, {})).rejects.toThrow(
+        `Operation ${operation} is not scoped to a team and is refused on a tenant model.`,
       );
     },
   );
+
+  it('passes the arguments of a model that is not a tenant model through untouched', async () => {
+    const { run } = scoped();
+    const args = { where: { subject: 's' }, data: { teamId: 8 } };
+    for (const operation of ['findMany', 'aggregate', 'updateMany'])
+      await expect(run('OperatorPreference', operation, args)).resolves.toBe(
+        args,
+      );
+  });
 });

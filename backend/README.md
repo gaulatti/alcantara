@@ -72,6 +72,13 @@ $ pnpm run test:e2e
 $ pnpm run test:cov
 ```
 
+Quick CI runs the unit tier, `pnpm exec jest -c jest.unit.config.cjs`, with no
+database. A unit spec mocks its database, cache, HTTP and queue dependencies. A
+spec that needs a real PostgreSQL or a listening server is named `*.db.spec.ts`,
+`*.tenancy.spec.ts`, `*.http.spec.ts` or `*.migration.spec.ts`; the unit tier
+skips those by name, and the promotion job runs every spec. When a suite covers
+both, its logic goes in a mocked `name.spec.ts` and its queries in `name.db.spec.ts`.
+
 HTTP specs that use supertest start their app with `listenOnLoopback`
 (`backend/test/loopback-supertest.ts`) before the first request. supertest's own
 idle `listen(0)` binds every address, and on macOS the kernel can give it a port
@@ -80,7 +87,7 @@ process and the spec sees a 404 or an empty answer. Do not call
 `request(app.getHttpServer())` on an app that was not started this way
 (gaulatti/alcantara#310).
 
-`src/tenancy/scoped-prisma.spec.ts` runs against a real, migrated PostgreSQL
+`src/tenancy/scoped-prisma.db.spec.ts` runs against a real, migrated PostgreSQL
 database named `alcantara_ci` on localhost; it never mocks Prisma. CI starts and
 migrates that database before `test:coverage`, so the spec uses CI's documented
 URL when `DATABASE_URL` is unset. Locally, start a disposable PostgreSQL, run
@@ -90,11 +97,12 @@ missing database. It refuses any host other than localhost and any database othe
 than `alcantara_ci`.
 
 The PostgreSQL integration and migration specs skip unless they can reach a database
-(gaulatti/alcantara#82). `DATABASE_URL` enables `library-change.integration`,
-`operator-change-recorder.integration`, `radio-settings.operator-change.integration`,
-`program-team-backfill.migration` and `radio-settings-new-row-defaults`.
-`ALCANTARA_MIGRATION_TEST_DATABASE_URL` names a server where the two migration specs
-(`operator-change-migration`, `operator-change-library-migration`) may create scratch
+(gaulatti/alcantara#82). `DATABASE_URL` enables `library-change.integration.db`,
+`operator-change-recorder.integration.db`, `radio-settings.operator-change.integration.db`,
+`program-team-backfill.migration`, `change-record-team-backfill.db` and
+`radio-settings-new-row-defaults.db`. `ALCANTARA_MIGRATION_TEST_DATABASE_URL` names a
+server where the migration specs (`operator-change.migration`,
+`operator-change-library.migration`, `giorgia-chyron-clock.migration`) may create scratch
 databases; the CI user can, so CI points it at the same `alcantara_ci` server.
 `media-analysis/ffmpeg-audio.fixtures.spec.ts` runs the real `ffmpeg` and `ffprobe`
 and skips where they are not installed. Its cue points depend on the ffmpeg version:
