@@ -154,7 +154,7 @@ describe('AsRunService.countExportRows', () => {
   it('counts every record of a csv window, open ends included', async () => {
     expect(await count({})).toEqual({
       n: 7,
-      where: { programId: 'p1', at: { gte: DEFAULT_FROM } },
+      where: { programId: 'p1', isInstant: false, at: { gte: DEFAULT_FROM } },
     });
     const { where } = await count({
       from: '2026-11-10T00:00:00Z',
@@ -163,6 +163,7 @@ describe('AsRunService.countExportRows', () => {
     });
     expect(where).toEqual({
       programId: 'p1',
+      isInstant: false,
       at: {
         gte: new Date('2026-11-10T00:00:00Z'),
         lte: new Date('2026-11-11T00:00:00Z'),
@@ -178,6 +179,7 @@ describe('AsRunService.countExportRows', () => {
     const base = { format: 'soundexchange' };
     expect((await count(base)).where).toEqual({
       programId: 'p1',
+      isInstant: false,
       at: { gte: DEFAULT_FROM },
       state: 'ended',
     });
@@ -192,6 +194,65 @@ describe('AsRunService.countExportRows', () => {
 
   it('refuses a bad date as export does', async () => {
     await expect(count({ from: 'nope' })).rejects.toThrow('Invalid from date');
+  });
+});
+
+describe('AsRunService SoundExchange instant exclusion', () => {
+  const periodRows = [
+    row({ id: 1, songId: 7, state: 'ended', isInstant: false }),
+    row({ id: 2, songId: 7, state: 'ended', isInstant: false }),
+  ];
+  const instantRows = [
+    row({ id: 3, state: 'ended', isInstant: true, kind: 'bumper' }),
+    row({ id: 4, state: 'started', isInstant: true, kind: 'bumper' }),
+  ];
+
+  function exportAndCount(records: unknown[]) {
+    const matching = (where: Record<string, unknown>) =>
+      records.filter((value) => {
+        const record = value as Record<string, unknown>;
+        return Object.entries(where).every(([key, expected]) => {
+          if (key === 'at') return true;
+          return record[key] === expected;
+        });
+      });
+    const prisma = {
+      asRunRecord: {
+        findMany: jest.fn(({ where }: { where: Record<string, unknown> }) =>
+          Promise.resolve(matching(where)),
+        ),
+        count: jest.fn(({ where }: { where: Record<string, unknown> }) =>
+          Promise.resolve(matching(where).length),
+        ),
+      },
+      song: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 7, title: 'Seven', artist: 'Band' }]),
+      },
+      mediaAsset: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const service = new AsRunService(
+      prisma as unknown as PrismaService,
+      { teamId: 0 } as never,
+    );
+    const from = new Date('2026-11-10T00:00:00.000Z');
+    const to = new Date('2026-11-11T00:00:00.000Z');
+    return Promise.all([
+      service.exportSoundExchange('p1', from, to),
+      service.countExportRows('p1', {
+        format: 'soundexchange',
+        from: from.toISOString(),
+        to: to.toISOString(),
+      }),
+    ]);
+  }
+
+  it('keeps SoundExchange output and count unchanged when instant rows are present', async () => {
+    const withoutInstants = await exportAndCount(periodRows);
+    const withInstants = await exportAndCount([...periodRows, ...instantRows]);
+    expect(withInstants).toEqual(withoutInstants);
+    expect(withInstants[1]).toBe(2);
   });
 });
 

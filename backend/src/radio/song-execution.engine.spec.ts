@@ -11,6 +11,8 @@ import type { RadioMetricsService } from './radio-metrics.service';
 import type { PalazzoPlaybackState } from './palazzo-contract';
 import { SongSimilarityService } from './song-similarity.service';
 import { SIMILARITY_MODEL } from './song-similarity.utils';
+import { AsRunService } from '../as-run/as-run.service';
+import type { PrismaService } from '../prisma.service';
 
 function idleSnapshot(
   instanceId: string,
@@ -3397,6 +3399,156 @@ describe('SongExecutionEngine track events', () => {
       at: new Date('2026-11-16T10:03:00.000Z'),
     });
   });
+
+  it('forwards Palazzo instant starts and ends with optional contract fields', async () => {
+    const { engine } = await startedEngine();
+    const events: SongEngineTrackEvent[] = [];
+    engine.trackEvents$.subscribe((event) => events.push(event));
+    engine.handlePalazzoEvent('radio-1', {
+      type: 'instant.started',
+      data: {
+        playbackId: 'play-1',
+        instantId: 'inst-1',
+        kind: 'bumper',
+        durationSeconds: 4,
+      },
+      occurredAt: '2026-11-16T10:00:00.000Z',
+    } as never);
+    engine.handlePalazzoEvent('radio-1', {
+      type: 'instant.ended',
+      data: {
+        playbackId: 'play-1',
+        instantId: 'inst-1',
+        kind: 'bumper',
+        durationSeconds: 4,
+      },
+      occurredAt: '2026-11-16T10:00:04.000Z',
+    } as never);
+    expect(
+      events.map(
+        ({ type, playbackRequestId, isInstant, kind, durationSeconds }) => ({
+          type,
+          playbackRequestId,
+          isInstant,
+          kind,
+          durationSeconds,
+        }),
+      ),
+    ).toEqual([
+      {
+        type: 'track.started',
+        playbackRequestId: 'inst-1',
+        isInstant: true,
+        kind: 'bumper',
+        durationSeconds: 4,
+      },
+      {
+        type: 'track.ended',
+        playbackRequestId: 'inst-1',
+        isInstant: true,
+        kind: 'bumper',
+        durationSeconds: 4,
+      },
+    ]);
+  });
+
+  it.each([
+    { durationSeconds: 4, durationSource: 'palazzo' },
+    { durationSeconds: undefined, durationSource: 'interval' },
+  ])(
+    'persists both instant rows through trackEvents$ with $durationSource duration',
+    async ({ durationSeconds, durationSource }) => {
+      const { engine } = await startedEngine();
+      const rows: Record<string, unknown>[] = [];
+      const prisma = {
+        asRunRecord: {
+          create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
+            rows.push(data);
+            return Promise.resolve({ id: rows.length, ...data });
+          }),
+          findFirst: jest.fn(({ where }: { where: Record<string, unknown> }) =>
+            where.state === 'started' && where.isInstant === true && rows[0]
+              ? Promise.resolve({ at: rows[0].at })
+              : Promise.resolve(null),
+          ),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        song: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        mediaAsset: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        mediaAssetAnalysis: { findMany: jest.fn().mockResolvedValue([]) },
+      };
+      const asRun = new AsRunService(
+        prisma as unknown as PrismaService,
+        { teamId: 0 } as never,
+        engine,
+      );
+      asRun.onModuleInit();
+
+      const startedAt = new Date('2026-11-16T10:00:00.000Z');
+      const endedAt = new Date('2026-11-16T10:00:04.000Z');
+      const contractFields = {
+        playbackId: 'play-1',
+        instantId: 'inst-1',
+        kind: 'bumper',
+        ...(durationSeconds === undefined ? {} : { durationSeconds }),
+      };
+      engine.handlePalazzoEvent('radio-1', {
+        type: 'instant.started',
+        data: contractFields,
+        occurredAt: startedAt.toISOString(),
+      } as never);
+      engine.handlePalazzoEvent('radio-1', {
+        type: 'instant.ended',
+        data: contractFields,
+        occurredAt: endedAt.toISOString(),
+      } as never);
+      await Promise.all(
+        Array.from((asRun as unknown as { recordChains: Map<string, Promise<void>> }).recordChains.values()),
+      );
+
+      expect(rows).toHaveLength(2);
+      expect(rows.map(({ state, at, playbackRequestId, isInstant, kind, durationSeconds: savedDuration, durationSource: savedSource }) => ({
+        state,
+        at,
+        playbackRequestId,
+        isInstant,
+        kind,
+        durationSeconds: savedDuration,
+        durationSource: savedSource,
+      }))).toEqual([
+        {
+          state: 'started',
+          at: startedAt,
+          playbackRequestId: 'inst-1',
+          isInstant: true,
+          kind: 'bumper',
+          durationSeconds: durationSeconds ?? null,
+          durationSource: durationSeconds === undefined ? null : durationSource,
+        },
+        {
+          state: 'ended',
+          at: endedAt,
+          playbackRequestId: 'inst-1',
+          isInstant: true,
+          kind: 'bumper',
+          durationSeconds: 4,
+          durationSource,
+        },
+      ]);
+      expect(
+        prisma.asRunRecord.findFirst.mock.calls.some(
+          ([{ where }]) => where.state === 'ended' && where.isInstant === true,
+        ),
+      ).toBe(false);
+      asRun.onModuleDestroy();
+    },
+  );
 
   it('emits a duplicate track.ended for the same request exactly once in total', async () => {
     const { engine, metrics, requestId } = await startedEngine();

@@ -987,6 +987,10 @@ model AsRunRecord {
   /// On a `not-aired` row written for a rundown cue: that rundown and cue (gaulatti/alcantara#726); null otherwise.
   flightSequenceId  Int?
   flightCueId       String?
+  kind              String?
+  isInstant         Boolean  @default(false)
+  durationSeconds   Float?
+  durationSource    String?
 
   @@unique([programId, playbackRequestId, state])
   @@index([programId, at])

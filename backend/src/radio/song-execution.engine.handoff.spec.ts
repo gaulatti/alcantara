@@ -2700,6 +2700,7 @@ type Row = {
   songId: number | null;
   assetId: string | null;
   state: string;
+  isInstant: boolean;
   at: Date;
   createdAt: Date;
   playbackRequestId: string;
@@ -2747,6 +2748,7 @@ function asRunStore() {
             );
           }
           const row: Row = {
+            isInstant: false,
             endReason: null,
             ...data,
             id: rows.length + 1,

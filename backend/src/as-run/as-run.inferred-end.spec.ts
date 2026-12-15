@@ -16,6 +16,7 @@ type Row = {
   songId: number | null;
   assetId: string | null;
   state: string;
+  isInstant: boolean;
   at: Date;
   createdAt: Date;
   playbackRequestId: string | null;
@@ -59,7 +60,7 @@ function memoryStore(songs: CatalogSong[]) {
     });
   const prisma = {
     asRunRecord: {
-      create: jest.fn(({ data }: { data: Omit<Row, 'id' | 'createdAt'> }) => {
+      create: jest.fn(({ data }: { data: Omit<Row, 'id' | 'createdAt' | 'isInstant'> & { isInstant?: boolean } }) => {
         if (
           data.playbackRequestId !== null &&
           rows.some(
@@ -76,7 +77,7 @@ function memoryStore(songs: CatalogSong[]) {
             ),
           );
         }
-        const row: Row = { ...data, id: rows.length + 1, createdAt: data.at };
+        const row: Row = { isInstant: false, ...data, id: rows.length + 1, createdAt: data.at };
         rows.push(row);
         return Promise.resolve(row);
       }),
