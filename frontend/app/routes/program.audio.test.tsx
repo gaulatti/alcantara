@@ -1256,25 +1256,33 @@ describe("fade to black", () => {
 });
 
 describe("an instant from another origin without CORS", () => {
-  it("keeps its own sound instead of going silent through the meter", async () => {
+  it("keeps its own sound and is metered through a silent copy", async () => {
     // Web Audio outputs silence for a cross-origin source loaded without CORS,
-    // and the meter mutes the element it routes: the instant must not be routed.
+    // and Chrome silences a muted element it routes: the instant itself is never
+    // routed. A CORS copy of the file feeds the meter and never the speakers.
     open();
     await flush();
     playInstant();
     const audio = FakeAudio.instances[0];
+    expect(FakeAudio.instances).toHaveLength(1);
     expect(audio.crossOrigin).toBeNull();
     expect(audio.muted).toBe(false);
-    expect(FakeAudioContext.instances[0]?.nodes ?? []).toHaveLength(0);
+    const context = FakeAudioContext.instances[0];
+    const [source, analyser] = context.nodes;
+    expect(context.nodes).toHaveLength(2);
+    expect(source.connected).toEqual([analyser]);
+    expect(source.connected).not.toContain(context.destination);
   });
 
-  it("is not routed when a suspended context resumes either", async () => {
+  it("gets its silent copy once a suspended context resumes", async () => {
     open();
     await flush();
     FakeAudioContext.initialState = "suspended";
     playInstant();
     await flush();
     expect(FakeAudio.instances[0].muted).toBe(false);
-    expect(FakeAudioContext.instances[0]?.nodes ?? []).toHaveLength(0);
+    const context = FakeAudioContext.instances[0];
+    expect(context.nodes).toHaveLength(2);
+    expect(context.nodes[0].connected).not.toContain(context.destination);
   });
 });

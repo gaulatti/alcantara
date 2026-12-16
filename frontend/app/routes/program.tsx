@@ -62,6 +62,7 @@ import { getProgramRealtimeSocketUrl } from '../utils/programRealtimeSocket';
 import { getProgramSlideshowLabelIds, getProgramSlideshowMediaGroupIds } from '../utils/programSlideshow';
 import { sceneInstantBelongsToActiveScene } from '../utils/programSceneInstant';
 import { canRouteMediaThroughWebAudio } from '../utils/mediaWebAudioAccess';
+import { attachShadowMeter } from '../utils/meteredAudio';
 
 import {
   VU_ATTACK_MS,
@@ -462,6 +463,27 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
         return true;
       };
 
+      // A file from another origin loaded without CORS gives Web Audio only silence (a captured
+      // stream of it included): a silent CORS copy of it feeds the meter instead.
+      const attachFromShadow = (): boolean => {
+        if (context.state !== 'running' || canRouteMediaThroughWebAudio(audio)) {
+          return false;
+        }
+        const shadow = attachShadowMeter(audio, context);
+        if (!shadow) {
+          return false;
+        }
+        runtime.meterSource = shadow.source;
+        runtime.meterAnalyser = shadow.analyser;
+        runtime.meterBuffer = new Float32Array(shadow.analyser.fftSize);
+        runtime.meterUsesMediaElementFallback = false;
+        return true;
+      };
+
+      if (attachFromShadow()) {
+        return;
+      }
+
       if (attachFromStream()) {
         if (context.state === 'suspended') {
           void context.resume().catch(() => {
@@ -483,7 +505,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
               return;
             }
             try {
-              void attachFromMediaElement();
+              void (attachFromShadow() || attachFromMediaElement());
             } catch {
               // no-op
             }
