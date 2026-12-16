@@ -126,6 +126,8 @@ export interface InstantAudioRuntimeState {
   meterAnalyser: AnalyserNode | null;
   meterBuffer: Float32Array<ArrayBuffer> | null;
   meterUsesMediaElementFallback: boolean;
+  /** The analyser the podcast player's spectrum reads (fftSize 256, as the player's own). */
+  meterSpectrum?: AnalyserNode | null;
 }
 
 export interface SongOffAirEvent {

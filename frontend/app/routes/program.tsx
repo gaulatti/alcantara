@@ -8,7 +8,7 @@ import { apiUrl } from '../utils/apiBaseUrl';
 import { pageRendererKey } from '../utils/rendererKey';
 import { applyRoutesChanged, externalShownOnProgram, guestHeardOnProgram, guestShownOnProgram, parseProgramRoutes, type ProgramRouteMap } from '../components/routes/programRoutes';
 import { parseProgramPans, programPan, type ProgramPanMap } from '../components/routes/programPans';
-import { readInstantLevels, registerProgramInstantSignal } from '../utils/programInstantSignal';
+import { readInstantFrequencies, readInstantLevels, registerProgramInstantFrequencies, registerProgramInstantSignal } from '../utils/programInstantSignal';
 import {
   BroadcastLayout,
   Ticker,
@@ -463,6 +463,22 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
         return true;
       };
 
+      // The podcast player's spectrum, from the same source as the level.
+      const withSpectrum = (attached: boolean): boolean => {
+        if (attached && runtime.meterSource) {
+          try {
+            const spectrum = context.createAnalyser();
+            spectrum.fftSize = 256;
+            spectrum.smoothingTimeConstant = 0.85;
+            runtime.meterSource.connect(spectrum);
+            runtime.meterSpectrum = spectrum;
+          } catch {
+            runtime.meterSpectrum = null;
+          }
+        }
+        return attached;
+      };
+
       // A file from another origin loaded without CORS gives Web Audio only silence (a captured
       // stream of it included): a silent CORS copy of it feeds the meter instead.
       const attachFromShadow = (): boolean => {
@@ -480,11 +496,11 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
         return true;
       };
 
-      if (attachFromShadow()) {
+      if (withSpectrum(attachFromShadow())) {
         return;
       }
 
-      if (attachFromStream()) {
+      if (withSpectrum(attachFromStream())) {
         if (context.state === 'suspended') {
           void context.resume().catch(() => {
             // ignore resume failures; meter can recover later
@@ -493,7 +509,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
         return;
       }
 
-      if (attachFromMediaElement()) {
+      if (withSpectrum(attachFromMediaElement())) {
         return;
       }
 
@@ -505,7 +521,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
               return;
             }
             try {
-              void (attachFromShadow() || attachFromMediaElement());
+              void withSpectrum(attachFromShadow() || attachFromMediaElement());
             } catch {
               // no-op
             }
@@ -563,6 +579,11 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
               // no-op
             }
           }
+          try {
+            runtime.meterSpectrum?.disconnect();
+          } catch {
+            // no-op
+          }
           return;
         }
 
@@ -596,6 +617,11 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
         // no-op
       }
     }
+    try {
+      runtime.meterSpectrum?.disconnect();
+    } catch {
+      // no-op
+    }
     if (runtime.meterUsesMediaElementFallback) {
       audio.muted = false;
     }
@@ -625,6 +651,11 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
         } catch {
           // no-op
         }
+      }
+      try {
+        runtime.meterSpectrum?.disconnect();
+      } catch {
+        // no-op
       }
       if (runtime.meterUsesMediaElementFallback) {
         audio.muted = false;
@@ -694,6 +725,11 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
             } catch {
               // no-op
             }
+          }
+          try {
+            runtime.meterSpectrum?.disconnect();
+          } catch {
+            // no-op
           }
           if (runtime.meterUsesMediaElementFallback) {
             audio.muted = false;
@@ -773,6 +809,11 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
         } catch {
           // no-op
         }
+      }
+      try {
+        runtime.meterSpectrum?.disconnect();
+      } catch {
+        // no-op
       }
       if (runtime.meterUsesMediaElementFallback) {
         audio.muted = false;
@@ -1436,6 +1477,10 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
 
   // The on-air meters read the instants' level too when the song bus is silent.
   useEffect(() => registerProgramInstantSignal(programId, () => readInstantLevels(activeInstantAudiosRef.current)), [programId]);
+  useEffect(
+    () => registerProgramInstantFrequencies(programId, (into) => readInstantFrequencies(activeInstantAudiosRef.current, into)),
+    [programId]
+  );
 
   useEffect(() => {
     for (const [audio, runtime] of activeInstantAudiosRef.current) {

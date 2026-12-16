@@ -70,6 +70,14 @@ class FakeAudio {
   static crossOriginMode: string | null = null;
   crossOrigin: string | null = FakeAudio.crossOriginMode;
   static mozStream: unknown = null;
+  listeners = new Map<string, Set<() => void>>();
+  addEventListener(name: string, listener: () => void) {
+    if (!this.listeners.has(name)) this.listeners.set(name, new Set());
+    this.listeners.get(name)!.add(listener);
+  }
+  removeEventListener(name: string, listener: () => void) {
+    this.listeners.get(name)?.delete(listener);
+  }
   constructor(public src: string) {
     FakeAudio.instances.push(this);
     if (FakeAudio.stream) {
@@ -406,7 +414,7 @@ describe("instants", () => {
     FakeAudio.stream = {};
     playInstant();
     const context = FakeAudioContext.instances[0];
-    expect(context.nodes).toHaveLength(2);
+    expect(context.nodes).toHaveLength(3);
     // A refused close is logged by nothing and must not escape the unmount.
     const close = vi.fn(() => Promise.reject(new Error("refused")));
     context.close = close;
@@ -439,7 +447,7 @@ describe("the level meter attached to an instant", () => {
     FakeAudioContext.initialState = "suspended";
     playInstant();
     const context = FakeAudioContext.instances[0];
-    expect(context.nodes).toHaveLength(2);
+    expect(context.nodes).toHaveLength(3); // source, level analyser, spectrum analyser
     expect(context.resumed).toBe(1);
     expect(FakeAudio.instances[0].muted).toBe(false);
     emit({ type: "instant_stop_all", programId: "main" });
@@ -450,7 +458,7 @@ describe("the level meter attached to an instant", () => {
     await attach();
     FakeAudio.mozStream = {};
     playInstant();
-    expect(FakeAudioContext.instances[0].nodes).toHaveLength(2);
+    expect(FakeAudioContext.instances[0].nodes).toHaveLength(3); // source, level analyser, spectrum analyser
     expect(FakeAudio.instances[0].muted).toBe(false);
   });
 
@@ -470,7 +478,7 @@ describe("the level meter attached to an instant", () => {
     const audio = FakeAudio.instances[0];
     const context = FakeAudioContext.instances[0];
     expect(audio.muted).toBe(true);
-    expect(context.nodes).toHaveLength(2);
+    expect(context.nodes).toHaveLength(3); // source, level analyser, spectrum analyser
     emit({ type: "instant_stop_all", programId: "main" });
     expect(audio.muted).toBe(false);
   });
@@ -483,7 +491,7 @@ describe("the level meter attached to an instant", () => {
     expect(context.nodes).toHaveLength(0);
     await flush();
     expect(context.resumed).toBe(1);
-    expect(context.nodes).toHaveLength(2);
+    expect(context.nodes).toHaveLength(3); // source, level analyser, spectrum analyser
     expect(FakeAudio.instances[0].muted).toBe(true);
   });
 
@@ -557,7 +565,7 @@ describe("the level meter attached to an instant", () => {
     playInstant();
     playInstant({ name: "Second" });
     const context = FakeAudioContext.instances[0];
-    expect(context.nodes).toHaveLength(4);
+    expect(context.nodes).toHaveLength(6); // two instants: source, level and spectrum analysers each
     context.nodes.forEach((node) => {
       node.throwOnDisconnect = true;
     });
@@ -1268,10 +1276,14 @@ describe("an instant from another origin without CORS", () => {
     expect(audio.crossOrigin).toBeNull();
     expect(audio.muted).toBe(false);
     const context = FakeAudioContext.instances[0];
-    const [source, analyser] = context.nodes;
-    expect(context.nodes).toHaveLength(2);
-    expect(source.connected).toEqual([analyser]);
+    const [source, analyser, spectrum] = context.nodes;
+    expect(context.nodes).toHaveLength(3);
+    expect(analyser.fftSize).toBe(1024);
+    expect(spectrum.fftSize).toBe(256);
+    expect(source.connected).toEqual([analyser, spectrum]);
     expect(source.connected).not.toContain(context.destination);
+    // The copy follows the playing element: it listens to it, and lets go when it stops.
+    expect(audio.listeners.get("pause")?.size).toBe(1);
   });
 
   it("gets its silent copy once a suspended context resumes", async () => {
@@ -1282,7 +1294,7 @@ describe("an instant from another origin without CORS", () => {
     await flush();
     expect(FakeAudio.instances[0].muted).toBe(false);
     const context = FakeAudioContext.instances[0];
-    expect(context.nodes).toHaveLength(2);
+    expect(context.nodes).toHaveLength(3);
     expect(context.nodes[0].connected).not.toContain(context.destination);
   });
 });

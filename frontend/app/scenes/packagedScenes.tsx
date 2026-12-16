@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { getProgramAudioBusSnapshot, subscribeProgramAudioBus } from '../utils/programAudioBus';
-import { getProgramOutputSignal } from '../utils/programInstantSignal';
+import { getProgramOutputFrequencies, getProgramOutputSignal } from '../utils/programInstantSignal';
 import { fetchSongCatalog } from '../services/songs';
 import type {
   ModoItalianoBracketProps,
@@ -23,7 +23,8 @@ export { VideoStream } from '@modoitaliano/giorgia/scenes';
 export const audioBus = {
   getSnapshot: getProgramAudioBusSnapshot,
   subscribe: subscribeProgramAudioBus,
-  getSignal: getProgramOutputSignal
+  getSignal: getProgramOutputSignal,
+  getFrequencies: getProgramOutputFrequencies
 };
 
 const Chyron = lazy(async () => ({ default: (await import('@modoitaliano/giorgia/scenes')).ModoItalianoGiorgiaChyron }));
