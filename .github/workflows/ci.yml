@@ -157,9 +157,11 @@ jobs:
         # gaulatti/alcantara#82: the runner's apt ffmpeg (8.0.1) is not production's, and the cue fixtures
         # failed on it. These shims run ffmpeg and ffprobe from the base image and package that
         # backend/Dockerfile uses, so the fixtures test the version production runs (8.1.3 at 2026-11-26).
+        # The image comes from AWS's mirror of Docker's official images (the same node image): Docker Hub's
+        # token service refused hosted runners on 2026-12-16 (429, then 401) and stopped every Verify run.
         run: |
           docker build -q -t alcantara-ci-ffmpeg - <<EOF
-          FROM node:$(cat .nvmrc)-alpine
+          FROM public.ecr.aws/docker/library/node:$(cat .nvmrc)-alpine
           RUN apk add --no-cache ffmpeg
           EOF
           bin="$RUNNER_TEMP/ffmpeg-bin"
