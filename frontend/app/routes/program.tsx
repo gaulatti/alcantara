@@ -164,6 +164,16 @@ export default function Program() {
   );
 }
 
+/** A staged file waits on its first frame for the take; a live stream, or a scene on air, plays. */
+export function isCuedVideo(staged: unknown, sourceUrl: unknown): boolean {
+  return staged === true && !isLiveStreamUrl(sourceUrl);
+}
+
+/** The podcast player's progress: the peak meter alone when the scene asks for it, else the bar. */
+export function podcastProgress(progress: unknown): 'meter' | 'bar' {
+  return progress === 'meter' ? 'meter' : 'bar';
+}
+
 /** A live stream keeps playing while staged; a file is cued (it starts at the take). */
 export function isLiveStreamUrl(url: unknown): boolean {
   return typeof url === 'string' && url.trim().toLowerCase().includes('.m3u8');
@@ -1800,7 +1810,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                     sourceUrl={props.sourceUrl}
                     posterUrl={props.posterUrl}
                     channelGain={options?.forceStreamMuted ? 0 : resolvedStreamMasterVolume}
-                    cued={Boolean(options?.staged) && !isLiveStreamUrl(props.sourceUrl)}
+                    cued={isCuedVideo(options?.staged, props.sourceUrl)}
                     showControls={props.showControls}
                     loop={props.loop}
                     autoPlay={props.autoPlay}
@@ -1994,7 +2004,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                     showName={typeof props.showName === 'string' ? props.showName : ''}
                     audioUrl={typeof props.audioUrl === 'string' ? props.audioUrl : ''}
                     masterGain={outputGain}
-                    progress={props.progress === 'meter' ? 'meter' : 'bar'}
+                    progress={podcastProgress(props.progress)}
                     programId={programId}
                   />
                 );
