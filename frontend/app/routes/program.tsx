@@ -8,6 +8,7 @@ import { apiUrl } from '../utils/apiBaseUrl';
 import { pageRendererKey } from '../utils/rendererKey';
 import { applyRoutesChanged, externalShownOnProgram, guestHeardOnProgram, guestShownOnProgram, parseProgramRoutes, type ProgramRouteMap } from '../components/routes/programRoutes';
 import { parseProgramPans, programPan, type ProgramPanMap } from '../components/routes/programPans';
+import { readInstantLevels, registerProgramInstantSignal } from '../utils/programInstantSignal';
 import {
   BroadcastLayout,
   Ticker,
@@ -1410,6 +1411,9 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     resolvedManualSong?.earoneRank,
     resolvedManualSong?.earoneSpins
   ]);
+
+  // The on-air meters read the instants' level too when the song bus is silent.
+  useEffect(() => registerProgramInstantSignal(programId, () => readInstantLevels(activeInstantAudiosRef.current)), [programId]);
 
   useEffect(() => {
     for (const [audio, runtime] of activeInstantAudiosRef.current) {
