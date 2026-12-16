@@ -24,10 +24,11 @@ it('keeps renderer components named for Modo Italiano or Giorgia out of app/comp
 
 // gaulatti/alcantara#383: every scene renderer is a library's. components/index.ts is the registry of
 // what the program page can place; each module it re-exports must be a thin host over a library part:
-// it imports from Bleecker, Brokaw or Giorgia, has no stylesheet of its own, and stays small. A
-// renderer written here again (markup and CSS copied back) fails one of the three.
+// it imports from Brokaw or Giorgia (directly, through the scene library, or through packagedScenes), never
+// Bleecker, which is only the control UI's; it has no stylesheet of its own, and it stays small. A renderer
+// written here again (markup and CSS copied back) fails one of the three.
 const MAX_ADAPTER_LINES = 130;
-const LIBRARIES = ["'../bleecker'", "'@gaulatti/bleecker", "'@modoitaliano/giorgia", "'@fifthbell/brokaw", "'../scenes/packagedScenes'"];
+const LIBRARIES = ["'@modoitaliano/giorgia", "'@fifthbell/brokaw", "'../scenes/packagedScenes'", "'../program/sceneLibrary'"];
 // The bumper loads its player (the Giorgia video entry) lazily; the player is the one that imports it.
 const VIA_PLAYER = "import('./ModoItalianoGiorgiaArtistBumperPlayer')";
 // The artist bumper resolves its images from a media label (app data) before handing four URLs to Giorgia's video.

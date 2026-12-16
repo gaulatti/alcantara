@@ -1,2 +1,8 @@
-// The widget lives in @gaulatti/bleecker; this module keeps the app's import path.
-export { Ticker } from '../bleecker';
+import type { ComponentProps } from 'react';
+import { useProgramWidgets, type ProgramWidgets } from '../program/sceneLibrary';
+
+// Program output: the brand package's widget, never Bleecker's.
+export function Ticker(props: ComponentProps<ProgramWidgets['Ticker']>) {
+  const { Ticker: Widget } = useProgramWidgets();
+  return <Widget {...props} />;
+}

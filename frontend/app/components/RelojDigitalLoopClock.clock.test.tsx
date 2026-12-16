@@ -47,9 +47,9 @@ it('moves to the next city every half minute, fading the clock out first', async
   const view = render(<RelojDigitalLoopClock timezone='America/Santiago' />);
   expect(city(view.container)).toBe('SANTIAGO');
   await act(() => vi.advanceTimersByTimeAsync(5000));
-  expect(view.container.querySelector('#clock-block')).toHaveClass('clock-out');
+  expect(view.container.querySelector('#clock-block')).toHaveClass('giorgia-clock-out');
   await act(() => vi.advanceTimersByTimeAsync(600));
-  expect(view.container.querySelector('#clock-block')).not.toHaveClass('clock-out');
+  expect(view.container.querySelector('#clock-block')).not.toHaveClass('giorgia-clock-out');
   expect(city(view.container)).toBe('SANREMO');
   expect(clock(view.container)).toBe('16:00:30');
 });

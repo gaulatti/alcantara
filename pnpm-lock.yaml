@@ -180,14 +180,14 @@ importers:
   frontend:
     dependencies:
       '@fifthbell/brokaw':
-        specifier: 0.1.83
-        version: 0.1.83(@types/react@19.2.13)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+        specifier: 0.1.91
+        version: 0.1.91(@types/dom-mediacapture-record@1.0.22)(@types/react@19.2.13)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       '@gaulatti/bleecker':
         specifier: 0.1.63
         version: 0.1.63(@types/dom-mediacapture-record@1.0.22)(@types/react-dom@19.2.3(@types/react@19.2.13))(@types/react@19.2.13)(react-dom@19.2.4(react@19.2.4))(react-is@18.3.1)(react@19.2.4)(redux@5.0.1)
       '@modoitaliano/giorgia':
-        specifier: 0.1.135
-        version: 0.1.135(@types/react@19.2.13)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+        specifier: 0.1.137
+        version: 0.1.137(@types/dom-mediacapture-record@1.0.22)(@types/react@19.2.13)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       '@react-router/node':
         specifier: 7.12.0
         version: 7.12.0(react-router@7.12.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(typescript@5.9.3)
@@ -1196,8 +1196,8 @@ packages:
   '@fastify/proxy-addr@5.1.0':
     resolution: {integrity: sha512-INS+6gh91cLUjB+PVHfu1UqcB76Sqtpyp7bnL+FYojhjygvOPA9ctiD/JDKsyD9Xgu4hUhCSJBPig/w7duNajw==}
 
-  '@fifthbell/brokaw@0.1.83':
-    resolution: {integrity: sha512-3zDCLoUjy1Hsw23nYXmpRgUShiqBfIVtL7bMX/aRjrMoAmO/1x0SrNd3PmHAAkVxJ8VQDmcwtA6WdwW6uHwvBQ==}
+  '@fifthbell/brokaw@0.1.91':
+    resolution: {integrity: sha512-YbvyKr4C9UZqKYb88oDCtAC4A+Rknc/bEd5uP8NQhwU42JSyDnWpveirKw6aVhVr1mlOM8u+GEoZ8G4b5fHGfw==}
     engines: {node: '>=20.0.0'}
     peerDependencies:
       react: ^19.0.0
@@ -1680,8 +1680,8 @@ packages:
       '@cfworker/json-schema':
         optional: true
 
-  '@modoitaliano/giorgia@0.1.135':
-    resolution: {integrity: sha512-V7WeM8QvYcACFP/4YWMa9oTdQKdndXAQYjBtgTpV5MPIgmtogNTqsxqUNcD5H6rZUSB9hebdedDeOg0p1C4r2Q==}
+  '@modoitaliano/giorgia@0.1.137':
+    resolution: {integrity: sha512-eNOJvAWX+1mc5/HM6Na5vd/6roFzlJAvYZUu8YQefyu11GYy70Giwl7HhpWDO0wFHsfbu453Q//cpxYf3EmdsA==}
     engines: {node: '>=20.0.0'}
     peerDependencies:
       react: ^19.0.0
@@ -5059,6 +5059,9 @@ packages:
 
   hls.js@1.6.15:
     resolution: {integrity: sha512-E3a5VwgXimGHwpRGV+WxRTKeSp2DW5DI5MWv34ulL3t5UNmyJWCQ1KmLEHbYzcfThfXG8amBL+fCYPneGHC4VA==}
+
+  hls.js@1.7.5:
+    resolution: {integrity: sha512-QeE7+eC4fQ5LoeUbfg86tf6M5Nr9LMPMtRCRN42SsKM7AAKGjNULFFlWfKlNZDtBbFBmwQ8VM/pKIcx7TvNE5g==}
 
   hono@4.11.4:
     resolution: {integrity: sha512-U7tt8JsyrxSRKspfhtLET79pU8K+tInj5QZXs1jSugO1Vq5dFj3kmZsRldo29mTBfcjDRVRXrEZ6LS63Cog9ZA==}
@@ -8880,13 +8883,15 @@ snapshots:
       '@fastify/forwarded': 3.0.1
       ipaddr.js: 2.3.0
 
-  '@fifthbell/brokaw@0.1.83(@types/react@19.2.13)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
+  '@fifthbell/brokaw@0.1.91(@types/dom-mediacapture-record@1.0.22)(@types/react@19.2.13)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
     dependencies:
       ajv: 8.20.0
       date-fns: 4.4.0
       fast-average-color: 9.6.0
       framer-motion: 12.43.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       handlebars: 4.7.8
+      hls.js: 1.7.5
+      livekit-client: 2.21.0(@types/dom-mediacapture-record@1.0.22)
       lucide-react: 1.72.0(@types/react@19.2.13)(react@19.2.4)
       qrcode-generator: 2.0.4
       react: 19.2.4
@@ -8895,6 +8900,7 @@ snapshots:
       zod: 4.6.7
     transitivePeerDependencies:
       - '@emotion/is-prop-valid'
+      - '@types/dom-mediacapture-record'
       - '@types/react'
 
   '@floating-ui/core@1.7.5':
@@ -9605,7 +9611,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@modoitaliano/giorgia@0.1.135(@types/react@19.2.13)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
+  '@modoitaliano/giorgia@0.1.137(@types/dom-mediacapture-record@1.0.22)(@types/react@19.2.13)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
     dependencies:
       '@fontsource/barlow': 5.3.0
       '@fontsource/barlow-condensed': 5.3.0
@@ -9619,6 +9625,7 @@ snapshots:
       framer-motion: 12.43.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       handlebars: 4.7.8
       hls.js: 1.6.15
+      livekit-client: 2.21.0(@types/dom-mediacapture-record@1.0.22)
       lucide-react: 1.72.0(@types/react@19.2.13)(react@19.2.4)
       qrcode-generator: 2.0.4
       react: 19.2.4
@@ -9627,6 +9634,7 @@ snapshots:
       swup: 4.10.0
     transitivePeerDependencies:
       - '@emotion/is-prop-valid'
+      - '@types/dom-mediacapture-record'
       - '@types/react'
 
   '@napi-rs/wasm-runtime@0.2.12':
@@ -13372,6 +13380,8 @@ snapshots:
       function-bind: 1.1.2
 
   hls.js@1.6.15: {}
+
+  hls.js@1.7.5: {}
 
   hono@4.11.4: {}
 

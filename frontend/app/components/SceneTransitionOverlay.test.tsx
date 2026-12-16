@@ -9,11 +9,11 @@ describe('SceneTransitionOverlay: hit parade', () => {
   it('renders the Giorgia wipe with the MI mark and none of the legacy layers', () => {
     const preset = getSceneTransitionPreset('hit-parade');
     const { container } = render(<SceneTransitionOverlay transition={preset} />);
-    const overlay = container.querySelector<HTMLElement>('.scene-transition-overlay--hit-parade');
+    const overlay = container.querySelector<HTMLElement>('.giorgia-scene-transition-overlay--hit-parade');
     expect(overlay?.style.getPropertyValue('--scene-transition-duration')).toBe(`${preset.durationMs}ms`);
-    expect(overlay?.querySelector('.scene-transition-overlay__giorgia-panel svg[aria-label="ModoItaliano"]')).not.toBeNull();
-    expect(overlay?.querySelectorAll('.scene-transition-overlay__giorgia-light')).toHaveLength(3);
-    expect(overlay?.querySelector('.scene-transition-overlay__giorgia-bar')).not.toBeNull();
+    expect(overlay?.querySelector('.giorgia-scene-transition-overlay__giorgia-panel svg[aria-label="ModoItaliano"]')).not.toBeNull();
+    expect(overlay?.querySelectorAll('.giorgia-scene-transition-overlay__giorgia-light')).toHaveLength(3);
+    expect(overlay?.querySelector('.giorgia-scene-transition-overlay__giorgia-bar')).not.toBeNull();
     expect(overlay?.querySelector('[class*="__hit-"], [class*="--hit-band"], [class*="__sheen"], [class*="__grain"]')).toBeNull();
     expect(overlay?.querySelector('img')).toBeNull();
   });
@@ -35,7 +35,7 @@ describe('SceneTransitionOverlay: every preset', () => {
   it('plays a webm stinger from its own URL, muted and inline, for the preset duration', () => {
     const preset = { ...getSceneTransitionPreset('webm-stinger'), stingerUrl: 'https://example.test/stinger.webm' };
     const { container } = render(<SceneTransitionOverlay transition={preset} />);
-    const overlay = container.querySelector<HTMLElement>('.scene-transition-overlay--webm-stinger')!;
+    const overlay = container.querySelector<HTMLElement>('.giorgia-scene-transition-overlay--webm-stinger')!;
     expect(overlay.style.getPropertyValue('--scene-transition-duration')).toBe(`${preset.durationMs}ms`);
     expect(overlay).toHaveAttribute('aria-hidden', 'true');
     const video = overlay.querySelector('video')!;
@@ -49,8 +49,8 @@ describe('SceneTransitionOverlay: every preset', () => {
     (id, preset) => {
       const { container } = render(<SceneTransitionOverlay transition={preset} />);
       const overlay = container.firstElementChild as HTMLElement;
-      expect(overlay).toHaveClass('scene-transition-overlay');
-      expect(overlay).toHaveClass(`scene-transition-overlay--${id}`);
+      expect(overlay).toHaveClass('giorgia-scene-transition-overlay');
+      expect(overlay).toHaveClass(`giorgia-scene-transition-overlay--${id}`);
       expect(overlay.style.getPropertyValue('--scene-transition-duration')).toBe(`${preset.durationMs}ms`);
       expect(overlay).toHaveAttribute('aria-hidden', 'true');
       expect(overlay.children.length).toBeGreaterThan(0);
@@ -64,9 +64,9 @@ describe('SceneTransitionOverlay: every preset', () => {
     ['festival-runway', 'festival', 'warm'],
   ])('%s has its solid layers, its vector drawing and its %s finish', (id, variant, tone) => {
     const { container } = render(<SceneTransitionOverlay transition={getSceneTransitionPreset(id)} />);
-    expect(container.querySelectorAll(`.scene-transition-overlay__solid--${variant}-left, .scene-transition-overlay__solid--${variant}-right, .scene-transition-overlay__solid--${variant}-center, .scene-transition-overlay__solid--${variant}-top, .scene-transition-overlay__solid--${variant}-bottom, .scene-transition-overlay__solid--${variant}-core, .scene-transition-overlay__solid--${variant}-axis, .scene-transition-overlay__solid--${variant}-runway`).length).toBe(3);
-    expect(container.querySelector(`svg.scene-transition-overlay__vector--${variant}`)).not.toBeNull();
-    expect(container.querySelector(`.scene-transition-overlay__sheen--${tone}`)).not.toBeNull();
-    expect(container.querySelector('.scene-transition-overlay__grain')).not.toBeNull();
+    expect(container.querySelectorAll(`.giorgia-scene-transition-overlay__solid--${variant}-left, .giorgia-scene-transition-overlay__solid--${variant}-right, .giorgia-scene-transition-overlay__solid--${variant}-center, .giorgia-scene-transition-overlay__solid--${variant}-top, .giorgia-scene-transition-overlay__solid--${variant}-bottom, .giorgia-scene-transition-overlay__solid--${variant}-core, .giorgia-scene-transition-overlay__solid--${variant}-axis, .giorgia-scene-transition-overlay__solid--${variant}-runway`).length).toBe(3);
+    expect(container.querySelector(`svg.giorgia-scene-transition-overlay__vector--${variant}`)).not.toBeNull();
+    expect(container.querySelector(`.giorgia-scene-transition-overlay__sheen--${tone}`)).not.toBeNull();
+    expect(container.querySelector('.giorgia-scene-transition-overlay__grain')).not.toBeNull();
   });
 });

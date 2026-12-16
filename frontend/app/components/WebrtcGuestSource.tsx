@@ -1,11 +1,11 @@
 import { useCallback } from 'react';
-import { WebrtcGuestSource as BleeckerWebrtcGuestSource, type WebrtcCredentials } from '../bleecker';
+import { useProgramWidgets, type WebrtcCredentials } from '../program/sceneLibrary';
 import { apiUrl } from '../utils/apiBaseUrl';
 import { noteRendererKeyAnswer, pageRendererKey } from '../utils/rendererKey';
 
 /**
  * Reads the renderer key from the URL fragment (or the session) and asks the API for a room token
- * for this program. The Bleecker component only joins the room with what this returns.
+ * for this program. The brand package's component only joins the room with what this returns.
  */
 async function requestRoomCredentials(programId: string): Promise<WebrtcCredentials> {
   const rendererKey = pageRendererKey();
@@ -37,6 +37,7 @@ export function WebrtcGuestSource({
   showStatus?: unknown;
   suppressAudio?: boolean;
 }) {
+  const { WebrtcGuestSource: BrandWebrtcGuestSource } = useProgramWidgets();
   const getCredentials = useCallback(() => requestRoomCredentials(programId), [programId]);
-  return <BleeckerWebrtcGuestSource getCredentials={getCredentials} {...display} />;
+  return <BrandWebrtcGuestSource getCredentials={getCredentials} {...display} />;
 }

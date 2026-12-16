@@ -15,13 +15,13 @@ afterEach(() => {
 
 describe("RelojClone", () => {
   const hands = (c: HTMLElement) => ({
-    hour: c.querySelector<HTMLElement>(".hour-hand")!.style.transform,
-    minute: c.querySelector<HTMLElement>(".minute-hand")!.style.transform,
-    second: c.querySelector<HTMLElement>(".second-hand")!.style.transform,
+    hour: c.querySelector<HTMLElement>(".giorgia-hour-hand")!.style.transform,
+    minute: c.querySelector<HTMLElement>(".giorgia-minute-hand")!.style.transform,
+    second: c.querySelector<HTMLElement>(".giorgia-second-hand")!.style.transform,
   });
   it("points the hands at the time in its timezone and keeps ticking", () => {
     const { container } = render(<RelojClone timezone="UTC" />);
-    expect(container.querySelectorAll(".number")).toHaveLength(4);
+    expect(container.querySelectorAll(".giorgia-number")).toHaveLength(4);
     expect(hands(container)).toEqual({ hour: "rotate(540deg)", minute: "rotate(93deg)", second: "rotate(270deg)" });
     act(() => void vi.advanceTimersByTime(15_000));
     expect(hands(container).second).toBe("rotate(360deg)");
@@ -54,46 +54,43 @@ describe("LogoWidget", () => {
   const root = (c: HTMLElement) => c.firstElementChild as HTMLElement;
   it("shows a custom logo instead of the bug", () => {
     const { container } = render(<LogoWidget logoUrl="/my.svg" position="top-right" />);
-    expect(container.querySelector("img.logo-image")).toHaveAttribute("src", "/my.svg");
-    expect(root(container)).toHaveClass("top-right");
-    expect(container.querySelector(".logo-big")).toBeNull();
+    expect(container.querySelector("img.giorgia-logo-image")).toHaveAttribute("src", "/my.svg");
+    expect(root(container)).toHaveClass("giorgia-top-right");
+    expect(container.querySelector(".giorgia-logo-big")).toBeNull();
   });
-  it("starts as the small white bug at the bottom right", () => {
+  // Giorgia retired the ModoRadio bug marks, so with no logo the widget is the animated plate alone.
+  it("starts as the white plate at the bottom right, with no retired bug marks", () => {
     const { container } = render(<LogoWidget />);
-    expect(root(container)).toHaveClass("bottom-right", "variant-white");
-    expect(container.querySelector(".logo-small")).toHaveClass("red-filter", "fade-in");
-    expect(container.querySelector(".logo-big")).toHaveClass("fade-out");
+    expect(root(container)).toHaveClass("giorgia-bottom-right", "giorgia-variant-white");
+    expect(container.querySelector("img")).toBeNull();
   });
   it("cycles white, black, big, red and back to white every other ten seconds", () => {
     const { container } = render(<LogoWidget />);
     const step = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
     step(10_000);
-    expect(root(container)).toHaveClass("gradient-active");
+    expect(root(container)).toHaveClass("giorgia-gradient-active");
     step(10_000);
-    expect(root(container)).toHaveClass("variant-black");
+    expect(root(container)).toHaveClass("giorgia-variant-black");
     step(100);
-    expect(root(container)).not.toHaveClass("gradient-active");
+    expect(root(container)).not.toHaveClass("giorgia-gradient-active");
     step(10_000 - 100);
-    expect(root(container)).toHaveClass("gradient-active");
+    expect(root(container)).toHaveClass("giorgia-gradient-active");
     step(10_000);
-    expect(root(container)).toHaveClass("resizing");
-    expect(container.querySelector(".logo-small")).toHaveClass("fade-out");
+    expect(root(container)).toHaveClass("giorgia-resizing");
     step(800);
-    expect(root(container)).toHaveClass("big-mode");
-    expect(root(container)).not.toHaveClass("resizing");
-    expect(container.querySelector(".logo-big")).toHaveClass("fade-in");
+    expect(root(container)).toHaveClass("giorgia-big-mode");
+    expect(root(container)).not.toHaveClass("giorgia-resizing");
     step(10_000 - 800);
     step(10_000);
-    expect(root(container)).not.toHaveClass("big-mode");
-    expect(root(container)).toHaveClass("variant-black");
+    expect(root(container)).not.toHaveClass("giorgia-big-mode");
+    expect(root(container)).toHaveClass("giorgia-variant-black");
     step(800);
-    expect(root(container)).toHaveClass("variant-red");
-    expect(container.querySelector(".logo-small")).not.toHaveClass("red-filter");
+    expect(root(container)).toHaveClass("giorgia-variant-red");
     step(10_000 - 800);
     step(10_000);
-    expect(root(container)).toHaveClass("variant-white");
+    expect(root(container)).toHaveClass("giorgia-variant-white");
     step(100);
-    expect(root(container)).not.toHaveClass("gradient-active");
+    expect(root(container)).not.toHaveClass("giorgia-gradient-active");
   });
   it("stops cycling when it unmounts", () => {
     const { unmount } = render(<LogoWidget />);

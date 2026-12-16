@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { RelojDigitalLoopClock as BrokawRelojDigitalLoopClock } from '@gaulatti/bleecker/components/reloj-digital-loop-clock';
+import { extendedWidgets } from '../program/sceneLibrary';
+
+const { RelojDigitalLoopClock: PackageRelojDigitalLoopClock } = extendedWidgets;
 import { normalizeProgramTextSequence, resolveProgramTextLeaf } from '../program/sceneLibrary';
 import { completeSceneCountdown } from '../services/program';
 import { GiorgiaMark } from '../program/sceneLibrary';
@@ -18,7 +20,7 @@ interface RelojDigitalLoopClockProps {
 }
 
 /**
- * The Reloj digital clock is Bleecker's. The app keeps what is program-specific: it resolves the title and
+ * The Reloj digital clock comes from the brand package. The app keeps what is program-specific: it resolves the title and
  * call-to-action sequences, supplies the Giorgia mark, and switches the program when the countdown reaches zero.
  */
 export default function RelojDigitalLoopClock({
@@ -57,7 +59,7 @@ export default function RelojDigitalLoopClock({
   }, [allowProgramActivation, programId, countdownTargetSceneId]);
 
   return (
-    <BrokawRelojDigitalLoopClock
+    <PackageRelojDigitalLoopClock
       timezone={timezone}
       titleText={titleText}
       ctaText={ctaText}

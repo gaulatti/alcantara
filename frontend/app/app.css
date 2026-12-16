@@ -1,11 +1,16 @@
 @import "@gaulatti/bleecker/styles.base.css";
 @import "@fifthbell/brokaw/components/toni/toni.css";
+/* Program output widgets are the brand packages' own copies (owner ruling 2026-12-16); Bleecker is the control UI only. */
+@import "@modoitaliano/giorgia/program-widgets/program-widgets.css";
+@import "@fifthbell/brokaw/program-widgets/program-widgets.css";
 @import "./components/BroadcastConsole.css";
 @source "../node_modules/@gaulatti/bleecker/dist/**/*.js";
 /* The Fifth Bell program is Brokaw's (gaulatti/alcantara#381); its Tailwind classes are generated here. */
 @source "../node_modules/@fifthbell/brokaw/dist/components/live-program/**/*.js";
 /* The Modo Italiano scenes are Giorgia's (gaulatti/alcantara#382); the legacy bracket styles itself with Tailwind classes generated here. */
 @source "../node_modules/@modoitaliano/giorgia/dist/scenes/**/*.js";
+@source "../node_modules/@modoitaliano/giorgia/dist/program-widgets/**/*.js";
+@source "../node_modules/@fifthbell/brokaw/dist/program-widgets/**/*.js";
 @source "./**/*.{ts,tsx}";
 
 @keyframes eq-bar1 {

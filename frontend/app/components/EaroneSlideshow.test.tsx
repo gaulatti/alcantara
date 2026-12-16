@@ -14,7 +14,7 @@ afterEach(() => {
 const step = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 
 describe("Earone", () => {
-  const metrics = (c: HTMLElement) => [...c.querySelectorAll(".earone-metric-value")].map((n) => n.textContent);
+  const metrics = (c: HTMLElement) => [...c.querySelectorAll(".giorgia-earone-metric-value")].map((n) => n.textContent);
   it("renders nothing without metrics", () => {
     const { container } = render(<Earone />);
     expect(container).toBeEmptyDOMElement();
@@ -44,10 +44,10 @@ describe("Earone", () => {
   it("fades to new values after 180 ms, and keeps the old ones when it unmounts first", () => {
     const { container, rerender, unmount } = render(<Earone rank={1} spins={10} />);
     rerender(<Earone rank={2} spins={20} />);
-    expect(container.querySelector(".earone-metric--transitioning")).not.toBeNull();
+    expect(container.querySelector(".giorgia-earone-metric--transitioning")).not.toBeNull();
     expect(metrics(container)).toEqual(["#1", "10"]);
     step(180);
-    expect(container.querySelector(".earone-metric--transitioning")).toBeNull();
+    expect(container.querySelector(".giorgia-earone-metric--transitioning")).toBeNull();
     expect(metrics(container)).toEqual(["#2", "20"]);
     rerender(<Earone rank={3} spins={20} />);
     unmount();
@@ -169,16 +169,16 @@ describe("Slideshow", () => {
     load(...imgs(container));
     expect(imgs(container)[0].style.animation).toBe("");
     rerender(<Slideshow images={["a.jpg", "b.jpg"]} intervalMs="abc" transitionMs={5} kenBurns />);
-    expect(imgs(container)[0].style.animation).toContain("slideshowKenBurns0");
+    expect(imgs(container)[0].style.animation).toContain("giorgia-slideshowKenBurns0");
     expect(imgs(container)[0].style.animation).toContain("5100ms");
     rerender(<Slideshow images={["a.jpg", "b.jpg"]} kenBurns="maybe" shuffle={0} />);
-    expect(imgs(container)[0].style.animation).toContain("slideshowKenBurns0");
+    expect(imgs(container)[0].style.animation).toContain("giorgia-slideshowKenBurns0");
   });
   it("alternates the motion name on each change and stops on unmount", () => {
     const { container, unmount } = render(<Slideshow images={["a.jpg", "b.jpg"]} intervalMs={1000} transitionMs={200} />);
     load(...imgs(container));
     step(1000);
-    expect(imgs(container)[1].style.animation).toContain("slideshowKenBurns1");
+    expect(imgs(container)[1].style.animation).toContain("giorgia-slideshowKenBurns1");
     step(200);
     expect(imgs(container)[0].style.animation).toBe("");
     unmount();

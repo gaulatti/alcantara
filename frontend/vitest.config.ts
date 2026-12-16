@@ -26,7 +26,8 @@ export default defineConfig({
     setupFiles: ['./test/setup.ts'],
     // The shared @gaulatti/bleecker widgets are inlined, so the suite's module mocks (hls.js, livekit-client)
     // reach the code that imports them, as they did when those widgets lived in the app.
-    server: { deps: { inline: [/@gaulatti\/bleecker/] } },
+    // The brand packages' program widgets are inlined for the same reason (livekit-client, hls.js).
+    server: { deps: { inline: [/@gaulatti\/bleecker/, /(giorgia|brokaw)\/dist\/program-widgets/] } },
     // Coverage (gaulatti/alcantara#181), on with `pnpm run test:coverage`: native V8 counts over every
     // runtime source under app/, including files no test imports, reported as Istanbul JSON at
     // coverage/coverage-final.json plus a text summary. Only tests and declarations are left out.

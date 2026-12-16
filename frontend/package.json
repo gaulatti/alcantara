@@ -11,9 +11,9 @@
     "typecheck": "react-router typegen && tsc"
   },
   "dependencies": {
-    "@fifthbell/brokaw": "0.1.83",
+    "@fifthbell/brokaw": "0.1.91",
     "@gaulatti/bleecker": "0.1.63",
-    "@modoitaliano/giorgia": "0.1.135",
+    "@modoitaliano/giorgia": "0.1.137",
     "@react-router/node": "7.12.0",
     "@react-router/serve": "7.12.0",
     "@remotion/player": "4.0.524",

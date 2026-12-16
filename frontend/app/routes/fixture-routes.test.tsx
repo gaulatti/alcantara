@@ -153,7 +153,7 @@ it("contains the layout demo's 1920x1080 stage in a frame, so its fixed widgets 
   expect(stage.style.transform).toMatch(/^scale\(/);
   expect(stage.style.width).toBe("1920px");
   expect(stage.style.height).toBe("1080px");
-  expect(frame.contains(document.querySelector(".qr-widget"))).toBe(true);
+  expect(frame.contains(document.querySelector(".giorgia-qr-widget"))).toBe(true);
   expect(frame.contains(screen.getByText("Broadcast Layout Demo"))).toBe(true);
 });
 

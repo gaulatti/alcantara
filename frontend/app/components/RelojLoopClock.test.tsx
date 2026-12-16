@@ -14,18 +14,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const label = (container: HTMLElement) => container.querySelector('.reloj-loop-city-label')!;
+const label = (container: HTMLElement) => container.querySelector('.giorgia-reloj-loop-city-label')!;
 const secondHand = (container: HTMLElement) => container.querySelectorAll('svg line')[14];
 
 it('starts on the configured city and moves to the next at the top of each minute', () => {
   const view = render(<RelojLoopClock timezone='America/New_York' />);
   expect(label(view.container)).toHaveTextContent('NEW YORK');
   act(() => vi.advanceTimersByTime(2000));
-  expect(label(view.container)).toHaveClass('reloj-loop-city-label--out');
-  expect(view.container.querySelector('svg')).toHaveClass('reloj-loop-analog--out');
+  expect(label(view.container)).toHaveClass('giorgia-reloj-loop-city-label--out');
+  expect(view.container.querySelector('svg')).toHaveClass('giorgia-reloj-loop-analog--out');
   act(() => vi.advanceTimersByTime(500));
   expect(label(view.container)).toHaveTextContent('SANTIAGO');
-  expect(label(view.container)).not.toHaveClass('reloj-loop-city-label--out');
+  expect(label(view.container)).not.toHaveClass('giorgia-reloj-loop-city-label--out');
   act(() => vi.advanceTimersByTime(60_000));
   expect(label(view.container)).toHaveTextContent('MADRID');
 });

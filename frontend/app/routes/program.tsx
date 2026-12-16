@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
-import { PodcastPlayer } from '@gaulatti/bleecker';
+import { ModoItalianoPodcastPlayer } from '@modoitaliano/giorgia/scenes';
+import { ProgramBrandProvider } from '../program/sceneLibrary';
 import { useSSE } from '../hooks/useSSE';
 import { useTransparentDocument } from '../hooks/useTransparentDocument';
 import { apiUrl } from '../utils/apiBaseUrl';
@@ -35,11 +36,7 @@ import {
   Scoreboard
 } from '../components';
 import RelojClone from '../components/RelojClone';
-import { CornerBug } from '@gaulatti/bleecker/components/corner-bug';
-import { FadeToBlack } from '@gaulatti/bleecker/components/fade-to-black';
-import { FullScreen } from '@gaulatti/bleecker/components/full-screen';
-import { LowerThird } from '@gaulatti/bleecker/components/lower-third';
-import { SceneNotice } from '@gaulatti/bleecker/components/scene-notice';
+import { CornerBug, FadeToBlack, FullScreen, LowerThird, SceneNotice } from '../components/ProgramChrome';
 import { normalizeSceneComponentTypes, normalizeSceneMetadata, resolveProgramRow } from '../utils/programRow';
 import { ModoItalianoProgramRow } from '../components/ModoItalianoProgramRow';
 import RelojLoopClock from '../components/RelojLoopClock';
@@ -155,12 +152,15 @@ export default function Program() {
   const confidenceMode = searchParams.get('confidence');
   const rendererMode = searchParams.get('renderer') === '1';
 
+  // Program output renders the brand's own package, never Bleecker.
   return (
-    <SceneProgram
-      programId={programId}
-      confidenceMode={confidenceMode === 'preview' ? 'preview' : confidenceMode === 'program' ? 'program' : null}
-      suppressGuestAudio={rendererMode}
-    />
+    <ProgramBrandProvider programId={programId}>
+      <SceneProgram
+        programId={programId}
+        confidenceMode={confidenceMode === 'preview' ? 'preview' : confidenceMode === 'program' ? 'program' : null}
+        suppressGuestAudio={rendererMode}
+      />
+    </ProgramBrandProvider>
   );
 }
 
@@ -1981,10 +1981,10 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                     votingResultStartedAt={props.votingResultStartedAt}
                   />
                 );
-              // The generic player from Bleecker: same id and props as the legacy scene, so stored scenes keep working.
+              // The legacy ModoItaliano player, from Giorgia: same id and props as before, so stored scenes keep working.
               case 'modoitaliano-podcast-player':
                 return (
-                  <PodcastPlayer
+                  <ModoItalianoPodcastPlayer
                     key={componentType}
                     show={typeof props.show === 'boolean' ? props.show : true}
                     coverUrl={typeof props.coverUrl === 'string' ? props.coverUrl : ''}

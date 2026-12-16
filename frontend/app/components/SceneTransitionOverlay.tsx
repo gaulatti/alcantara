@@ -1,8 +1,9 @@
 import { GiorgiaMark } from '../program/sceneLibrary';
-import { SceneTransitionOverlay as BleeckerSceneTransitionOverlay } from '../bleecker';
+import { useProgramWidgets } from '../program/sceneLibrary';
 import type { SceneTransitionPreset } from '../utils/sceneTransitions';
 
-/** The scene transition overlays come from the library; the hit-parade wipe carries this app's brand mark. */
+/** The scene transition overlays come from the brand package; the hit-parade wipe carries this app's brand mark. */
 export function SceneTransitionOverlay({ transition }: { transition: SceneTransitionPreset }) {
-  return <BleeckerSceneTransitionOverlay transition={transition} brandMark={<GiorgiaMark width={340} />} />;
+  const { SceneTransitionOverlay: BrandSceneTransitionOverlay } = useProgramWidgets();
+  return <BrandSceneTransitionOverlay transition={transition} brandMark={<GiorgiaMark width={340} />} />;
 }

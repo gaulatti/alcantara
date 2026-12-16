@@ -16,16 +16,16 @@ it('shows nothing until it is shown with text', () => {
   view.rerender(<ChyronHolder show />);
   expect(view.container).toBeEmptyDOMElement();
   view.rerender(<ChyronHolder show text='Breaking' />);
-  expect(screen.getByText('Breaking').closest('.chyron-holder')).toHaveClass('chyron-visible');
+  expect(screen.getByText('Breaking').closest('.giorgia-chyron-holder')).toHaveClass('giorgia-chyron-visible');
 });
 
 it('fades the old text out before showing new text', () => {
   const view = render(<ChyronHolder show text='First line' />);
   view.rerender(<ChyronHolder show text='Second line' />);
   const text = screen.getByText('First line');
-  expect(text).toHaveClass('is-changing');
+  expect(text).toHaveClass('giorgia-is-changing');
   act(() => vi.advanceTimersByTime(300));
-  expect(screen.getByText('Second line')).not.toHaveClass('is-changing');
+  expect(screen.getByText('Second line')).not.toHaveClass('giorgia-is-changing');
 });
 
 it('hides when it is taken off air', () => {

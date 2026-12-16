@@ -8,8 +8,8 @@ afterEach(cleanup);
 
 it('shows each line of the text on its own row', () => {
   render(<CronicaChyron text={'URGENTE\nSe cortó la luz'} />);
-  expect(screen.getByText('URGENTE')).toHaveClass('cronica-chyron-line');
-  expect(screen.getByText('Se cortó la luz')).toHaveClass('cronica-chyron-line');
+  expect(screen.getByText('URGENTE')).toHaveClass('giorgia-cronica-chyron-line');
+  expect(screen.getByText('Se cortó la luz')).toHaveClass('giorgia-cronica-chyron-line');
 });
 
 it('shows nothing without text', () => {

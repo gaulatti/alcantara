@@ -30,7 +30,7 @@ it('shows the program timezone city on the digital clock at load', () => {
 
 it('shows the program timezone city on the loop clock at load', () => {
   const { container } = render(<RelojLoopClock timezone="Europe/Madrid" />);
-  expect(container.querySelector('.reloj-loop-city-label')!.textContent).toBe('MADRID');
+  expect(container.querySelector('.giorgia-reloj-loop-city-label')!.textContent).toBe('MADRID');
 });
 
 it('holds the load text until the next slug change', () => {

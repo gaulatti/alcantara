@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { ClockWidget as BleeckerClockWidget } from '../bleecker';
+import { useProgramWidgets } from '../program/sceneLibrary';
 import type { GlobalTimeOverride } from '../utils/broadcastTime';
 import { formatClockParts, getOverrideClockParts } from '../utils/broadcastTime';
 
@@ -10,7 +10,7 @@ interface ClockWidgetProps {
   timeOverride?: GlobalTimeOverride | null;
 }
 
-/** The broadcast face artwork for the clock, supplied to the Bleecker widget. */
+/** The broadcast face artwork for the clock, supplied to the brand package's widget. */
 const CLOCK_BACKGROUND_URL = '/reloj.png';
 
 function localTime(now: Date, timezone: string): string {
@@ -29,6 +29,7 @@ export function ClockWidget({
   timezone = 'America/Argentina/Buenos_Aires',
   timeOverride = null,
 }: ClockWidgetProps) {
+  const { ClockWidget: BrandClockWidget } = useProgramWidgets();
   const formatTime = useCallback(
     (now: Date) => {
       if (timeOverride) {
@@ -41,7 +42,7 @@ export function ClockWidget({
   );
 
   return (
-    <BleeckerClockWidget
+    <BrandClockWidget
       showIcon={showIcon}
       iconUrl={iconUrl}
       formatTime={formatTime}

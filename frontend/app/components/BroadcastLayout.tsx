@@ -1,9 +1,10 @@
 import React from 'react';
-import { BroadcastLayout as BleeckerBroadcastLayout, type BroadcastLayoutProps } from '../bleecker';
+import type { ComponentProps } from 'react';
+import { useProgramWidgets, type ProgramWidgets } from '../program/sceneLibrary';
 import { ClockWidget } from './ClockWidget';
 import type { GlobalTimeOverride } from '../utils/broadcastTime';
 
-interface AppBroadcastLayoutProps extends Omit<BroadcastLayoutProps, 'clock'> {
+interface AppBroadcastLayoutProps extends Omit<ComponentProps<ProgramWidgets['BroadcastLayout']>, 'clock'> {
   /** Not used by the layout today; kept so stored scenes that carry it keep their shape. */
   chyronDuration?: number;
   clockIconUrl?: string;
@@ -18,9 +19,12 @@ export const BroadcastLayout: React.FC<AppBroadcastLayoutProps> = ({
   clockTimezone,
   timeOverride = null,
   ...frame
-}) => (
-  <BleeckerBroadcastLayout
-    {...frame}
-    clock={<ClockWidget iconUrl={clockIconUrl} timezone={clockTimezone} timeOverride={timeOverride} />}
-  />
-);
+}) => {
+  const { BroadcastLayout: BrandBroadcastLayout } = useProgramWidgets();
+  return (
+    <BrandBroadcastLayout
+      {...frame}
+      clock={<ClockWidget iconUrl={clockIconUrl} timezone={clockTimezone} timeOverride={timeOverride} />}
+    />
+  );
+};
