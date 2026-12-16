@@ -32,7 +32,7 @@ describe('moved widgets stay thin wrappers over the library', () => {
     it(`${name} wraps the library component`, () => {
       const source = readFileSync(resolve('app/components', `${name}.tsx`), 'utf8');
       expect(source).toMatch(
-        /@gaulatti\/bleecker\/components\/|@fifthbell\/brokaw\/components\/|@modoitaliano\/giorgia\/scenes|from '\.\.\/bleecker'/,
+        /@gaulatti\/bleecker\/components\/|@fifthbell\/brokaw\/components\/|@modoitaliano\/giorgia\/scenes|from '\.\.\/bleecker'|from '\.\.\/scenes\/packagedScenes'/,
       );
       expect(source.split('\n').length).toBeLessThan(100);
       expect(source).not.toMatch(/\.css'/);
@@ -44,6 +44,8 @@ describe('moved widgets stay thin wrappers over the library', () => {
 // player is ModoItaliano's, from Giorgia.
 it('the program video player comes from Giorgia, not Bleecker', () => {
   const source = readFileSync(resolve('app/components', 'VideoStream.tsx'), 'utf8');
-  expect(source).toMatch(/from '@modoitaliano\/giorgia\/scenes'/);
+  expect(source).toMatch(/from '\.\.\/scenes\/packagedScenes'/);
   expect(source).not.toMatch(/bleecker'/);
+  const scenes = readFileSync(resolve('app/scenes', 'packagedScenes.tsx'), 'utf8');
+  expect(scenes).toMatch(/export \{ VideoStream \} from '@modoitaliano\/giorgia\/scenes'/);
 });

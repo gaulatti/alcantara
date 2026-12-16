@@ -2979,11 +2979,7 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
     const next = items.slice(index + 1).find((item) => item.kind === 'scene');
     if (!next || typeof next.sceneId !== 'number') return;
     try {
-      // Unscoped on purpose (#122), as the scene update cue: the on-air cue path.
-      const scene = await this.prisma.scene.findUnique({
-        where: { id: next.sceneId },
-        include: { layout: true },
-      });
+      const scene = await this.findCueScene(next.sceneId);
       const components = (scene?.layout?.componentType ?? '')
         .split(',')
         .map((part) => part.trim());
@@ -3000,14 +2996,20 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** The scene a cue names, with its layout. */
+  private findCueScene(sceneId: number) {
+    // Unscoped on purpose (#122): on-air cue path; scoping needs a non-throwing cached team.
+    return this.prisma.scene.findUnique({
+      where: { id: sceneId },
+      include: { layout: true },
+    });
+  }
+
   private async executeSceneUpdateCue(
     sceneId: number,
     metadataPatch: Record<string, unknown>,
   ): Promise<void> {
-    // Unscoped on purpose (#122): on-air cue path; scoping needs a non-throwing cached team.
-    const scene = await this.prisma.scene.findUnique({
-      where: { id: sceneId },
-    });
+    const scene = await this.findCueScene(sceneId);
     if (!scene) {
       return;
     }

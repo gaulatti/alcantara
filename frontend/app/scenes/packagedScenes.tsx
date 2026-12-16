@@ -8,6 +8,9 @@ import type {
   ModoItalianoGiorgiaClockProps,
 } from '@modoitaliano/giorgia/scenes';
 
+// The program's video player is the brand package's, like every other on-air renderer here.
+export { VideoStream } from '@modoitaliano/giorgia/scenes';
+
 /**
  * The on-air scene renderers are @modoitaliano/giorgia's (gaulatti/alcantara#382, #391). This
  * module only loads the package when a scene is on screen and supplies what the library cannot
