@@ -164,6 +164,11 @@ export default function Program() {
   );
 }
 
+/** A live stream keeps playing while staged; a file is cued (it starts at the take). */
+export function isLiveStreamUrl(url: unknown): boolean {
+  return typeof url === 'string' && url.trim().toLowerCase().includes('.m3u8');
+}
+
 function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { programId: string; confidenceMode: 'preview' | 'program' | null; suppressGuestAudio: boolean }) {
   const [state, setState] = useState<ProgramState | null>(null);
   // gaulatti/alcantara#899: what each routed source has on Program; a source with no route shows as before routing.
@@ -1617,6 +1622,11 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     scene: Scene | null,
     options?: {
       forceStreamMuted?: boolean;
+      /**
+       * The staged layer: a video file waits loaded on its first frame and plays when the scene goes on
+       * air, so it starts at the take with no black. A live stream (HLS) keeps playing, as before.
+       */
+      staged?: boolean;
       /** Program output only: a guest whose route has its Program picture off is hidden in place (kept warm). */
       routeGuests?: boolean;
     }
@@ -1790,6 +1800,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                     sourceUrl={props.sourceUrl}
                     posterUrl={props.posterUrl}
                     channelGain={options?.forceStreamMuted ? 0 : resolvedStreamMasterVolume}
+                    cued={Boolean(options?.staged) && !isLiveStreamUrl(props.sourceUrl)}
                     showControls={props.showControls}
                     loop={props.loop}
                     autoPlay={props.autoPlay}
@@ -1983,6 +1994,8 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                     showName={typeof props.showName === 'string' ? props.showName : ''}
                     audioUrl={typeof props.audioUrl === 'string' ? props.audioUrl : ''}
                     masterGain={outputGain}
+                    progress={props.progress === 'meter' ? 'meter' : 'bar'}
+                    programId={programId}
                   />
                 );
               case 'modoitaliano-giorgia-artist-bumper':
@@ -2105,7 +2118,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
           aria-hidden={onAir ? undefined : true}
           style={{ opacity: onAir ? 1 : 0, zIndex: onAir ? 1 : 0 }}
         >
-          {renderScene(scene, { forceStreamMuted: !onAir, routeGuests: true })}
+          {renderScene(scene, { forceStreamMuted: !onAir, staged: !onAir, routeGuests: true })}
         </div>
       ))}
       {activeTransition && <SceneTransitionOverlay key={activeTransition.sequence} transition={activeTransition.preset} />}

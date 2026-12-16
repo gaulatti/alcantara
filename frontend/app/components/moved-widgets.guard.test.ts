@@ -31,9 +31,19 @@ describe('moved widgets stay thin wrappers over the library', () => {
   for (const name of MOVED) {
     it(`${name} wraps the library component`, () => {
       const source = readFileSync(resolve('app/components', `${name}.tsx`), 'utf8');
-      expect(source).toMatch(/@gaulatti\/bleecker\/components\/|@fifthbell\/brokaw\/components\/|from '\.\.\/bleecker'/);
+      expect(source).toMatch(
+        /@gaulatti\/bleecker\/components\/|@fifthbell\/brokaw\/components\/|@modoitaliano\/giorgia\/scenes|from '\.\.\/bleecker'/,
+      );
       expect(source.split('\n').length).toBeLessThan(100);
       expect(source).not.toMatch(/\.css'/);
     });
   }
+});
+
+// Program output is the brand's own package, never Bleecker (Alcántara's UI library): the on-air video
+// player is ModoItaliano's, from Giorgia.
+it('the program video player comes from Giorgia, not Bleecker', () => {
+  const source = readFileSync(resolve('app/components', 'VideoStream.tsx'), 'utf8');
+  expect(source).toMatch(/from '@modoitaliano\/giorgia\/scenes'/);
+  expect(source).not.toMatch(/bleecker'/);
 });

@@ -2384,6 +2384,7 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
           ? this.programService.stopProgramSongForTimedBlock(programId, cut)
           : this.programService.stopProgramSongForTimedBlock(programId));
       await this.executeCue(programId, cue);
+      await this.stageUpcomingVideoScene(programId, runtime.items, index);
     } catch (err) {
       if (err instanceof AutomationEngineUnavailableError) {
         // Nothing can air until the engine is back: end the block rather than run it silently.
@@ -2962,6 +2963,41 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
           }
         : undefined,
     );
+  }
+
+  /**
+   * Stages the rundown's next scene when it plays a video, so the program page has its video loaded and
+   * holding the first frame before the take: it starts the moment the scene goes on air, with no black
+   * while it loads. Only the next scene cue counts; a scene already on air or staged is left alone, and a
+   * failure here never stops the rundown.
+   */
+  private async stageUpcomingVideoScene(
+    programId: string,
+    items: readonly FlightCue[],
+    index: number,
+  ): Promise<void> {
+    const next = items.slice(index + 1).find((item) => item.kind === 'scene');
+    if (!next || typeof next.sceneId !== 'number') return;
+    try {
+      // Unscoped on purpose (#122), as the scene update cue: the on-air cue path.
+      const scene = await this.prisma.scene.findUnique({
+        where: { id: next.sceneId },
+        include: { layout: true },
+      });
+      const components = (scene?.layout?.componentType ?? '')
+        .split(',')
+        .map((part) => part.trim());
+      if (!components.includes('video-stream')) return;
+      const state = await this.programService.getState(programId);
+      if (
+        state.activeSceneId === next.sceneId ||
+        state.stagedSceneId === next.sceneId
+      )
+        return;
+      await this.programService.stageScene(next.sceneId, programId);
+    } catch (err) {
+      console.warn('Staging the next video scene failed', err);
+    }
   }
 
   private async executeSceneUpdateCue(

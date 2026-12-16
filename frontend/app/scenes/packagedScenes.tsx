@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from 'react';
-import { getProgramAudioBusSnapshot, subscribeProgramAudioBus } from '../utils/programAudioBus';
+import { getProgramAudioBusSignalSnapshot, getProgramAudioBusSnapshot, subscribeProgramAudioBus } from '../utils/programAudioBus';
 import { fetchSongCatalog } from '../services/songs';
 import type {
   ModoItalianoBracketProps,
@@ -15,8 +15,12 @@ import type {
  * renderer component lives in this app; `scenes/noLocalRenderers.test.ts` keeps it that way.
  */
 
-/** The clocks read the playing song through this; the identity is stable on purpose. */
-export const audioBus = { getSnapshot: getProgramAudioBusSnapshot, subscribe: subscribeProgramAudioBus };
+/** The clocks and the podcast player read the playing song (and its level) through this; the identity is stable on purpose. */
+export const audioBus = {
+  getSnapshot: getProgramAudioBusSnapshot,
+  subscribe: subscribeProgramAudioBus,
+  getSignal: getProgramAudioBusSignalSnapshot
+};
 
 const Chyron = lazy(async () => ({ default: (await import('@modoitaliano/giorgia/scenes')).ModoItalianoGiorgiaChyron }));
 const Clock = lazy(async () => ({ default: (await import('@modoitaliano/giorgia/scenes')).ModoItalianoGiorgiaClock }));
@@ -39,10 +43,11 @@ export function ModoItalianoGiorgiaClock(props: Omit<ModoItalianoGiorgiaClockPro
   );
 }
 
-export function ModoItalianoGiorgiaPodcastPlayer(props: ModoItalianoPodcastPlayerProps) {
+/** With no audio file of its own, the player shows the program bus: the file plays there as a song, across scenes. */
+export function ModoItalianoGiorgiaPodcastPlayer(props: Omit<ModoItalianoPodcastPlayerProps, 'audioBus'>) {
   return (
     <Suspense fallback={null}>
-      <PodcastPlayer {...props} />
+      <PodcastPlayer {...props} audioBus={audioBus} />
     </Suspense>
   );
 }

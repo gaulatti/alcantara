@@ -309,9 +309,10 @@ export const OVERLAY_COMPONENTS: ComponentMetadata[] = [
   {
     id: 'modoitaliano-giorgia-podcast-player',
     name: 'Modo Italiano Giorgia Podcast Player',
-    description: 'Photo-led Giorgia podcast player with navy fades, magenta spectrum and readable episode typography',
+    description:
+      'Photo-led Giorgia podcast player with navy fades, magenta spectrum and readable episode typography. With no audio URL it shows the program audio bus, where the file plays as a song across scenes; progress "meter" hides the bar and times',
     hasConfigurableSceneAttributes: true,
-    defaultProps: { show: true, coverUrl: '', episodeTitle: '', showName: '', audioUrl: '' }
+    defaultProps: { show: true, coverUrl: '', episodeTitle: '', showName: '', audioUrl: '', progress: 'bar' }
   },
   {
     id: 'modoitaliano-giorgia-artist-bumper',

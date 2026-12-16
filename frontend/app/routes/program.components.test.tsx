@@ -465,6 +465,25 @@ describe("the layouts that stack several components", () => {
     expect(streamOf("https://x.example/eight.m3u8")).toBe(warm);
   });
 
+  it("cues a staged video file on its first frame and lets it play at the take; a live stream stays uncued", async () => {
+    const fileScene = sceneOf(["video-stream"], { "video-stream": { sourceUrl: "https://x.example/interview.mp4" } }, 8);
+    const live = sceneOf(["video-stream"], { "video-stream": { sourceUrl: "https://x.example/live.m3u8" } }, 7);
+    await show(live, { staged: fileScene });
+    const propsOf = (url: string) =>
+      JSON.parse(
+        ([...view.container.querySelectorAll('[data-stub="VideoStream"]')].find(
+          (node) => JSON.parse(node.getAttribute("data-props") ?? "{}").sourceUrl === url,
+        ) as HTMLElement).getAttribute("data-props")!,
+      );
+    expect(propsOf("https://x.example/interview.mp4").cued).toBe(true);
+    expect(propsOf("https://x.example/live.m3u8").cued).toBe(false);
+
+    await emit({ type: "scene_change", transitionId: "cut", state: stateOf(fileScene, live) });
+    expect(propsOf("https://x.example/interview.mp4").cued).toBe(false);
+    // The live stream, now staged, keeps playing.
+    expect(propsOf("https://x.example/live.m3u8").cued).toBe(false);
+  });
+
   it("moves no layer in the page across a cut, the swap back, or a new staged scene", async () => {
     // A media element removed from the document pauses, and React moves a keyed node by
     // removing and inserting it, so a persisting layer must never appear in a removal.
@@ -1010,6 +1029,8 @@ describe("the Modo Italiano components", () => {
       episodeTitle: "",
       showName: "",
       audioUrl: "",
+      progress: "bar",
+      programId: "main",
     });
     expect(stub("ModoItalianoGiorgiaArtistBumper")).toMatchObject({
       show: false,
