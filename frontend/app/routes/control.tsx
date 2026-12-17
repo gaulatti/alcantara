@@ -1,3 +1,4 @@
+import { advanceStreamMeter, createMeterChannelBallistics } from "../utils/programRuntime";
 import { RotationLoadNotice, ROTATION_NOT_LOADED } from "../components/RotationLoadNotice";
 import {
   Button,
@@ -328,13 +329,27 @@ export default function Control() {
   const [isApplyingTakePresetByChannel, setIsApplyingTakePresetByChannel] =
     useState<MixerTakeApplyingMap>({ ...DEFAULT_MIXER_TAKE_APPLYING });
   const [programAudioMeterLevels, setProgramAudioMeterLevels] =
-    useState<ProgramAudioMeterLevels>({
+    useState<ProgramAudioMeterLevels & { stream: ReturnType<typeof createEmptyMeterChannel> }>({
       song: createEmptyMeterChannel(),
       instants: createEmptyMeterChannel(),
       sceneInstant: createEmptyMeterChannel(),
+      stream: createEmptyMeterChannel(),
       main: createEmptyMeterChannel(),
       updatedAt: new Date(0).toISOString(),
     });
+  const streamTargetRef = useRef(programAudioMeterLevels.stream);
+  streamTargetRef.current = programAudioMeterLevels.stream;
+  const [displayStream, setDisplayStream] = useState(createEmptyMeterChannel);
+  useEffect(() => {
+    const state = createMeterChannelBallistics();
+    let last = Date.now();
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setDisplayStream(advanceStreamMeter(state, streamTargetRef.current, Math.max(0, now - last), now));
+      last = now;
+    }, 60);
+    return () => window.clearInterval(timer);
+  }, [activeProgramId]);
   const [programSongPlaybackState, setProgramSongPlaybackState] =
     useState<ProgramSongPlaybackState>({
       token: "",
@@ -527,6 +542,7 @@ export default function Control() {
       song: createEmptyMeterChannel(),
       instants: createEmptyMeterChannel(),
       sceneInstant: createEmptyMeterChannel(),
+      stream: createEmptyMeterChannel(),
       main: createEmptyMeterChannel(),
       updatedAt: new Date(0).toISOString(),
     });
@@ -1579,6 +1595,7 @@ export default function Control() {
         song: createEmptyMeterChannel(),
         instants: createEmptyMeterChannel(),
         sceneInstant: createEmptyMeterChannel(),
+        stream: createEmptyMeterChannel(),
         main: createEmptyMeterChannel(),
         updatedAt: new Date(0).toISOString(),
       });
@@ -3309,6 +3326,9 @@ export default function Control() {
   const mainMixPeakHoldFill = meterLevelToFill(
     programAudioMeterLevels.main.peakHold,
   );
+  const streamMeterFill = meterLevelToFill(displayStream.vu);
+  const streamPeakFill = meterLevelToFill(displayStream.peak);
+  const streamPeakHoldFill = meterLevelToFill(displayStream.peakHold);
   const tvAudioInputs: TvAudioChannel[] = [
     {
       id: "song",
@@ -3332,6 +3352,7 @@ export default function Control() {
             onVolumeChange: setStreamMasterVolume,
             onToggleMuted: toggleStreamMuted,
             onToggleSolo: toggleStreamSolo,
+            meter: { fill: streamMeterFill, peak: streamPeakFill, hold: streamPeakHoldFill },
           },
         ]
       : []),

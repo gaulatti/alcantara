@@ -193,7 +193,7 @@ export class RadioMcpTools {
         name: 'radio_get_audio_levels',
         title: 'Read the program audio levels',
         description:
-          'Reads the latest audio levels of a program per channel (song, instants, scene_instant, main): vu, peak and peak_hold, each from 0 to 1, with the time they were last updated.',
+          'Reads the latest audio levels of a program per channel (song, instants, scene_instant, stream, main): vu, peak and peak_hold, each from 0 to 1, with the time they were last updated, and whether that report is older than five seconds.',
         permission: permissions.read,
         shape: programArg,
         run: async (args) => {
@@ -216,8 +216,12 @@ export class RadioMcpTools {
               song: channel(meter.song),
               instants: channel(meter.instants),
               scene_instant: channel(meter.sceneInstant),
+              stream: channel(meter.stream ?? { vu: 0, peak: 0, peakHold: 0 }),
               main: channel(meter.main),
             },
+            stale:
+              !Number.isFinite(Date.parse(meter.updatedAt)) ||
+              Date.now() - Date.parse(meter.updatedAt) > 5000,
           };
         },
       }),

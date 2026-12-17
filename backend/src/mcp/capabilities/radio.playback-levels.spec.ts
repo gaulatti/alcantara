@@ -125,8 +125,9 @@ describe('radio_get_audio_levels', () => {
           song: { vu: 0.4, peak: 0.6, peakHold: 0.7 },
           instants: { vu: 0.1, peak: 0.2, peakHold: 0.3 },
           sceneInstant: { vu: 0, peak: 0, peakHold: 0 },
+          stream: { vu: 0.25, peak: 0.4, peakHold: 0.5 },
           main: { vu: 0.5, peak: 0.8, peakHold: 0.9 },
-          updatedAt: '2026-11-22T12:00:00.000Z',
+          updatedAt: new Date().toISOString(),
           version: 4,
         }),
     };
@@ -135,16 +136,33 @@ describe('radio_get_audio_levels', () => {
       'radio_get_audio_levels',
     );
     const outcome = await spec.run({ program_id: 'main' }, ctx);
-    expect(outcome.result).toEqual({
+    expect(outcome.result).toMatchObject({
       program_id: 'main',
-      updated_at: '2026-11-22T12:00:00.000Z',
+      updated_at: expect.any(String),
       channels: {
         song: { vu: 0.4, peak: 0.6, peak_hold: 0.7 },
         instants: { vu: 0.1, peak: 0.2, peak_hold: 0.3 },
         scene_instant: { vu: 0, peak: 0, peak_hold: 0 },
+        stream: { vu: 0.25, peak: 0.4, peak_hold: 0.5 },
         main: { vu: 0.5, peak: 0.8, peak_hold: 0.9 },
       },
+      stale: false,
     });
+  });
+
+  it('marks a report stale when its timestamp is more than five seconds old', async () => {
+    const now = Date.parse('2026-11-22T12:00:10.000Z');
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(now);
+    const programs = {
+      getProgramAudioMeter: () => Promise.resolve({
+        song: { vu: 0, peak: 0, peakHold: 0 }, instants: { vu: 0, peak: 0, peakHold: 0 },
+        sceneInstant: { vu: 0, peak: 0, peakHold: 0 }, stream: { vu: 0, peak: 0, peakHold: 0 },
+        main: { vu: 0, peak: 0, peakHold: 0 }, updatedAt: '2020-01-01T00:00:00.000Z',
+      }),
+    };
+    const outcome = await specNamed(tools({}, programs).specs(), 'radio_get_audio_levels').run({ program_id: 'main' }, ctx);
+    expect(outcome.result).toMatchObject({ stale: true });
+    nowSpy.mockRestore();
   });
 
   it('is a read on the radio permission, not a write', () => {

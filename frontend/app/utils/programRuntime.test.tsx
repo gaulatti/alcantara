@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  advanceStreamMeter,
   buildSceneInstantPlaybackToken,
   createInstantAudioMeterContext,
   createMeterChannelBallistics,
@@ -103,7 +104,7 @@ describe('level meters', () => {
     expect(createMeterChannelBallistics()).toEqual({ vu: 0, peak: 0, peakHold: 0, peakHoldAtMs: 0 });
     const state = createProgramMeterBallisticsState();
     expect(state.lastTickAtMs).toBeNull();
-    for (const channel of [state.song, state.instants, state.sceneInstant, state.main]) {
+    for (const channel of [state.song, state.instants, state.sceneInstant, state.stream, state.main]) {
       expect(channel).toEqual(createMeterChannelBallistics());
     }
     expect(state.song).not.toBe(state.main);
@@ -418,4 +419,16 @@ describe('scene instants', () => {
     expect(buildSceneInstantPlaybackToken(3, null, 9, '/a.mp3', 't1')).toBe('3|9|/a.mp3|t1');
     expect(buildSceneInstantPlaybackToken(null, null, null, '/a.mp3', '')).toBe('none|none|/a.mp3|none');
   });
+});
+
+
+it('advances stream attack, release and peak hold over time', () => {
+  const state = createMeterChannelBallistics();
+  const loud = { vu: 1, peak: 1, peakHold: 1 };
+  const silent = { vu: 0, peak: 0, peakHold: 0 };
+  expect(advanceStreamMeter(state, loud, 60, 60).vu).toBeCloseTo(0.2);
+  const released = advanceStreamMeter(state, silent, 60, 120);
+  expect(released.vu).toBeCloseTo(0.16);
+  expect(released.peakHold).toBe(1);
+  expect(advanceStreamMeter(state, silent, 900, 1020).peakHold).toBe(0);
 });

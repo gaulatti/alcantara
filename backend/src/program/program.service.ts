@@ -100,6 +100,7 @@ export interface ProgramAudioMeterLevels {
   song: ProgramAudioMeterChannel;
   instants: ProgramAudioMeterChannel;
   sceneInstant: ProgramAudioMeterChannel;
+  stream: ProgramAudioMeterChannel;
   main: ProgramAudioMeterChannel;
   updatedAt: string;
 }
@@ -2511,6 +2512,7 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
       song: { vu: 0, peak: 0, peakHold: 0 },
       instants: { vu: 0, peak: 0, peakHold: 0 },
       sceneInstant: { vu: 0, peak: 0, peakHold: 0 },
+      stream: { vu: 0, peak: 0, peakHold: 0 },
       main: { vu: 0, peak: 0, peakHold: 0 },
       updatedAt: new Date(0).toISOString(),
     };
@@ -2529,7 +2531,7 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
 
   private normalizeAudioMeterChannel(
     value: unknown,
-    fieldName: 'song' | 'instants' | 'sceneInstant' | 'main',
+    fieldName: 'song' | 'instants' | 'sceneInstant' | 'stream' | 'main',
   ): ProgramAudioMeterChannel {
     if (typeof value === 'number' && Number.isFinite(value)) {
       const normalized = Math.max(0, Math.min(1, value));
@@ -2573,6 +2575,7 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
           song?: unknown;
           instants?: unknown;
           sceneInstant?: unknown;
+          stream?: unknown;
           main?: unknown;
         }
       | null
@@ -2592,9 +2595,10 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
       data.sceneInstant ?? 0,
       'sceneInstant',
     );
+    const stream = this.normalizeAudioMeterChannel(data.stream ?? 0, 'stream');
     const main = this.normalizeAudioMeterChannel(data.main, 'main');
     const updatedAt = new Date().toISOString();
-    const levels = { song, instants, sceneInstant, main, updatedAt };
+    const levels = { song, instants, sceneInstant, stream, main, updatedAt };
 
     this.programAudioMeterByProgramId.set(normalizedProgramId, levels);
     const broadcastPayload = this.broadcastUpdate(normalizedProgramId, {
@@ -4660,6 +4664,7 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
             peakHold: event.levels.instant.peak,
           },
           sceneInstant: { vu: 0, peak: 0, peakHold: 0 },
+          stream: { vu: 0, peak: 0, peakHold: 0 },
           main: {
             vu: event.levels.output.rms,
             peak: event.levels.output.peak,

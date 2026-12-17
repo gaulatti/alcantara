@@ -117,6 +117,8 @@ const audioBus = (extra: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
   sse.state = "disconnected";
   prefs.workspace = "audio";
   FakeSocket.instances = [];
@@ -504,6 +506,22 @@ it("shows the program's meters and follows meter updates for this program only",
   );
   expect(meter("Music")).toBeCloseTo(Math.pow(0.8, 0.6) * 100, 3);
   expect(meter("Main mix")).toBe(0);
+});
+
+it("shows the stream level in the stream strip from fetched and realtime meter payloads", async () => {
+  const streamScene = scene(8, "Live stream", "video-stream");
+  server.answer("GET /program/main/state", () => Response.json(programState("tv", [streamScene])));
+  server.answer("GET /program/main/audio-meter", () => Response.json({ stream: { vu: 0.4, peak: 0.6, peakHold: 0.8 } }));
+  const { socket } = await openDesk();
+  await waitFor(() => expect(meter("Stream")).toBeCloseTo(Math.pow(0.4, 0.6) * 100, 3));
+  act(() => socket.send({
+    type: "audio_meter_update",
+    programId: "main",
+    levels: { stream: { vu: 0.7, peak: 0.8, peakHold: 0.9 } },
+  }));
+  await waitFor(() =>
+    expect(meter("Stream")).toBeCloseTo(Math.pow(0.7, 0.6) * 100, 3),
+  );
 });
 
 it("empties the meters when they cannot be read", async () => {
