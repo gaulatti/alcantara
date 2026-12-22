@@ -70,3 +70,25 @@ export function createProgramSongOutput(root: ParentNode, createContext: () => A
     },
   };
 }
+
+/**
+ * The program's audio output registry: the Web Audio node that guest widgets connect to, so their
+ * sound joins the program bus (meters, master fader). Absent until the bus registers one.
+ */
+export interface ProgramAudioOutput {
+  context: AudioContext;
+  destination: AudioNode;
+}
+
+const outputs = new Map<string, ProgramAudioOutput>();
+
+export function registerProgramAudioOutput(programId: string, output: ProgramAudioOutput): () => void {
+  outputs.set(programId, output);
+  return () => {
+    if (outputs.get(programId) === output) outputs.delete(programId);
+  };
+}
+
+export function getProgramAudioOutput(programId: string | null | undefined): ProgramAudioOutput | null {
+  return programId ? (outputs.get(programId) ?? null) : null;
+}

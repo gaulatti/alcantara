@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { ModoItalianoPodcastPlayer } from '@modoitaliano/giorgia/scenes';
-import { ProgramBrandProvider } from '../program/sceneLibrary';
+import { ProgramBrandProvider, programBrand, programWidgets } from '../program/sceneLibrary';
 import { useSSE } from '../hooks/useSSE';
 import { useTransparentDocument } from '../hooks/useTransparentDocument';
 import { apiUrl } from '../utils/apiBaseUrl';
@@ -64,8 +64,9 @@ import { sceneInstantBelongsToActiveScene } from '../utils/programSceneInstant';
 import { canRouteMediaThroughWebAudio } from '../utils/mediaWebAudioAccess';
 import { attachShadowMeter } from '../utils/meteredAudio';
 import { getProgramInstantSignal } from '../utils/programInstantSignal';
-import { createProgramSongOutput } from '../utils/programAudioOutput';
+import { createProgramSongOutput, getProgramAudioOutput } from '../utils/programAudioOutput';
 import { createProgramLevelReporter, createProgramStreamTelemetry, type ProgramReportedLevel } from '../utils/programLevelReporter';
+import { streamWidgetAudioProps } from '../utils/streamWidgetAudioProps';
 
 import {
   VU_ATTACK_MS,
@@ -1952,7 +1953,12 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                         pan={programPan(programPans, 'external', scene.externalSourceId)}
                         objectFit={props.objectFit}
                         showStatus={props.showStatus}
-                        channelGain={options?.forceStreamMuted || routedOff ? 0 : resolvedStreamMasterVolume}
+                        {...streamWidgetAudioProps({
+                          audioOutput: getProgramAudioOutput(programId),
+                          packageMarker: (programWidgets(programBrand(programId)) as { programAudioOutputPort?: unknown }).programAudioOutputPort,
+                          muted: Boolean(options?.forceStreamMuted) || routedOff,
+                          channelGain: resolvedStreamMasterVolume
+                        })}
                       />
                     </div>
                   );
@@ -1998,7 +2004,13 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                       showStatus={props.showStatus}
                       suppressAudio={suppressGuestAudio}
                       pan={programPan(programPans, 'guest', props.slotNumber)}
-                      channelGain={options?.forceStreamMuted || silenced ? 0 : resolvedStreamMasterVolume}
+                      {...streamWidgetAudioProps({
+                        audioOutput: getProgramAudioOutput(programId),
+                        packageMarker: (programWidgets(programBrand(programId)) as { programAudioOutputPort?: unknown }).programAudioOutputPort,
+                        muted: Boolean(options?.forceStreamMuted) || silenced,
+                        busMuted: routedOff,
+                        channelGain: resolvedStreamMasterVolume
+                      })}
                     />
                   </div>
                 );
