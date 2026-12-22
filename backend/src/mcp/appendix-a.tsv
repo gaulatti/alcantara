@@ -213,3 +213,5 @@ access	GET	/access/history	access	listHistory	list_access_history	R
 access	GET	/access/my-permissions	access	myPermissions	access_my_permissions	covered by whoami
 renderer-keys	GET	/program/:programId/renderer-key	program.read	metadata	webrtc_renderer_key	R
 renderer-keys	POST	/program/:programId/renderer-key/rotate	program.manage	rotate	webrtc_rotate_renderer_key	A
+program	GET	/program/:programId/media-chain	program.read	getMediaChain	program_get_media_chain	R
+program	PUT	/program/:programId/media-chain	program.manage	putMediaChain	program_set_media_chain	W

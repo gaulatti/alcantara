@@ -977,6 +977,19 @@ public output forwards by, fed as `WebrtcService.getPublicOutputState` feeds it.
 |---|---|---|---|
 | `program_get_output` | `alcantara:program:read` | R | For a television program: fade to black; the scene on air with its components and the guest slot it draws (anything but 1 to 6 is slot 1, as the renderer reads it); `onProgram`, every source that may be forwarded to Program now (the scene's guest only when cued live, by its route and the studio mute; each external source by its own Program route); and the scene's guest with connection, cue, live video and audio, `rendering` and, when not rendering, the first `reason` (`fade_to_black`, `no_guest_in_slot`, `not_cued_live`, `route_held_off`, `not_connected`, `no_live_video`). `calls` is `unavailable` when the calls server did not answer. |
 
+## A program's media chain (gaulatti/alcantara#946-2)
+
+File: `backend/src/mcp/capabilities/media-chain.ts`, registered in the MCP module. Both read and write the chain through
+`MediaChainService` (`GET` and `PUT /program/:programId/media-chain`). The chain holds the render, distribute and deliver
+endpoints, the external targets as Secrets Manager references (`secret_id` and `field`, never a key) and the lease. The
+write replaces the whole chain: a dry run lists what would be stored, and only the confirm writes it. Read it first to keep
+a role that the write does not name.
+
+| Capability | Permission | Tier | What it does |
+|---|---|---|---|
+| `program_get_media_chain` | `alcantara:program:read` | R | Reads the chain: each role's endpoint, the external targets by secret reference (never a key), and `leaseSeconds`. An unset chain reads as no roles and the default lease (90). |
+| `program_set_media_chain` | `alcantara:program:manage` | W | Replaces the chain. Allowed role subsets: deliver; distribute + deliver; render + distribute + deliver; render + deliver. External targets need distribute. `leaseSeconds` is 30 to 3600. Plan with `dry_run`, then `confirm`. |
+
 ## Stereo pan (#902)
 
 Parity with the HTTP pan store. Permissions match the HTTP routes: `program.read` to read, `program.operate` to write. Out-of-range pan and malformed source keys are refused as `invalid`.

@@ -48,9 +48,25 @@ model Program {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  branding ProgramBranding?
+  branding   ProgramBranding?
+  mediaChain MediaChain?
 
   @@index([teamId])
+}
+
+// alcantara#946-2: a program's media chain, the Condell orders Alcántara derives from it (#946-3). One row per
+// Program; a program without a row has no chain and keeps today's Alana and Palazzo behaviour. Target credentials
+// are references (a Secrets Manager secret id and field), never keys.
+model MediaChain {
+  programId       String   @id
+  program         Program  @relation(fields: [programId], references: [programId], onDelete: Cascade)
+  renderService   String?
+  renderUrl       String?
+  distributeUrl   String?
+  deliverUrl      String?
+  externalTargets Json     @default("[]")
+  leaseSeconds    Int      @default(90)
+  updatedAt       DateTime @updatedAt
 }
 
 // gaulatti/alcantara#335: per-program station marks, one row per Program. Owned through the Program

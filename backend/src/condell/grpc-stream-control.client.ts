@@ -1,0 +1,143 @@
+import {
+  Metadata,
+  credentials,
+  loadPackageDefinition,
+  status,
+  type ChannelCredentials,
+  type ServiceError,
+} from '@grpc/grpc-js';
+import { loadSync } from '@grpc/proto-loader';
+import { join } from 'node:path';
+import {
+  CONDELL_REASONS,
+  CondellError,
+  type CapabilitiesWire,
+  type OrderWire,
+  type StreamControlClient,
+  type StreamStatusWire,
+} from './stream-control';
+
+/** The vendored copy of condell#1's proto/condell/v1/control.proto, next to this module. */
+export const CONDELL_PROTO_PATH = join(
+  __dirname,
+  'proto',
+  'condell',
+  'v1',
+  'control.proto',
+);
+
+type UnaryMethod = (
+  request: unknown,
+  metadata: Metadata,
+  callback: (error: ServiceError | null, response?: unknown) => void,
+) => void;
+
+type StreamControlConstructor = new (
+  target: string,
+  credentials: ChannelCredentials,
+) => Record<'Capabilities' | 'Apply' | 'Stop', UnaryMethod>;
+
+/** Loads the vendored proto once per process; a test passes its own loader. */
+export function loadStreamControlService(
+  protoPath: string = CONDELL_PROTO_PATH,
+): StreamControlConstructor {
+  const definition = loadSync(protoPath, {
+    keepCase: true,
+    longs: String,
+    enums: String,
+    defaults: true,
+    oneofs: true,
+  });
+  const pkg = loadPackageDefinition(definition) as unknown as {
+    condell: { v1: { StreamControl: StreamControlConstructor } };
+  };
+  return pkg.condell.v1.StreamControl;
+}
+
+/**
+ * alcantara#946-1, #946-3: a gRPC StreamControl client for one condell endpoint. The PAT travels only as the
+ * `authorization` metadata of a call, and no request or refusal text is logged here. A refusal becomes a
+ * CondellError whose reason is one of the contract's reasons, read from the status details.
+ */
+export class GrpcStreamControlClient implements StreamControlClient {
+  private readonly client: Record<
+    'Capabilities' | 'Apply' | 'Stop',
+    UnaryMethod
+  >;
+
+  constructor(
+    target: string,
+    options: { secure: boolean; service?: StreamControlConstructor },
+  ) {
+    const Service = options.service ?? loadStreamControlService();
+    this.client = new Service(
+      target,
+      options.secure ? credentials.createSsl() : credentials.createInsecure(),
+    );
+  }
+
+  capabilities(): Promise<CapabilitiesWire> {
+    return this.call(
+      'Capabilities',
+      {},
+      new Metadata(),
+    ) as Promise<CapabilitiesWire>;
+  }
+
+  async apply(order: OrderWire, token: string): Promise<StreamStatusWire> {
+    return (await this.call(
+      'Apply',
+      { order: wireOrder(order) },
+      bearer(token),
+    )) as StreamStatusWire;
+  }
+
+  async stop(
+    streamId: string,
+    generation: number,
+    token: string,
+  ): Promise<void> {
+    await this.call('Stop', { stream_id: streamId, generation }, bearer(token));
+  }
+
+  private call(
+    method: 'Capabilities' | 'Apply' | 'Stop',
+    request: unknown,
+    metadata: Metadata,
+  ): Promise<unknown> {
+    return new Promise((resolve, reject) => {
+      this.client[method](request, metadata, (error, response) => {
+        if (error) reject(toCondellError(error));
+        else resolve(response);
+      });
+    });
+  }
+}
+
+function bearer(token: string): Metadata {
+  const metadata = new Metadata();
+  metadata.set('authorization', `Bearer ${token}`);
+  return metadata;
+}
+
+/** The proto takes the generation as an int64; the wire form is its decimal string. */
+function wireOrder(order: OrderWire): unknown {
+  return { ...order, generation: String(order.generation) };
+}
+
+function toCondellError(error: ServiceError): CondellError {
+  const code = status[error.code] ?? `CODE_${error.code}`;
+  return new CondellError(code, reasonOf(error));
+}
+
+/** The first contract reason found in the status details; the details carry google.rpc.ErrorInfo. */
+function reasonOf(error: ServiceError): string | null {
+  const details = error.metadata?.get('grpc-status-details-bin') ?? [];
+  const text = [
+    ...details.map((entry) =>
+      Buffer.isBuffer(entry) ? entry.toString('utf8') : String(entry),
+    ),
+    typeof error.details === 'string' ? error.details : '',
+  ].join('\n');
+  return CONDELL_REASONS.find((reason) => text.includes(reason)) ?? null;
+}
