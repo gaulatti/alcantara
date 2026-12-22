@@ -1,4 +1,5 @@
-syntax = "proto3";
+/** The vendored copy of condell#1's proto/condell/v1/control.proto, kept as text because the Nest build ships only src/proto/*.proto. */
+export const CONDELL_CONTROL_PROTO = `syntax = "proto3";
 package condell.v1;
 
 service StreamControl {
@@ -48,3 +49,4 @@ message ListRequest { bool all_holders = 1; }  // all_holders needs condell:stre
 message ListResponse { repeated StreamStatus streams = 1; }
 message StopRequest { string stream_id = 1; int64 generation = 2; }
 message CapabilitiesRequest {}
+`;

@@ -1,8 +1,6 @@
 import { Metadata } from '@grpc/grpc-js';
-import {
-  CONDELL_PROTO_PATH,
-  GrpcStreamControlClient,
-} from './grpc-stream-control.client';
+import { CONDELL_CONTROL_PROTO } from './control-proto';
+import { GrpcStreamControlClient } from './grpc-stream-control.client';
 import { CondellError, type OrderWire } from './stream-control';
 
 type Callback = (error: unknown, response?: unknown) => void;
@@ -52,10 +50,9 @@ function serviceError(code: number, reasonText?: string, details = '') {
 }
 
 describe('GrpcStreamControlClient (alcantara#946-1, #946-3)', () => {
-  it('points the vendored proto at the control.proto beside this module', () => {
-    expect(CONDELL_PROTO_PATH.endsWith('proto/condell/v1/control.proto')).toBe(
-      true,
-    );
+  it('embeds the proto as text so the build needs no asset file', () => {
+    expect(CONDELL_CONTROL_PROTO).toContain('service StreamControl');
+    expect(CONDELL_CONTROL_PROTO).toContain('package condell.v1;');
   });
 
   it('builds the channel with TLS for a secure endpoint and without it otherwise', () => {

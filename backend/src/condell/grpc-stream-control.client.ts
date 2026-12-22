@@ -7,7 +7,10 @@ import {
   type ServiceError,
 } from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CONDELL_CONTROL_PROTO } from './control-proto';
 import {
   CONDELL_REASONS,
   CondellError,
@@ -16,15 +19,6 @@ import {
   type StreamControlClient,
   type StreamStatusWire,
 } from './stream-control';
-
-/** The vendored copy of condell#1's proto/condell/v1/control.proto, next to this module. */
-export const CONDELL_PROTO_PATH = join(
-  __dirname,
-  'proto',
-  'condell',
-  'v1',
-  'control.proto',
-);
 
 type UnaryMethod = (
   request: unknown,
@@ -37,17 +31,28 @@ type StreamControlConstructor = new (
   credentials: ChannelCredentials,
 ) => Record<'Capabilities' | 'Apply' | 'Stop', UnaryMethod>;
 
-/** Loads the vendored proto once per process; a test passes its own loader. */
+/**
+ * Loads the embedded proto once per process; a test passes its own proto text. The text is staged in a private
+ * temporary directory only for the duration of the parse, because proto-loader reads files.
+ */
 export function loadStreamControlService(
-  protoPath: string = CONDELL_PROTO_PATH,
+  protoText: string = CONDELL_CONTROL_PROTO,
 ): StreamControlConstructor {
-  const definition = loadSync(protoPath, {
-    keepCase: true,
-    longs: String,
-    enums: String,
-    defaults: true,
-    oneofs: true,
-  });
+  const dir = mkdtempSync(join(tmpdir(), 'condell-proto-'));
+  let definition: ReturnType<typeof loadSync>;
+  try {
+    const file = join(dir, 'control.proto');
+    writeFileSync(file, protoText, { mode: 0o600 });
+    definition = loadSync(file, {
+      keepCase: true,
+      longs: String,
+      enums: String,
+      defaults: true,
+      oneofs: true,
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
   const pkg = loadPackageDefinition(definition) as unknown as {
     condell: { v1: { StreamControl: StreamControlConstructor } };
   };
