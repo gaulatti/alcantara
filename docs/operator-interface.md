@@ -362,6 +362,21 @@ output silence for it, so routing it would take it off the program sound. This
 is the case in WebKit (Safari and the desktop console), which has no
 `captureStream()` on media elements.
 
+The song meter prefers the program bus. If that bus has no signal, it reads
+only audio elements in the on-air song widgets through a silent shadow meter;
+staged widgets and guest audio are excluded. When Web Audio is unavailable,
+the fallback reports the playing song element's post-fader volume. Paused,
+ended and muted elements report silence. This fallback also feeds the main meter.
+
+The keyed on-air renderer reports song-bus, instant, scene-instant, stream and
+main levels every 60 ms, with changed levels sent at most ten times per second.
+Silent levels are sent on transition and then every five seconds. The stream
+level comes from the matching `source-<externalSourceId>` participant's audio-level telemetry,
+read by a renderer-authorized metadata-only room connection with track subscriptions disabled.
+It does not depend on the Sources page being open and does not inspect a
+video element or read video frames. The control desk shows that level in the
+stream strip alongside its fader.
+
 Console surfaces retain Encode Sans, Bleecker radii, and the existing palette,
 with centrally scoped dark surface and semantic live/preview/ready tokens in
 `BroadcastConsole.css`. This fixed dark working surface keeps monitor and status

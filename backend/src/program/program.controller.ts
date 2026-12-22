@@ -178,6 +178,7 @@ export class ProgramController {
       song?: unknown;
       instants?: unknown;
       sceneInstant?: unknown;
+      stream?: unknown;
       main?: unknown;
     },
   ) {

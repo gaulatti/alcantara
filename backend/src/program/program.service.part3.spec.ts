@@ -1689,6 +1689,7 @@ describe('ProgramService part 3 (scene/media/stinger/instant/stream)', () => {
         song: { vu: expected.vu, peak: expected.peak, peakHold: expected.peak },
         instants: { vu: 0.4, peak: 0.6, peakHold: 0.6 },
         sceneInstant: { vu: 0, peak: 0, peakHold: 0 },
+        stream: { vu: 0, peak: 0, peakHold: 0 },
         main: { vu: 0.7, peak: 0.9, peakHold: 0.9 },
         updatedAt: 'ts',
       };
@@ -1699,6 +1700,20 @@ describe('ProgramService part 3 (scene/media/stinger/instant/stream)', () => {
       expect((service as any).programAudioMeterByProgramId.get('main')).toEqual(
         meter,
       );
+    });
+
+    it('normalizes and broadcasts an optional stream meter while preserving the silent fallback', async () => {
+      const { service } = build();
+      const update = await service.updateProgramAudioMeter({
+        song: 0.2,
+        instants: 0.1,
+        main: 0.3,
+        stream: { vu: 0.4, peak: 0.5, peakHold: 0.6 },
+      });
+      expect(update.stream).toEqual({ vu: 0.4, peak: 0.5, peakHold: 0.6 });
+      expect(await service.getProgramAudioMeter('main')).toMatchObject({ stream: update.stream });
+      const legacy = await service.updateProgramAudioMeter({ song: 0, instants: 0, main: 0 });
+      expect(legacy.stream).toEqual({ vu: 0, peak: 0, peakHold: 0 });
     });
 
     it('ignores unknown engine events', () => {

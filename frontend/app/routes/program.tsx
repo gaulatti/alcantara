@@ -63,6 +63,9 @@ import { getProgramSlideshowLabelIds, getProgramSlideshowMediaGroupIds } from '.
 import { sceneInstantBelongsToActiveScene } from '../utils/programSceneInstant';
 import { canRouteMediaThroughWebAudio } from '../utils/mediaWebAudioAccess';
 import { attachShadowMeter } from '../utils/meteredAudio';
+import { getProgramInstantSignal } from '../utils/programInstantSignal';
+import { createProgramSongOutput } from '../utils/programAudioOutput';
+import { createProgramLevelReporter, createProgramStreamTelemetry, type ProgramReportedLevel } from '../utils/programLevelReporter';
 
 import {
   VU_ATTACK_MS,
@@ -183,6 +186,7 @@ export function isLiveStreamUrl(url: unknown): boolean {
 
 function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { programId: string; confidenceMode: 'preview' | 'program' | null; suppressGuestAudio: boolean }) {
   const [state, setState] = useState<ProgramState | null>(null);
+  const streamSourceId = state?.activeScene?.externalSourceId;
   // gaulatti/alcantara#899: what each routed source has on Program; a source with no route shows as before routing.
   const [programRoutes, setProgramRoutes] = useState<ProgramRouteMap>(() => new Map());
   // gaulatti/alcantara#902: each source's stereo position; read with the routes, kept current by `pans_changed`.
@@ -234,6 +238,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
   } | null>(null);
   const sceneInstantTakeSequenceRef = useRef(0);
   const instantAudioMeterContextRef = useRef<AudioContext | null>(null);
+  const programOutputRef = useRef<HTMLDivElement | null>(null);
   const programSocketRef = useRef<WebSocket | null>(null);
   const programSocketReadyRef = useRef(false);
   const handleProgramEventRef = useRef<(data: any) => void>(() => {
@@ -1483,6 +1488,83 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
   );
 
   useEffect(() => {
+    if (confidenceMode || !state) return;
+    const rendererKey = pageRendererKey();
+    if (!rendererKey || !programOutputRef.current) return;
+    const songOutput = createProgramSongOutput(programOutputRef.current, createInstantAudioMeterContext);
+    const toChannel = (rms: number, peak: number): ProgramReportedLevel => {
+      const vu = Number.isFinite(rms) ? Math.max(0, Math.min(1, rms)) : 0;
+      const normalizedPeak = Number.isFinite(peak) ? Math.max(vu, Math.min(1, peak)) : vu;
+      return { vu, peak: normalizedPeak, peakHold: normalizedPeak };
+    };
+    const streamTelemetry = streamSourceId ? createProgramStreamTelemetry(async () => {
+      const response = await fetch(apiUrl('/webrtc/renderer-source-token'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Renderer-Key': rendererKey },
+        body: JSON.stringify({ programId }),
+      });
+      if (!response.ok) throw new Error('Source telemetry authorization failed.');
+      return response.json();
+    }) : null;
+    const streamBallistics = createMeterChannelBallistics();
+    let streamTickAt = Date.now();
+    const reporter = createProgramLevelReporter({
+      read: () => {
+        const song = songOutput.read(programId);
+        const instant = getProgramInstantSignal(programId);
+        const sceneInstant = activeSceneInstantAudioRef.current;
+        let sceneInstantSignal = { rms: 0, peak: 0 };
+        if (sceneInstant && !sceneInstant.audio.paused && !sceneInstant.audio.ended && sceneInstant.runtime.meterAnalyser && sceneInstant.runtime.meterBuffer) {
+          const buffer = sceneInstant.runtime.meterBuffer;
+          sceneInstant.runtime.meterAnalyser.getFloatTimeDomainData(buffer);
+          let sumSquares = 0;
+          let peak = 0;
+          for (const sample of buffer) {
+            sumSquares += sample * sample;
+            peak = Math.max(peak, Math.abs(sample));
+          }
+          sceneInstantSignal = { rms: Math.sqrt(sumSquares / buffer.length), peak };
+        }
+        const streamVu = streamSourceId && externalShownOnProgram(programRoutes, streamSourceId)
+          ? Math.min(1, (streamTelemetry?.read(streamSourceId) ?? 0) * resolvedStreamChannelGain) : 0;
+        const now = Date.now();
+        const elapsed = Math.max(0, now - streamTickAt);
+        streamTickAt = now;
+        const duration = streamVu > streamBallistics.vu ? VU_ATTACK_MS : VU_RELEASE_MS;
+        streamBallistics.vu += (streamVu - streamBallistics.vu) * Math.min(1, elapsed / duration);
+        streamBallistics.peak = Math.max(streamVu, streamBallistics.peak - elapsed / PEAK_RELEASE_MS);
+        if (streamBallistics.peak >= streamBallistics.peakHold) {
+          streamBallistics.peakHold = streamBallistics.peak;
+          streamBallistics.peakHoldAtMs = now;
+        } else if (now - streamBallistics.peakHoldAtMs >= PEAK_HOLD_MS) {
+          streamBallistics.peakHold = Math.max(streamBallistics.peak, streamBallistics.peakHold - elapsed / PEAK_RELEASE_MS);
+        }
+        const mainRms = Math.max(song.rms, instant.rms, sceneInstantSignal.rms);
+        const mainPeak = Math.max(song.peak, instant.peak, sceneInstantSignal.peak);
+        return {
+          song: toChannel(song.rms, song.peak),
+          instants: toChannel(instant.rms, instant.peak),
+          sceneInstant: toChannel(sceneInstantSignal.rms, sceneInstantSignal.peak),
+          stream: { vu: streamBallistics.vu, peak: streamBallistics.peak, peakHold: streamBallistics.peakHold },
+          main: toChannel(mainRms, mainPeak),
+        };
+      },
+      send: async (levels) => {
+        await fetch(apiUrl(`/program/${encodeURIComponent(programId)}/audio-meter`), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Renderer-Key': rendererKey },
+          body: JSON.stringify(levels),
+        });
+      },
+    });
+    return () => {
+      reporter.stop();
+      streamTelemetry?.stop();
+      songOutput.stop();
+    };
+  }, [confidenceMode, programId, Boolean(state), streamSourceId, programRoutes, resolvedStreamChannelGain]);
+
+  useEffect(() => {
     for (const [audio, runtime] of activeInstantAudiosRef.current) {
       audio.volume = normalizeMasterVolume(runtime.baseVolume * resolvedInstantMasterVolume, 1);
     }
@@ -2133,7 +2215,11 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
             }
           };
 
-          const rendered = renderComponent();
+          const component = renderComponent();
+          const songWidget = ['toni-clock', 'fifthbell-clock', 'fifthbell-corner', 'modoitaliano-podcast-player', 'modoitaliano-giorgia-podcast-player'].includes(componentType);
+          const rendered = songWidget && component ? (
+            <div key={componentType} data-program-song-output style={{ display: 'contents' }}>{component}</div>
+          ) : component;
           if (rendered === null || rendered === undefined) return null;
           if (zIndex === undefined) return rendered;
           return (
@@ -2143,13 +2229,15 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
           );
         })}
         {programRow && (
-          <ModoItalianoProgramRow
-            plan={programRow}
-            metadata={metadata}
-            programId={programId}
-            timeOverride={globalTimeOverride}
-            songSequence={audioBusSettings?.songSequence}
-          />
+          <div data-program-song-output style={{ display: 'contents' }}>
+            <ModoItalianoProgramRow
+              plan={programRow}
+              metadata={metadata}
+              programId={programId}
+              timeOverride={globalTimeOverride}
+              songSequence={audioBusSettings?.songSequence}
+            />
+          </div>
         )}
       </div>
     );
@@ -2189,7 +2277,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
   }
 
   return (
-    <div className='relative overflow-hidden bg-transparent' style={{ width: '1920px', height: '1080px' }}>
+    <div ref={programOutputRef} className='relative overflow-hidden bg-transparent' style={{ width: '1920px', height: '1080px' }}>
       {activeScene ? null : <div className='absolute inset-0'>{renderScene(null, { forceStreamMuted: false })}</div>}
       {sceneLayers.map(({ scene, onAir }) => (
         <div

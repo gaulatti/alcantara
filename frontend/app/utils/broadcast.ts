@@ -214,15 +214,18 @@ export function normalizeProgramMeterChannel(value: unknown): { vu: number; peak
   return { vu, peak, peakHold };
 }
 
-export function normalizeProgramAudioMeter(value: unknown): ProgramAudioMeterLevels {
+export type ProgramAudioMeterWithStream = ProgramAudioMeterLevels & { stream: ReturnType<typeof createEmptyMeterChannel> };
+
+export function normalizeProgramAudioMeter(value: unknown): ProgramAudioMeterWithStream {
   if (!value || typeof value !== 'object') {
-    return { song: createEmptyMeterChannel(), instants: createEmptyMeterChannel(), sceneInstant: createEmptyMeterChannel(), main: createEmptyMeterChannel(), updatedAt: new Date(0).toISOString() };
+    return { song: createEmptyMeterChannel(), instants: createEmptyMeterChannel(), sceneInstant: createEmptyMeterChannel(), stream: createEmptyMeterChannel(), main: createEmptyMeterChannel(), updatedAt: new Date(0).toISOString() };
   }
   const r = value as Record<string, unknown>;
   return {
     song: normalizeProgramMeterChannel(r.song),
     instants: normalizeProgramMeterChannel(r.instants),
     sceneInstant: normalizeProgramMeterChannel(r.sceneInstant),
+    stream: normalizeProgramMeterChannel(r.stream),
     main: normalizeProgramMeterChannel(r.main),
     updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : new Date().toISOString()
   };
@@ -338,11 +341,12 @@ export function reconcileProgramSongOffAir(
   };
 }
 
-export function reconcileProgramAudioMeter(prev: ProgramAudioMeterLevels, next: ProgramAudioMeterLevels): ProgramAudioMeterLevels {
+export function reconcileProgramAudioMeter(prev: ProgramAudioMeterWithStream, next: ProgramAudioMeterWithStream): ProgramAudioMeterWithStream {
   const deltas = [
     Math.abs(prev.song.vu - next.song.vu), Math.abs(prev.song.peak - next.song.peak), Math.abs(prev.song.peakHold - next.song.peakHold),
     Math.abs(prev.instants.vu - next.instants.vu), Math.abs(prev.instants.peak - next.instants.peak), Math.abs(prev.instants.peakHold - next.instants.peakHold),
     Math.abs(prev.sceneInstant.vu - next.sceneInstant.vu), Math.abs(prev.sceneInstant.peak - next.sceneInstant.peak), Math.abs(prev.sceneInstant.peakHold - next.sceneInstant.peakHold),
+    Math.abs(prev.stream.vu - next.stream.vu), Math.abs(prev.stream.peak - next.stream.peak), Math.abs(prev.stream.peakHold - next.stream.peakHold),
     Math.abs(prev.main.vu - next.main.vu), Math.abs(prev.main.peak - next.main.peak), Math.abs(prev.main.peakHold - next.main.peakHold)
   ];
   if (deltas.every(d => d < AUDIO_METER_UI_EPSILON)) return prev;

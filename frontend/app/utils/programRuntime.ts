@@ -213,6 +213,7 @@ export interface ProgramAudioMeterPayload {
   song: MeterChannelPayload;
   instants: MeterChannelPayload;
   sceneInstant: MeterChannelPayload;
+  stream?: MeterChannelPayload;
   main: MeterChannelPayload;
   version?: number;
 }
@@ -228,6 +229,7 @@ export interface ProgramMeterBallisticsState {
   song: MeterChannelBallistics;
   instants: MeterChannelBallistics;
   sceneInstant: MeterChannelBallistics;
+  stream: MeterChannelBallistics;
   main: MeterChannelBallistics;
   lastTickAtMs: number | null;
 }
@@ -327,11 +329,25 @@ export function createMeterChannelBallistics(): MeterChannelBallistics {
   };
 }
 
+export function advanceStreamMeter(state: MeterChannelBallistics, target: MeterChannelPayload, elapsed: number, now: number): MeterChannelPayload {
+  const duration = target.vu > state.vu ? VU_ATTACK_MS : VU_RELEASE_MS;
+  state.vu += (target.vu - state.vu) * Math.min(1, elapsed / duration);
+  state.peak = Math.max(target.peak, state.peak - elapsed / PEAK_RELEASE_MS);
+  if (state.peak >= state.peakHold) {
+    state.peakHold = state.peak;
+    state.peakHoldAtMs = now;
+  } else if (now - state.peakHoldAtMs >= PEAK_HOLD_MS) {
+    state.peakHold = Math.max(state.peak, state.peakHold - elapsed / PEAK_RELEASE_MS);
+  }
+  return { vu: state.vu, peak: state.peak, peakHold: state.peakHold };
+}
+
 export function createProgramMeterBallisticsState(): ProgramMeterBallisticsState {
   return {
     song: createMeterChannelBallistics(),
     instants: createMeterChannelBallistics(),
     sceneInstant: createMeterChannelBallistics(),
+    stream: createMeterChannelBallistics(),
     main: createMeterChannelBallistics(),
     lastTickAtMs: null
   };
