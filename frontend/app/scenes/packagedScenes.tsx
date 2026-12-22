@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react';
-import { getProgramAudioBusSnapshot, subscribeProgramAudioBus } from '../utils/programAudioBus';
-import { getProgramOutputFrequencies, getProgramOutputSignal } from '../utils/programInstantSignal';
+import { getProgramAudioBusSignalSnapshot, getProgramAudioBusSnapshot, subscribeProgramAudioBus } from '../utils/programAudioBus';
+import { getProgramAudioOutput } from '../utils/programAudioOutput';
 import { fetchSongCatalog } from '../services/songs';
 import type {
   ModoItalianoBracketProps,
@@ -23,9 +23,18 @@ export { VideoStream } from '@modoitaliano/giorgia/scenes';
 export const audioBus = {
   getSnapshot: getProgramAudioBusSnapshot,
   subscribe: subscribeProgramAudioBus,
-  getSignal: getProgramOutputSignal,
+  // The program's master when its output bus is registered, else the song's own level.
+  getSignal: (programId: string) => getProgramAudioOutput(programId)?.getLevels().master ?? getProgramAudioBusSignalSnapshot(programId),
   getFrequencies: getProgramOutputFrequencies
 };
+
+/** The master's spectrum for the podcast player; none without a program bus that reads one. */
+function getProgramOutputFrequencies(programId: string, into: Uint8Array): boolean {
+  const output = getProgramAudioOutput(programId) as { getFrequencies?: (into: Uint8Array) => boolean } | undefined;
+  if (output && typeof output.getFrequencies === 'function') return output.getFrequencies(into);
+  into.fill(0);
+  return false;
+}
 
 const Chyron = lazy(async () => ({ default: (await import('@modoitaliano/giorgia/scenes')).ModoItalianoGiorgiaChyron }));
 const Clock = lazy(async () => ({ default: (await import('@modoitaliano/giorgia/scenes')).ModoItalianoGiorgiaClock }));

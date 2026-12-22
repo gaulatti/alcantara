@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProgramAudioOutput } from './programAudioOutput';
 import { streamWidgetAudioProps } from './streamWidgetAudioProps';
 
-const output = { context: {}, destination: {} } as unknown as ProgramAudioOutput;
+const output = { getLevels: () => ({}), attachElement: () => null, attachTrack: () => null } as unknown as ProgramAudioOutput;
 
 describe('streamWidgetAudioProps', () => {
   it('routes through the bus with source gain 1 when bus and marker are present', () => {

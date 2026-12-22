@@ -8,7 +8,6 @@ import { apiUrl } from '../utils/apiBaseUrl';
 import { pageRendererKey } from '../utils/rendererKey';
 import { applyRoutesChanged, externalShownOnProgram, guestHeardOnProgram, guestShownOnProgram, parseProgramRoutes, type ProgramRouteMap } from '../components/routes/programRoutes';
 import { parseProgramPans, programPan, type ProgramPanMap } from '../components/routes/programPans';
-import { readInstantFrequencies, readInstantLevels, registerProgramInstantFrequencies, registerProgramInstantSignal } from '../utils/programInstantSignal';
 import {
   BroadcastLayout,
   Ticker,
@@ -61,10 +60,9 @@ import { chartLookupId, resolveChartDisplay } from '../utils/programChartValues'
 import { getProgramRealtimeSocketUrl } from '../utils/programRealtimeSocket';
 import { getProgramSlideshowLabelIds, getProgramSlideshowMediaGroupIds } from '../utils/programSlideshow';
 import { sceneInstantBelongsToActiveScene } from '../utils/programSceneInstant';
-import { canRouteMediaThroughWebAudio } from '../utils/mediaWebAudioAccess';
-import { attachShadowMeter } from '../utils/meteredAudio';
-import { getProgramInstantSignal } from '../utils/programInstantSignal';
-import { createProgramSongOutput, getProgramAudioOutput } from '../utils/programAudioOutput';
+import { createProgramSongOutput } from '../utils/programSongOutput';
+import { getProgramAudioOutput, registerProgramAudioOutput, type ProgramAudioAttachment } from '../utils/programAudioOutput';
+import { createProgramOutputBus, type ProgramOutputBus } from '../utils/programOutputBus';
 import { createProgramLevelReporter, createProgramStreamTelemetry, type ProgramReportedLevel } from '../utils/programLevelReporter';
 import { streamWidgetAudioProps } from '../utils/streamWidgetAudioProps';
 
@@ -106,7 +104,6 @@ import {
   type SceneInstantTakeEvent,
   type SceneInstantStateEvent,
   type ActiveTransition,
-  type InstantAudioRuntimeState,
   type SongOffAirEvent,
   type ProgramReloadEvent,
   type ProgramAudioBusSettings,
@@ -149,6 +146,17 @@ function keepLastGood(source: string) {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
+
+/** What an instant keeps while it plays: its own volume and its slot in the program's output bus, when it has one. */
+interface InstantAudioRuntimeState {
+  baseVolume: number;
+  attachment: ProgramAudioAttachment | null;
+}
+
+function releaseInstantAttachment(runtime: InstantAudioRuntimeState): void {
+  runtime.attachment?.detach();
+  runtime.attachment = null;
+}
 
 export default function Program() {
   useTransparentDocument();
@@ -231,6 +239,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
   const transitionTimersRef = useRef<number[]>([]);
   const transitionSequenceRef = useRef(0);
   const activeInstantAudiosRef = useRef<Map<HTMLAudioElement, InstantAudioRuntimeState>>(new Map());
+  const programOutputBusRef = useRef<ProgramOutputBus | null>(null);
   const activeSceneInstantAudioRef = useRef<{
     audio: HTMLAudioElement;
     runtime: InstantAudioRuntimeState;
@@ -238,7 +247,6 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     sceneId: number | null;
   } | null>(null);
   const sceneInstantTakeSequenceRef = useRef(0);
-  const instantAudioMeterContextRef = useRef<AudioContext | null>(null);
   const programOutputRef = useRef<HTMLDivElement | null>(null);
   const programSocketRef = useRef<WebSocket | null>(null);
   const programSocketReadyRef = useRef(false);
@@ -410,139 +418,19 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     transitionTimersRef.current = [];
   };
 
-  const ensureInstantAudioMeter = useCallback((audio: HTMLAudioElement, runtime: InstantAudioRuntimeState) => {
-    let context = instantAudioMeterContextRef.current;
-    if (!context || context.state === 'closed') {
-      context = createInstantAudioMeterContext();
-      instantAudioMeterContextRef.current = context;
-    }
-    if (!context) {
-      return;
-    }
-
-    try {
-      const attachFromStream = (): boolean => {
-        const stream =
-          (
-            audio as HTMLAudioElement & {
-              captureStream?: () => MediaStream;
-            }
-          ).captureStream?.() ||
-          (
-            audio as HTMLAudioElement & {
-              mozCaptureStream?: () => MediaStream;
-            }
-          ).mozCaptureStream?.();
-        if (!stream) {
-          return false;
-        }
-
-        const source = context.createMediaStreamSource(stream);
-        const analyser = context.createAnalyser();
-        analyser.fftSize = 1024;
-        analyser.smoothingTimeConstant = 0.78;
-        source.connect(analyser);
-        runtime.meterSource = source;
-        runtime.meterAnalyser = analyser;
-        runtime.meterBuffer = new Float32Array(analyser.fftSize);
-        runtime.meterUsesMediaElementFallback = false;
-        return true;
-      };
-
-      const attachFromMediaElement = (): boolean => {
-        // Web Audio cannot read a cross-origin source loaded without CORS: routing it would mute the
-        // element and play silence. It keeps playing on its own, without a level.
-        if (context.state !== 'running' || !canRouteMediaThroughWebAudio(audio)) {
-          return false;
-        }
-        const source = context.createMediaElementSource(audio);
-        const analyser = context.createAnalyser();
-        analyser.fftSize = 1024;
-        analyser.smoothingTimeConstant = 0.78;
-        source.connect(analyser);
-        source.connect(context.destination);
-        audio.muted = true;
-        runtime.meterSource = source;
-        runtime.meterAnalyser = analyser;
-        runtime.meterBuffer = new Float32Array(analyser.fftSize);
-        runtime.meterUsesMediaElementFallback = true;
-        return true;
-      };
-
-      // The podcast player's spectrum, from the same source as the level.
-      const withSpectrum = (attached: boolean): boolean => {
-        if (attached && runtime.meterSource) {
-          try {
-            const spectrum = context.createAnalyser();
-            spectrum.fftSize = 256;
-            spectrum.smoothingTimeConstant = 0.85;
-            runtime.meterSource.connect(spectrum);
-            runtime.meterSpectrum = spectrum;
-          } catch {
-            runtime.meterSpectrum = null;
-          }
-        }
-        return attached;
-      };
-
-      // A file from another origin loaded without CORS gives Web Audio only silence (a captured
-      // stream of it included): a silent CORS copy of it feeds the meter instead.
-      const attachFromShadow = (): boolean => {
-        if (context.state !== 'running' || canRouteMediaThroughWebAudio(audio)) {
-          return false;
-        }
-        const shadow = attachShadowMeter(audio, context);
-        if (!shadow) {
-          return false;
-        }
-        runtime.meterSource = shadow.source;
-        runtime.meterAnalyser = shadow.analyser;
-        runtime.meterBuffer = new Float32Array(shadow.analyser.fftSize);
-        runtime.meterUsesMediaElementFallback = false;
-        return true;
-      };
-
-      if (withSpectrum(attachFromShadow())) {
-        return;
+  // An instant plays through the program's output bus when it takes the element: the attachment's gain is the
+  // instant's own volume and the channel fader carries the mixer. Otherwise the element plays itself at its
+  // volume times the channel's resolved volume, as before the bus.
+  const attachInstantAudio = useCallback(
+    (channel: 'instants' | 'sceneInstant', audio: HTMLAudioElement, baseVolume: number, fallbackChannelVolume: number): InstantAudioRuntimeState => {
+      const attachment = getProgramAudioOutput(programId)?.attachElement(channel, audio, { gain: baseVolume }) ?? null;
+      if (!attachment) {
+        audio.volume = normalizeMasterVolume(baseVolume * fallbackChannelVolume, 1);
       }
-
-      if (withSpectrum(attachFromStream())) {
-        if (context.state === 'suspended') {
-          void context.resume().catch(() => {
-            // ignore resume failures; meter can recover later
-          });
-        }
-        return;
-      }
-
-      if (withSpectrum(attachFromMediaElement())) {
-        return;
-      }
-
-      if (context.state === 'suspended') {
-        void context
-          .resume()
-          .then(() => {
-            if (!activeInstantAudiosRef.current.has(audio) || runtime.meterSource) {
-              return;
-            }
-            try {
-              void withSpectrum(attachFromShadow() || attachFromMediaElement());
-            } catch {
-              // no-op
-            }
-          })
-          .catch(() => {
-            // no-op
-          });
-      }
-    } catch {
-      runtime.meterSource = null;
-      runtime.meterAnalyser = null;
-      runtime.meterBuffer = null;
-      runtime.meterUsesMediaElementFallback = false;
-    }
-  }, []);
+      return { baseVolume, attachment };
+    },
+    [programId]
+  );
 
   const stopSceneInstantAudio = useCallback((fadeMs = 0) => {
     const current = activeSceneInstantAudioRef.current;
@@ -556,13 +444,18 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
         activeSceneInstantAudioRef.current = null; // Detach immediately to prevent volume jumps from settings changes
       }
 
-      const initialVolume = audio.volume;
+      // Attached, the fade runs on the attachment's gain (the element plays at full volume); else on the element.
+      const initialVolume = runtime.attachment ? runtime.baseVolume : audio.volume;
+      const setLevel = (level: number) => {
+        if (runtime.attachment) runtime.attachment.setGain(level);
+        else audio.volume = level;
+      };
       const startTime = performance.now();
 
       const fadeStep = (timestamp: number) => {
         const elapsed = timestamp - startTime;
         if (elapsed >= fadeMs) {
-          audio.volume = 0;
+          setLevel(0);
           audio.pause();
           try {
             audio.currentTime = 0;
@@ -571,29 +464,11 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
           }
           audio.onended = null;
           audio.onerror = null;
-          if (runtime.meterSource) {
-            try {
-              runtime.meterSource.disconnect();
-            } catch {
-              // ignore
-            }
-          }
-          if (runtime.meterAnalyser) {
-            try {
-              runtime.meterAnalyser.disconnect();
-            } catch {
-              // no-op
-            }
-          }
-          try {
-            runtime.meterSpectrum?.disconnect();
-          } catch {
-            // no-op
-          }
+          releaseInstantAttachment(runtime);
           return;
         }
 
-        audio.volume = Math.max(0, initialVolume * (1 - elapsed / fadeMs));
+        setLevel(Math.max(0, initialVolume * (1 - elapsed / fadeMs)));
         requestAnimationFrame(fadeStep);
       };
 
@@ -609,28 +484,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     }
     audio.onended = null;
     audio.onerror = null;
-    if (runtime.meterSource) {
-      try {
-        runtime.meterSource.disconnect();
-      } catch {
-        // no-op
-      }
-    }
-    if (runtime.meterAnalyser) {
-      try {
-        runtime.meterAnalyser.disconnect();
-      } catch {
-        // no-op
-      }
-    }
-    try {
-      runtime.meterSpectrum?.disconnect();
-    } catch {
-      // no-op
-    }
-    if (runtime.meterUsesMediaElementFallback) {
-      audio.muted = false;
-    }
+    releaseInstantAttachment(runtime);
     activeSceneInstantAudioRef.current = null;
   }, []);
 
@@ -644,28 +498,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
       }
       audio.onended = null;
       audio.onerror = null;
-      if (runtime.meterSource) {
-        try {
-          runtime.meterSource.disconnect();
-        } catch {
-          // no-op
-        }
-      }
-      if (runtime.meterAnalyser) {
-        try {
-          runtime.meterAnalyser.disconnect();
-        } catch {
-          // no-op
-        }
-      }
-      try {
-        runtime.meterSpectrum?.disconnect();
-      } catch {
-        // no-op
-      }
-      if (runtime.meterUsesMediaElementFallback) {
-        audio.muted = false;
-      }
+      releaseInstantAttachment(runtime);
     }
     activeInstantAudiosRef.current.clear();
   };
@@ -705,41 +538,12 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
         audio.preload = 'auto';
         audio.loop = event.loop !== false;
         const baseVolume = normalizeMasterVolume(event.instant.volume, 1);
-        audio.volume = normalizeMasterVolume(baseVolume * resolvedSceneInstantMasterVolume, 1);
-        const runtime: InstantAudioRuntimeState = {
-          baseVolume,
-          meterSource: null,
-          meterAnalyser: null,
-          meterBuffer: null,
-          meterUsesMediaElementFallback: false
-        };
-        ensureInstantAudioMeter(audio, runtime);
+        const runtime = attachInstantAudio('sceneInstant', audio, baseVolume, resolvedSceneInstantMasterVolume);
 
         const cleanup = () => {
           audio.onended = null;
           audio.onerror = null;
-          if (runtime.meterSource) {
-            try {
-              runtime.meterSource.disconnect();
-            } catch {
-              // no-op
-            }
-          }
-          if (runtime.meterAnalyser) {
-            try {
-              runtime.meterAnalyser.disconnect();
-            } catch {
-              // no-op
-            }
-          }
-          try {
-            runtime.meterSpectrum?.disconnect();
-          } catch {
-            // no-op
-          }
-          if (runtime.meterUsesMediaElementFallback) {
-            audio.muted = false;
-          }
+          releaseInstantAttachment(runtime);
           if (activeSceneInstantAudioRef.current?.audio === audio) {
             activeSceneInstantAudioRef.current = null;
           }
@@ -772,7 +576,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
       stopSceneInstantAudio();
       startSceneInstantPlayback();
     },
-    [ensureInstantAudioMeter, resolvedSceneInstantMasterVolume, stopSceneInstantAudio]
+    [attachInstantAudio, resolvedSceneInstantMasterVolume, stopSceneInstantAudio]
   );
 
   useEffect(() => {
@@ -789,41 +593,12 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     const audio = new Audio(event.instant.audioUrl);
     audio.preload = 'auto';
     const baseVolume = normalizeMasterVolume(event.instant.volume, 1);
-    audio.volume = normalizeMasterVolume(baseVolume * resolvedInstantMasterVolume, 1);
-    const runtime: InstantAudioRuntimeState = {
-      baseVolume,
-      meterSource: null,
-      meterAnalyser: null,
-      meterBuffer: null,
-      meterUsesMediaElementFallback: false
-    };
-    ensureInstantAudioMeter(audio, runtime);
+    const runtime = attachInstantAudio('instants', audio, baseVolume, resolvedInstantMasterVolume);
 
     const cleanup = () => {
       audio.onended = null;
       audio.onerror = null;
-      if (runtime.meterSource) {
-        try {
-          runtime.meterSource.disconnect();
-        } catch {
-          // no-op
-        }
-      }
-      if (runtime.meterAnalyser) {
-        try {
-          runtime.meterAnalyser.disconnect();
-        } catch {
-          // no-op
-        }
-      }
-      try {
-        runtime.meterSpectrum?.disconnect();
-      } catch {
-        // no-op
-      }
-      if (runtime.meterUsesMediaElementFallback) {
-        audio.muted = false;
-      }
+      releaseInstantAttachment(runtime);
       activeInstantAudiosRef.current.delete(audio);
     };
 
@@ -1251,13 +1026,6 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
       transitionTimersRef.current = [];
       stopAllInstantAudio();
       stopSceneInstantAudio();
-      const context = instantAudioMeterContextRef.current;
-      instantAudioMeterContextRef.current = null;
-      if (context && context.state !== 'closed') {
-        void context.close().catch(() => {
-          // no-op
-        });
-      }
     };
   }, [stopSceneInstantAudio]);
 
@@ -1402,6 +1170,38 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     };
   }, [programId, shouldApplyProgramUpdatePayload]);
 
+  // One output bus per program page: the song, instants and scene instant hydrate into it, and readers get its master.
+  useEffect(() => {
+    const bus = createProgramOutputBus();
+    programOutputBusRef.current = bus;
+    const unregister = registerProgramAudioOutput(programId, bus);
+    return () => {
+      unregister();
+      if (programOutputBusRef.current === bus) programOutputBusRef.current = null;
+      bus.dispose();
+    };
+  }, [programId]);
+
+  useEffect(() => {
+    const bus = programOutputBusRef.current;
+    if (!bus) return;
+    bus.setChannel('song', { gain: resolvedSongChannelGain });
+    bus.setChannel('instants', { gain: resolvedInstantChannelGain });
+    bus.setChannel('sceneInstant', { gain: resolvedSceneInstantChannelGain });
+    bus.setChannel('stream', { gain: resolvedStreamChannelGain });
+    bus.setMaster({ gain: mainMasterGain * fadeToBlackAudioGain });
+    bus.setOutputMuted(Boolean(confidenceMode));
+  }, [
+    programId,
+    resolvedSongChannelGain,
+    resolvedInstantChannelGain,
+    resolvedSceneInstantChannelGain,
+    resolvedStreamChannelGain,
+    mainMasterGain,
+    fadeToBlackAudioGain,
+    confidenceMode
+  ]);
+
   useEffect(() => {
     // Also applied in a console monitor, where the resolved volume is 0, so a monitor's bus can
     // never be audible even if something starts a track on it.
@@ -1481,13 +1281,6 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     resolvedManualSong?.earoneSpins
   ]);
 
-  // The on-air meters read the instants' level too when the song bus is silent.
-  useEffect(() => registerProgramInstantSignal(programId, () => readInstantLevels(activeInstantAudiosRef.current)), [programId]);
-  useEffect(
-    () => registerProgramInstantFrequencies(programId, (into) => readInstantFrequencies(activeInstantAudiosRef.current, into)),
-    [programId]
-  );
-
   useEffect(() => {
     if (confidenceMode || !state) return;
     const rendererKey = pageRendererKey();
@@ -1512,20 +1305,10 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     const reporter = createProgramLevelReporter({
       read: () => {
         const song = songOutput.read(programId);
-        const instant = getProgramInstantSignal(programId);
-        const sceneInstant = activeSceneInstantAudioRef.current;
-        let sceneInstantSignal = { rms: 0, peak: 0 };
-        if (sceneInstant && !sceneInstant.audio.paused && !sceneInstant.audio.ended && sceneInstant.runtime.meterAnalyser && sceneInstant.runtime.meterBuffer) {
-          const buffer = sceneInstant.runtime.meterBuffer;
-          sceneInstant.runtime.meterAnalyser.getFloatTimeDomainData(buffer);
-          let sumSquares = 0;
-          let peak = 0;
-          for (const sample of buffer) {
-            sumSquares += sample * sample;
-            peak = Math.max(peak, Math.abs(sample));
-          }
-          sceneInstantSignal = { rms: Math.sqrt(sumSquares / buffer.length), peak };
-        }
+        // The bus reads every channel after its fader; without one, instants and the scene instant have no meter.
+        const outputLevels = getProgramAudioOutput(programId)?.getLevels();
+        const instant = outputLevels?.channels.instants ?? { rms: 0, peak: 0 };
+        const sceneInstantSignal = outputLevels?.channels.sceneInstant ?? { rms: 0, peak: 0 };
         const streamVu = streamSourceId && externalShownOnProgram(programRoutes, streamSourceId)
           ? Math.min(1, (streamTelemetry?.read(streamSourceId) ?? 0) * resolvedStreamChannelGain) : 0;
         const now = Date.now();
@@ -1540,8 +1323,8 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
         } else if (now - streamBallistics.peakHoldAtMs >= PEAK_HOLD_MS) {
           streamBallistics.peakHold = Math.max(streamBallistics.peak, streamBallistics.peakHold - elapsed / PEAK_RELEASE_MS);
         }
-        const mainRms = Math.max(song.rms, instant.rms, sceneInstantSignal.rms);
-        const mainPeak = Math.max(song.peak, instant.peak, sceneInstantSignal.peak);
+        const mainRms = Math.max(song.rms, instant.rms, sceneInstantSignal.rms, outputLevels?.master.rms ?? 0);
+        const mainPeak = Math.max(song.peak, instant.peak, sceneInstantSignal.peak, outputLevels?.master.peak ?? 0);
         return {
           song: toChannel(song.rms, song.peak),
           instants: toChannel(instant.rms, instant.peak),
@@ -1567,7 +1350,8 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
 
   useEffect(() => {
     for (const [audio, runtime] of activeInstantAudiosRef.current) {
-      audio.volume = normalizeMasterVolume(runtime.baseVolume * resolvedInstantMasterVolume, 1);
+      // Attached, the channel fader carries the mixer volume; only an unattached element is scaled here.
+      if (!runtime.attachment) audio.volume = normalizeMasterVolume(runtime.baseVolume * resolvedInstantMasterVolume, 1);
     }
   }, [resolvedInstantMasterVolume]);
 
@@ -1576,7 +1360,9 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     if (!current) {
       return;
     }
-    current.audio.volume = normalizeMasterVolume(current.runtime.baseVolume * resolvedSceneInstantMasterVolume, 1);
+    if (!current.runtime.attachment) {
+      current.audio.volume = normalizeMasterVolume(current.runtime.baseVolume * resolvedSceneInstantMasterVolume, 1);
+    }
   }, [resolvedSceneInstantMasterVolume]);
 
   useEffect(() => {

@@ -1,6 +1,7 @@
 import { interpolateGainLog } from './audioTaper';
 import { apiUrl } from './apiBaseUrl';
 import { canRouteMediaThroughWebAudio } from './mediaWebAudioAccess';
+import { getProgramAudioOutput, type ProgramAudioAttachment } from './programAudioOutput';
 
 
 /**
@@ -46,6 +47,10 @@ interface MeterEnvelope {
 }
 
 interface ProgramAudioBusState {
+  programId: string;
+  /** The song's slot in the program's output bus, when the bus took the element; its gain carries the fades. */
+  attachment: ProgramAudioAttachment | null;
+  attachmentGain: number;
   activeTrack: ProgramAudioBusTrack | null;
   activeAudio: HTMLAudioElement | null;
   masterVolume: number;
@@ -79,8 +84,11 @@ const METER_ENVELOPE_TOP_EXPAND_POWER = 1.6;
 const METER_ATTACK_COEFFICIENT = 0.45;
 const METER_RELEASE_COEFFICIENT = 0.2;
 
-function createProgramAudioBusState(): ProgramAudioBusState {
+function createProgramAudioBusState(programId: string): ProgramAudioBusState {
   return {
+    programId,
+    attachment: null,
+    attachmentGain: 1,
     activeTrack: null,
     activeAudio: null,
     masterVolume: 1,
@@ -120,7 +128,7 @@ function getProgramAudioBusState(programId: string, createIfMissing: boolean): P
     return null;
   }
 
-  const created = createProgramAudioBusState();
+  const created = createProgramAudioBusState(normalizedProgramId);
   audioBusByProgram.set(normalizedProgramId, created);
   return created;
 }
@@ -189,6 +197,10 @@ function clearAudioBindings(audio: HTMLAudioElement): void {
 }
 
 function releaseAudioMeter(state: ProgramAudioBusState): void {
+  if (state.attachment) {
+    state.attachment.detach();
+    state.attachment = null;
+  }
   if (state.meterUsesMediaElementFallback && state.activeAudio) {
     state.activeAudio.muted = false;
   }
@@ -482,7 +494,27 @@ function detachAndStopAudio(audio: HTMLAudioElement): void {
   }
 }
 
+/** Writes the song's source level: the output bus's attachment gain when attached, else the element's volume. */
+function setSourceLevel(state: ProgramAudioBusState, audio: HTMLAudioElement, level: number): void {
+  if (state.attachment && state.activeAudio === audio) {
+    state.attachmentGain = level;
+    state.attachment.setGain(level);
+    return;
+  }
+  audio.volume = level;
+}
+
+function getSourceLevel(state: ProgramAudioBusState, audio: HTMLAudioElement): number {
+  return state.attachment && state.activeAudio === audio ? state.attachmentGain : audio.volume;
+}
+
+/** What the song's source level settles at: 1 when attached (the channel fader carries the mixer volume), else the master volume. */
+function getTargetSourceLevel(state: ProgramAudioBusState): number {
+  return state.attachment ? 1 : clampVolume(state.masterVolume);
+}
+
 function fadeAudioVolume(
+  state: ProgramAudioBusState,
   audio: HTMLAudioElement,
   from: number,
   to: number,
@@ -491,10 +523,10 @@ function fadeAudioVolume(
 ): Promise<void> {
   const normalizedFrom = clampVolume(from);
   const normalizedTo = clampVolume(to);
-  audio.volume = normalizedFrom;
+  setSourceLevel(state, audio, normalizedFrom);
 
   if (durationMs <= 0 || normalizedFrom === normalizedTo) {
-    audio.volume = normalizedTo;
+    setSourceLevel(state, audio, normalizedTo);
     return Promise.resolve();
   }
 
@@ -510,7 +542,7 @@ function fadeAudioVolume(
 
       step += 1;
       const ratio = Math.min(1, step / steps);
-      audio.volume = clampVolume(interpolateGainLog(normalizedFrom, normalizedTo, ratio));
+      setSourceLevel(state, audio, clampVolume(interpolateGainLog(normalizedFrom, normalizedTo, ratio)));
 
       if (ratio >= 1) {
         window.clearInterval(timer);
@@ -522,8 +554,18 @@ function fadeAudioVolume(
 
 function setActiveAudio(state: ProgramAudioBusState, audio: HTMLAudioElement, trackToken: string, trackAudioUrl: string): void {
   audio.preload = 'auto';
-  setupAudioMeter(state, audio);
-  setupAudioMeterEnvelope(state, trackAudioUrl);
+  releaseAudioMeter(state);
+  // The bus forces the element to full volume when it takes it: the level the element had becomes the attachment's gain.
+  const initialLevel = clampVolume(audio.volume);
+  const attachment = getProgramAudioOutput(state.programId)?.attachElement('song', audio, { gain: initialLevel }) ?? null;
+  if (attachment) {
+    // The output bus carries the song: its own meter and loudness envelope are not needed.
+    state.attachment = attachment;
+    state.attachmentGain = initialLevel;
+  } else {
+    setupAudioMeter(state, audio);
+    setupAudioMeterEnvelope(state, trackAudioUrl);
+  }
 
   audio.onplay = () => {
     state.isPlaying = true;
@@ -577,6 +619,7 @@ function replaceTrack(state: ProgramAudioBusState, track: ProgramAudioBusTrack):
   const audio = new Audio(track.audioUrl);
   audio.volume = clampVolume(state.masterVolume);
   setActiveAudio(state, audio, track.token, track.audioUrl);
+  setSourceLevel(state, audio, getTargetSourceLevel(state));
   emit(state);
 
   const playPromise = audio.play();
@@ -596,8 +639,8 @@ async function transitionToTrackWithFade(state: ProgramAudioBusState, track: Pro
   const outgoingAudio = state.activeAudio;
 
   if (outgoingAudio && !outgoingAudio.ended) {
-    const startVolume = clampVolume(outgoingAudio.volume);
-    await fadeAudioVolume(outgoingAudio, startVolume, 0, AUDIO_FADE_OUT_MS, () => version === state.transitionVersion);
+    const startVolume = clampVolume(getSourceLevel(state, outgoingAudio));
+    await fadeAudioVolume(state, outgoingAudio, startVolume, 0, AUDIO_FADE_OUT_MS, () => version === state.transitionVersion);
   }
 
   if (version !== state.transitionVersion) {
@@ -639,13 +682,13 @@ async function transitionToTrackWithFade(state: ProgramAudioBusState, track: Pro
     return;
   }
 
-  const targetVolume = clampVolume(state.masterVolume);
-  await fadeAudioVolume(incomingAudio, incomingAudio.volume, targetVolume, AUDIO_FADE_IN_MS, () => version === state.transitionVersion);
+  const targetVolume = getTargetSourceLevel(state);
+  await fadeAudioVolume(state, incomingAudio, getSourceLevel(state, incomingAudio), targetVolume, AUDIO_FADE_IN_MS, () => version === state.transitionVersion);
 
   if (version !== state.transitionVersion) {
     return;
   }
-  incomingAudio.volume = targetVolume;
+  setSourceLevel(state, incomingAudio, targetVolume);
 }
 
 export function ensureProgramAudioBusTrack(programId: string, track: ProgramAudioBusTrack): void {
@@ -699,7 +742,7 @@ export function ensureProgramAudioBusTrack(programId: string, track: ProgramAudi
   if (hasRunningTrack && state.activeTrack!.audioUrl === normalizedTrack.audioUrl) {
     state.transitionVersion += 1;
     state.transitionTargetToken = '';
-    state.activeAudio!.volume = clampVolume(state.masterVolume);
+    setSourceLevel(state, state.activeAudio!, getTargetSourceLevel(state));
     state.activeTrack = normalizedTrack;
     emit(state);
     return;
@@ -749,7 +792,7 @@ export function setProgramAudioBusMasterVolume(programId: string, volume: number
   state.masterVolume = normalizedVolume;
 
   if (state.activeAudio) {
-    state.activeAudio.volume = normalizedVolume;
+    setSourceLevel(state, state.activeAudio, getTargetSourceLevel(state));
   }
 
   emit(state);
@@ -797,7 +840,12 @@ export function getProgramAudioBusSignalSnapshot(programId: string): ProgramAudi
   }
   let nextRms = 0;
   let nextPeak = 0;
-  if (state.meterAnalyser && state.meterBuffer) {
+  const outputSong = state.attachment ? getProgramAudioOutput(state.programId)?.getLevels().channels.song : undefined;
+  if (outputSong) {
+    // Attached: the song's own tap on the program's output bus.
+    nextRms = outputSong.rms;
+    nextPeak = outputSong.peak;
+  } else if (state.meterAnalyser && state.meterBuffer) {
     state.meterAnalyser.getFloatTimeDomainData(state.meterBuffer);
     let sumSquares = 0;
     let peakSample = 0;

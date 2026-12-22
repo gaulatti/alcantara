@@ -3,7 +3,7 @@ import { createProgramLevelReporter, createProgramStreamTelemetry, PROGRAM_LEVEL
 
 import { getProgramAudioBusSignalSnapshot } from './programAudioBus';
 import { attachShadowMeter } from './meteredAudio';
-import { createProgramSongOutput, PROGRAM_SONG_AUDIO_SELECTOR } from './programAudioOutput';
+import { createProgramSongOutput, PROGRAM_SONG_AUDIO_SELECTOR } from './programSongOutput';
 
 const zero = { vu: 0, peak: 0, peakHold: 0 };
 const levels = (vu: number) => ({ song: { ...zero, vu, peak: vu, peakHold: vu }, instants: zero, sceneInstant: zero, stream: zero, main: zero });

@@ -49,6 +49,11 @@ vi.mock("../utils/programAudioBus", async (importOriginal) => ({
 }));
 
 import ProgramRoute from "./program";
+import {
+  getProgramAudioOutput,
+  registerProgramAudioOutput,
+  type ProgramAudioOutput,
+} from "../utils/programAudioOutput";
 
 class FakeAudio {
   static instances: FakeAudio[] = [];
@@ -408,21 +413,6 @@ describe("instants", () => {
     expect(FakeAudio.instances[3].paused).toBe(false);
   });
 
-  it("closes the meter's context when the page is left, even when the browser refuses the close", async () => {
-    const view = open();
-    await flush();
-    FakeAudio.stream = {};
-    playInstant();
-    const context = FakeAudioContext.instances[0];
-    expect(context.nodes).toHaveLength(3);
-    // A refused close is logged by nothing and must not escape the unmount.
-    const close = vi.fn(() => Promise.reject(new Error("refused")));
-    context.close = close;
-    expect(() => view.unmount()).not.toThrow();
-    await flush();
-    expect(close).toHaveBeenCalledTimes(1);
-  });
-
   it("stops the instants when the page is closed", async () => {
     const view = open();
     await flush();
@@ -441,27 +431,6 @@ describe("the level meter attached to an instant", () => {
     await flush();
   };
 
-  it("reads the level from the captured stream", async () => {
-    await attach();
-    FakeAudio.stream = {};
-    FakeAudioContext.initialState = "suspended";
-    playInstant();
-    const context = FakeAudioContext.instances[0];
-    expect(context.nodes).toHaveLength(3); // source, level analyser, spectrum analyser
-    expect(context.resumed).toBe(1);
-    expect(FakeAudio.instances[0].muted).toBe(false);
-    emit({ type: "instant_stop_all", programId: "main" });
-    expect(context.nodes.every((node) => node.disconnects === 1)).toBe(true);
-  });
-
-  it("reads the level from Firefox's captured stream", async () => {
-    await attach();
-    FakeAudio.mozStream = {};
-    playInstant();
-    expect(FakeAudioContext.instances[0].nodes).toHaveLength(3); // source, level analyser, spectrum analyser
-    expect(FakeAudio.instances[0].muted).toBe(false);
-  });
-
   it("goes without a meter when the stream's resume is refused", async () => {
     await attach();
     FakeAudio.stream = {};
@@ -470,56 +439,6 @@ describe("the level meter attached to an instant", () => {
     playInstant();
     await flush();
     expect(FakeAudio.instances[0].paused).toBe(false);
-  });
-
-  it("falls back to the media element when no stream can be captured", async () => {
-    await attach();
-    playInstant();
-    const audio = FakeAudio.instances[0];
-    const context = FakeAudioContext.instances[0];
-    expect(audio.muted).toBe(true);
-    expect(context.nodes).toHaveLength(3); // source, level analyser, spectrum analyser
-    emit({ type: "instant_stop_all", programId: "main" });
-    expect(audio.muted).toBe(false);
-  });
-
-  it("attaches once a suspended context resumes", async () => {
-    await attach();
-    FakeAudioContext.initialState = "suspended";
-    playInstant();
-    const context = FakeAudioContext.instances[0];
-    expect(context.nodes).toHaveLength(0);
-    await flush();
-    expect(context.resumed).toBe(1);
-    expect(context.nodes).toHaveLength(3); // source, level analyser, spectrum analyser
-    expect(FakeAudio.instances[0].muted).toBe(true);
-  });
-
-  it("does not attach after the instant was stopped while the context resumed", async () => {
-    await attach();
-    FakeAudioContext.initialState = "suspended";
-    playInstant();
-    emit({ type: "instant_stop_all", programId: "main" });
-    await flush();
-    expect(FakeAudioContext.instances[0].nodes).toHaveLength(0);
-  });
-
-  it("plays unmetered when the context cannot resume or the source cannot be made", async () => {
-    await attach();
-    FakeAudioContext.initialState = "suspended";
-    FakeAudioContext.resumeRejects = true;
-    playInstant();
-    await flush();
-    expect(FakeAudio.instances[0].paused).toBe(false);
-    expect(FakeAudioContext.instances[0].nodes).toHaveLength(0);
-
-    emit({ type: "instant_stop_all", programId: "main" });
-    FakeAudioContext.instances = [];
-    FakeAudioContext.initialState = "running";
-    FakeAudioContext.elementSourceThrows = true;
-    playInstant();
-    expect(FakeAudio.instances[1].paused).toBe(false);
-    expect(FakeAudio.instances[1].muted).toBe(false);
   });
 
   it("plays unmetered when the stream cannot be turned into a source", async () => {
@@ -531,55 +450,6 @@ describe("the level meter attached to an instant", () => {
     expect(FakeAudio.instances[0].muted).toBe(false);
   });
 
-  it("plays unmetered when the source cannot be made after the context resumed", async () => {
-    await attach();
-    FakeAudioContext.initialState = "suspended";
-    FakeAudioContext.elementSourceThrows = true;
-    playInstant();
-    await flush();
-    expect(FakeAudioContext.instances[0].resumed).toBe(1);
-    expect(FakeAudio.instances[0].paused).toBe(false);
-    expect(FakeAudio.instances[0].muted).toBe(false);
-  });
-
-  it("gives the element its sound back when an instant ends or fails, whatever the meter nodes do", async () => {
-    await attach();
-    playInstant();
-    playInstant({ name: "Second" });
-    const [ended, failed] = FakeAudio.instances;
-    FakeAudioContext.instances[0].nodes.forEach((node) => {
-      node.throwOnDisconnect = true;
-    });
-    expect(ended.muted).toBe(true);
-    act(() => ended.onended?.());
-    expect(ended.muted).toBe(false);
-    act(() => failed.onerror?.());
-    expect(failed.muted).toBe(false);
-    expect(
-      FakeAudioContext.instances[0].nodes.every((node) => node.disconnects >= 1),
-    ).toBe(true);
-  });
-
-  it("stops every playing instant and gives each its sound back, whatever the meter nodes do", async () => {
-    await attach();
-    playInstant();
-    playInstant({ name: "Second" });
-    const context = FakeAudioContext.instances[0];
-    expect(context.nodes).toHaveLength(6); // two instants: source, level and spectrum analysers each
-    context.nodes.forEach((node) => {
-      node.throwOnDisconnect = true;
-    });
-    const [first, second] = FakeAudio.instances;
-    expect(first.muted).toBe(true);
-    expect(second.muted).toBe(true);
-    emit({ type: "instant_stop_all", programId: "main" });
-    for (const audio of [first, second]) {
-      expect(audio.paused).toBe(true);
-      expect(audio.muted).toBe(false);
-    }
-    expect(context.nodes.every((node) => node.disconnects === 1)).toBe(true);
-  });
-
   it("plays unmetered when the browser has no audio context", async () => {
     await attach();
     Reflect.deleteProperty(window, "AudioContext");
@@ -588,22 +458,6 @@ describe("the level meter attached to an instant", () => {
     expect(FakeAudio.instances[0].muted).toBe(false);
   });
 
-  it("makes a new context when the first one was closed, and closes it with the page", async () => {
-    const view = open();
-    await flush();
-    playInstant();
-    FakeAudioContext.instances[0].state = "closed";
-    emit({ type: "instant_stop_all", programId: "main" });
-    playInstant();
-    expect(FakeAudioContext.instances).toHaveLength(2);
-    const context = FakeAudioContext.instances[1];
-    context.nodes.forEach((node) => {
-      node.throwOnDisconnect = true;
-    });
-    emit({ type: "instant_stop_all", programId: "main" });
-    view.unmount();
-    expect(context.closed).toBe(true);
-  });
 });
 
 describe("stinger videos", () => {
@@ -768,55 +622,6 @@ describe("scene instants", () => {
     emit({ type: "scene_instant_stop", programId: "main" });
     expect(again.paused).toBe(true);
     expect(again.currentTime).toBe(0);
-  });
-
-  it("disconnects the meter when a scene instant stops, even if the nodes refuse", async () => {
-    FakeAudio.crossOriginMode = "anonymous";
-    open();
-    await flush();
-    sceneTake();
-    const context = FakeAudioContext.instances[0];
-    context.nodes.forEach((node) => {
-      node.throwOnDisconnect = true;
-    });
-    const audio = FakeAudio.instances[0];
-    expect(audio.muted).toBe(true);
-    emit({ type: "scene_instant_stop", programId: "main" });
-    expect(audio.muted).toBe(false);
-    expect(context.nodes.every((node) => node.disconnects === 1)).toBe(true);
-
-    sceneTake({ triggeredAt: "2026-11-22T10:11:00.000Z" });
-    context.nodes.forEach((node) => {
-      node.throwOnDisconnect = true;
-    });
-    emit({ type: "scene_instant_stop", programId: "main", fadeMs: 200 });
-    await advance(300);
-    expect(FakeAudio.instances[1].paused).toBe(true);
-    expect(
-      context.nodes.slice(2).every((node) => node.disconnects === 1),
-    ).toBe(true);
-  });
-
-  it("gives the element its sound back when a scene instant ends or fails, whatever the meter nodes do", async () => {
-    FakeAudio.crossOriginMode = "anonymous";
-    open();
-    await flush();
-    sceneTake();
-    const ended = FakeAudio.instances[0];
-    FakeAudioContext.instances[0].nodes.forEach((node) => {
-      node.throwOnDisconnect = true;
-    });
-    expect(ended.muted).toBe(true);
-    act(() => ended.onended?.());
-    expect(ended.muted).toBe(false);
-
-    sceneTake({ triggeredAt: "2026-11-22T11:00:00.000Z" });
-    const failed = FakeAudio.instances[1];
-    FakeAudioContext.instances[0].nodes.slice(2).forEach((node) => {
-      node.throwOnDisconnect = true;
-    });
-    act(() => failed.onerror?.());
-    expect(failed.muted).toBe(false);
   });
 
   it("stops a scene instant whose media cannot rewind", async () => {
@@ -1263,38 +1068,121 @@ describe("fade to black", () => {
   });
 });
 
-describe("an instant from another origin without CORS", () => {
-  it("keeps its own sound and is metered through a silent copy", async () => {
-    // Web Audio outputs silence for a cross-origin source loaded without CORS,
-    // and Chrome silences a muted element it routes: the instant itself is never
-    // routed. A CORS copy of the file feeds the meter and never the speakers.
-    open();
+// gaulatti/alcantara#942: instants and the scene instant hydrate into the program's output bus.
+describe("the program output bus", () => {
+  const fakeOutput = (accept = true) => {
+    const attachments: Array<{
+      channel: string;
+      element: unknown;
+      options: unknown;
+      setGain: ReturnType<typeof vi.fn>;
+      detach: ReturnType<typeof vi.fn>;
+    }> = [];
+    const output = {
+      getLevels: vi.fn(),
+      attachTrack: vi.fn(() => null),
+      attachElement: vi.fn((channel: string, element: unknown, options: unknown) => {
+        if (!accept) return null;
+        const attachment = { channel, element, options, setGain: vi.fn(), setPan: vi.fn(), detach: vi.fn() };
+        attachments.push(attachment);
+        return attachment;
+      }),
+    };
+    return { output: output as unknown as ProgramAudioOutput, attachments, spy: output };
+  };
+  const openWith = async (accept = true) => {
+    const view = open();
     await flush();
-    playInstant();
-    const audio = FakeAudio.instances[0];
-    expect(FakeAudio.instances).toHaveLength(1);
-    expect(audio.crossOrigin).toBeNull();
-    expect(audio.muted).toBe(false);
-    const context = FakeAudioContext.instances[0];
-    const [source, analyser, spectrum] = context.nodes;
-    expect(context.nodes).toHaveLength(3);
-    expect(analyser.fftSize).toBe(1024);
-    expect(spectrum.fftSize).toBe(256);
-    expect(source.connected).toEqual([analyser, spectrum]);
-    expect(source.connected).not.toContain(context.destination);
-    // The copy follows the playing element: it listens to it, and lets go when it stops.
-    expect(audio.listeners.get("pause")?.size).toBe(1);
+    const fake = fakeOutput(accept);
+    // The page registered its own bus; a later registration wins.
+    registerProgramAudioOutput("main", fake.output);
+    return { view, ...fake };
+  };
+
+  it("registers one bus for the program and unregisters it when the page is left", async () => {
+    const view = open();
+    await flush();
+    const registered = getProgramAudioOutput("main");
+    expect(registered).toBeDefined();
+    expect(typeof registered?.getLevels).toBe("function");
+    expect(getProgramAudioOutput("main")).toBe(registered);
+    view.unmount();
+    expect(getProgramAudioOutput("main")).toBeUndefined();
   });
 
-  it("gets its silent copy once a suspended context resumes", async () => {
-    open();
-    await flush();
-    FakeAudioContext.initialState = "suspended";
+  it("attaches an instant with its base volume and leaves the element's volume to the bus", async () => {
+    const { attachments } = await openWith();
+    FakeAudio.crossOriginMode = "anonymous";
     playInstant();
-    await flush();
-    expect(FakeAudio.instances[0].muted).toBe(false);
-    const context = FakeAudioContext.instances[0];
-    expect(context.nodes).toHaveLength(3);
-    expect(context.nodes[0].connected).not.toContain(context.destination);
+    playInstant({ id: 4, volume: 0.5 });
+    expect(attachments.map((a) => [a.channel, a.options])).toEqual([
+      ["instants", { gain: 0.8 }],
+      ["instants", { gain: 0.5 }],
+    ]);
+    const [first] = FakeAudio.instances;
+    // Attached: the element is not scaled; the channel fader carries mute and solo.
+    expect(first.volume).toBe(1);
+    mixer({ instantMasterVolume: 0.5, instantMuted: true });
+    expect(first.volume).toBe(1);
+    expect(attachments[0].setGain).not.toHaveBeenCalled();
+  });
+
+  it("detaches an instant when it ends and when every instant is stopped", async () => {
+    const { attachments } = await openWith();
+    playInstant();
+    playInstant({ id: 4 });
+    FakeAudio.instances[0].onended?.();
+    expect(attachments[0].detach).toHaveBeenCalled();
+    emit({ type: "instant_stop_all", programId: "main" });
+    expect(attachments[1].detach).toHaveBeenCalled();
+  });
+
+  it("plays an instant itself at its effective volume when the bus does not take it", async () => {
+    const { spy } = await openWith(false);
+    playInstant();
+    expect(spy.attachElement).toHaveBeenCalledTimes(1);
+    const audio = FakeAudio.instances[0];
+    expect(audio.volume).toBeCloseTo(0.8, 5);
+    mixer({ instantMasterVolume: 0.5 });
+    expect(audio.volume).toBeCloseTo(0.8 * faderToGain(0.5), 5);
+    mixer({ instantMasterVolume: 0.5, instantMuted: true });
+    expect(audio.volume).toBe(0);
+  });
+
+  it("attaches the scene instant to its own channel and fades its attachment over 1.5 seconds on a switch", async () => {
+    const { attachments } = await openWith();
+    playInstant();
+    sceneTake();
+    expect(attachments.map((a) => a.channel)).toEqual(["instants", "sceneInstant"]);
+    expect(attachments[1].options).toEqual({ gain: 0.5 });
+    const scene = FakeAudio.instances[1];
+    expect(scene.volume).toBe(1);
+    mixer({ sceneInstantMuted: true });
+    expect(scene.volume).toBe(1);
+
+    emit({ type: "scene_instant_stop", programId: "main", fadeMs: 1500 });
+    await advance(750);
+    const gains = attachments[1].setGain.mock.calls.map((call) => call[0] as number);
+    expect(gains.length).toBeGreaterThan(1);
+    expect(gains[gains.length - 1]).toBeLessThan(0.3);
+    expect(scene.paused).toBe(false);
+    expect(attachments[1].detach).not.toHaveBeenCalled();
+    await advance(800);
+    expect(scene.paused).toBe(true);
+    expect(attachments[1].setGain).toHaveBeenLastCalledWith(0);
+    expect(attachments[1].detach).toHaveBeenCalled();
+    // The instant on its own channel was never touched by the scene instant's fade or mute.
+    expect(attachments[0].setGain).not.toHaveBeenCalled();
+    expect(attachments[0].detach).not.toHaveBeenCalled();
+  });
+
+  it("detaches a scene instant that stops at once or ends", async () => {
+    const { attachments } = await openWith();
+    sceneTake();
+    emit({ type: "scene_instant_stop", programId: "main" });
+    expect(attachments[0].detach).toHaveBeenCalled();
+    sceneTake({ triggeredAt: "2026-11-22T10:10:00.000Z" });
+    FakeAudio.instances[1].onended?.();
+    expect(attachments[1].detach).toHaveBeenCalled();
   });
 });

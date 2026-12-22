@@ -1,94 +1,59 @@
-import { getProgramAudioBusSignalSnapshot } from './programAudioBus';
-import { attachShadowMeter, type ShadowMeter } from './meteredAudio';
+/**
+ * Pinned contract of the per-program audio bus (gaulatti/alcantara#942, #943, #944).
+ * One bus per program. Sources hydrate into a channel; each channel has its own fader, mute and meter;
+ * the channels sum into one master that any reader can read. Do not edit in a feature PR.
+ */
+export type ProgramAudioChannelId = 'song' | 'instants' | 'sceneInstant' | 'stream';
 
-// Only song widgets in the on-air layer qualify. Never inspect a video or a guest's audio.
-export const PROGRAM_SONG_AUDIO_SELECTOR = '[data-scene-layer="on-air"] [data-program-song-output] audio';
+export const PROGRAM_AUDIO_CHANNEL_IDS: readonly ProgramAudioChannelId[] = ['song', 'instants', 'sceneInstant', 'stream'];
 
-/** Reads library-owned song players when the program bus has no signal. */
-export function createProgramSongOutput(root: ParentNode, createContext: () => AudioContext | null) {
-  let context: AudioContext | null = null;
-  const meters = new Map<HTMLAudioElement, { url: string; meter: ShadowMeter; buffer: Float32Array<ArrayBuffer> }>();
-  const stopMeter = (audio: HTMLAudioElement) => {
-    const entry = meters.get(audio);
-    if (entry) {
-      entry.meter.stop();
-      entry.meter.analyser.disconnect();
-      meters.delete(audio);
-    }
-  };
-  return {
-    read(programId: string) {
-      const bus = getProgramAudioBusSignalSnapshot(programId);
-      if (bus.peak > 0.001) {
-        for (const audio of meters.keys()) stopMeter(audio);
-        return bus;
-      }
-      const audios = new Set(root.querySelectorAll<HTMLAudioElement>(PROGRAM_SONG_AUDIO_SELECTOR));
-      for (const audio of meters.keys()) {
-        if (!audios.has(audio) || meters.get(audio)?.url !== (audio.currentSrc || audio.src)) stopMeter(audio);
-      }
-      let rms = 0;
-      let peak = 0;
-      for (const audio of audios) {
-        if (audio.paused || audio.ended || audio.muted || audio.volume <= 0) {
-          stopMeter(audio);
-          continue;
-        }
-        let entry = meters.get(audio);
-        if (!entry) {
-          context ??= createContext();
-          try {
-            const meter = context && attachShadowMeter(audio, context);
-            if (meter) {
-              entry = { url: audio.currentSrc || audio.src, meter, buffer: new Float32Array(meter.analyser.fftSize) };
-              meters.set(audio, entry);
-            }
-          } catch {
-            // An unavailable meter must not interrupt the playing song.
-          }
-        }
-        if (entry) {
-          entry.meter.analyser.getFloatTimeDomainData(entry.buffer);
-          let squares = 0;
-          for (const sample of entry.buffer) {
-            squares += sample * sample;
-            peak = Math.max(peak, Math.abs(sample));
-          }
-          rms = Math.max(rms, Math.sqrt(squares / entry.buffer.length));
-        } else {
-          // Match the bus's post-fader fallback when Web Audio is unavailable.
-          rms = Math.max(rms, audio.volume);
-          peak = Math.max(peak, audio.volume);
-        }
-      }
-      return { rms, peak };
-    },
-    stop() {
-      for (const audio of meters.keys()) stopMeter(audio);
-      void context?.close().catch(() => undefined);
-      context = null;
-    },
-  };
+/** A level from 0 to 1. A channel's is read after its fader and mute; the master's after the main fader and fade-to-black. */
+export interface ProgramAudioLevel {
+  rms: number;
+  peak: number;
 }
 
-/**
- * The program's audio output registry: the Web Audio node that guest widgets connect to, so their
- * sound joins the program bus (meters, master fader). Absent until the bus registers one.
- */
+export interface ProgramAudioOutputLevels {
+  channels: Record<ProgramAudioChannelId, ProgramAudioLevel>;
+  master: ProgramAudioLevel;
+}
+
+/** One source in a channel. Its gain is the source's own (an instant's base volume, a guest's route), before the channel fader. */
+export interface ProgramAudioAttachment {
+  setGain(gain: number): void;
+  setPan(pan: number): void;
+  detach(): void;
+}
+
 export interface ProgramAudioOutput {
-  context: AudioContext;
-  destination: AudioNode;
+  getLevels(): ProgramAudioOutputLevels;
+  /**
+   * Routes an audio element the program owns (a song, an instant, the scene instant) into a channel. Never a video
+   * element: capturing from video is forbidden, so the bus returns null for one. Also null when the bus cannot take it
+   * (no running AudioContext, a cross-origin source loaded without CORS): the caller then plays the element itself,
+   * exactly as before the bus.
+   */
+  attachElement(channel: ProgramAudioChannelId, element: HTMLAudioElement, options?: { gain?: number; pan?: number }): ProgramAudioAttachment | null;
+  /** Routes a received WebRTC track (a guest, an external source) into a channel. Null as above. */
+  attachTrack(
+    channel: ProgramAudioChannelId,
+    track: MediaStreamTrack,
+    options?: { gain?: number; pan?: number; mono?: boolean }
+  ): ProgramAudioAttachment | null;
 }
 
 const outputs = new Map<string, ProgramAudioOutput>();
 
+/** The program page registers its bus; the returned function unregisters it. */
 export function registerProgramAudioOutput(programId: string, output: ProgramAudioOutput): () => void {
-  outputs.set(programId, output);
+  const id = programId.trim();
+  outputs.set(id, output);
   return () => {
-    if (outputs.get(programId) === output) outputs.delete(programId);
+    if (outputs.get(id) === output) outputs.delete(id);
   };
 }
 
-export function getProgramAudioOutput(programId: string | null | undefined): ProgramAudioOutput | null {
-  return programId ? (outputs.get(programId) ?? null) : null;
+/** The program's bus, or undefined when none is registered: readers then use the source they used before the bus. */
+export function getProgramAudioOutput(programId: string): ProgramAudioOutput | undefined {
+  return outputs.get(typeof programId === 'string' ? programId.trim() : '');
 }
