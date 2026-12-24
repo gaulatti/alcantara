@@ -174,6 +174,10 @@ start_backend() {
     -e CONTAINERIZED=true \
     -e CONDELL_RECONCILER_ENABLED=true \
     -e CONDELL_PUBLISH_SECRET_ID=media/condell/publish-pat \
+    -e CONDELL_DEFAULT_RENDER_SERVICE=alana \
+    -e CONDELL_DEFAULT_RENDER_URL=https://alana.gaulatti.com \
+    -e CONDELL_DEFAULT_DISTRIBUTE_URL=https://croccante.gaulatti.com \
+    -e CONDELL_DEFAULT_DELIVER_URL=https://copacabana.gaulatti.com \
     --restart=always \
     --log-driver=local \
     --log-opt max-size=10m \

@@ -180,3 +180,20 @@ export async function saveProgramBranding(
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
+
+/** The program's opt-in to broadcasting (owner, 2026-12-24): on, its media chain runs Alana → Croccante → Copacabana. */
+export async function fetchProgramBroadcast(targetProgramId: string): Promise<boolean> {
+  const res = await fetch(apiUrl(`/program/${encodeURIComponent(targetProgramId)}/broadcast`));
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return Boolean((await res.json()).enabled);
+}
+
+export async function saveProgramBroadcast(targetProgramId: string, enabled: boolean): Promise<boolean> {
+  const res = await fetch(apiUrl(`/program/${encodeURIComponent(targetProgramId)}/broadcast`), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return Boolean((await res.json()).enabled);
+}

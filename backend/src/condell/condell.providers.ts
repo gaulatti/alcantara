@@ -38,9 +38,59 @@ export const SECRET_CACHE_MS = 5 * 60 * 1000;
  * alcantara#946-3: the programs on air whose media chain is configured. A program is on air when a scene is on air
  * or its log is running, the same test the program service uses before a rename or delete.
  */
+/**
+ * The default chain (owner, 2026-12-24: parameters, not code): each hop a broadcasting program's chain leaves empty
+ * comes from configuration. A hop with no stored value and no default stays empty, and its role is not sent.
+ */
+export interface ChainDefaults {
+  renderService: MediaChainConfig['renderService'];
+  renderUrl: string | null;
+  distributeUrl: string | null;
+  deliverUrl: string | null;
+}
+
+export const NO_CHAIN_DEFAULTS: ChainDefaults = {
+  renderService: null,
+  renderUrl: null,
+  distributeUrl: null,
+  deliverUrl: null,
+};
+
+export function chainDefaultsFrom(
+  get: (key: string) => string | undefined,
+): ChainDefaults {
+  const value = (key: string) => get(key)?.trim() || null;
+  const service = value('CONDELL_DEFAULT_RENDER_SERVICE');
+  return {
+    renderService:
+      service === 'alana' || service === 'palazzo' ? service : null,
+    renderUrl: value('CONDELL_DEFAULT_RENDER_URL'),
+    distributeUrl: value('CONDELL_DEFAULT_DISTRIBUTE_URL'),
+    deliverUrl: value('CONDELL_DEFAULT_DELIVER_URL'),
+  };
+}
+
+export function withChainDefaults(
+  chain: MediaChainConfig,
+  defaults: ChainDefaults,
+): MediaChainConfig {
+  const render = chain.renderUrl
+    ? { renderService: chain.renderService, renderUrl: chain.renderUrl }
+    : { renderService: defaults.renderService, renderUrl: defaults.renderUrl };
+  return {
+    ...chain,
+    ...render,
+    distributeUrl: chain.distributeUrl ?? defaults.distributeUrl,
+    deliverUrl: chain.deliverUrl ?? defaults.deliverUrl,
+  };
+}
+
 @Injectable()
 export class ProgramOnAirSource implements OnAirSource {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly defaults: ChainDefaults = NO_CHAIN_DEFAULTS,
+  ) {}
 
   async list(): Promise<ProgramChain[]> {
     const runningLogs = await this.prisma.flightSequence.findMany({
@@ -61,11 +111,18 @@ export class ProgramOnAirSource implements OnAirSource {
       select: { programId: true, type: true, templateUrl: true },
     });
     if (states.length === 0) return [];
+    // Only programs that opted in to broadcasting (program settings) are reconciled.
     const rows = await this.prisma.mediaChain.findMany({
-      where: { programId: { in: states.map((state) => state.programId) } },
+      where: {
+        programId: { in: states.map((state) => state.programId) },
+        broadcast: true,
+      },
     });
     const chains = new Map(
-      rows.map((row) => [row.programId, mediaChainFromRow(row)]),
+      rows.map((row) => [
+        row.programId,
+        withChainDefaults(mediaChainFromRow(row), this.defaults),
+      ]),
     );
     const programs: ProgramChain[] = [];
     for (const state of states) {
@@ -199,7 +256,10 @@ export function createCondellReconciler(
   const clients = endpointClients();
   const detector = new CapabilityDetector(capabilitiesProbe(clients), now);
   return new CondellReconciler({
-    source: new ProgramOnAirSource(prisma),
+    source: new ProgramOnAirSource(
+      prisma,
+      chainDefaultsFrom((key) => config.get<string>(key)),
+    ),
     endpoint: (endpoint) => clients(endpoint),
     detector,
     tokens: new SecretServiceToken(

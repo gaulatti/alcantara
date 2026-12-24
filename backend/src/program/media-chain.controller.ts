@@ -29,4 +29,22 @@ export class MediaChainController {
       mediaChain: await this.mediaChain.put(programId, data),
     };
   }
+
+  @Get(':programId/broadcast')
+  async getBroadcast(@Param('programId') programId: string) {
+    return { programId, enabled: await this.mediaChain.getBroadcast(programId) };
+  }
+
+  /** The program's opt-in to broadcasting: `{ enabled: boolean }`. Turning it on starts the chain on the next pass. */
+  @Put(':programId/broadcast')
+  @RequirePermission(ALCANTARA_PERMISSIONS.program.manage)
+  async putBroadcast(
+    @Param('programId') programId: string,
+    @Body() data: object,
+  ) {
+    return {
+      programId,
+      enabled: await this.mediaChain.setBroadcast(programId, data),
+    };
+  }
 }

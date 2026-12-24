@@ -8,7 +8,9 @@ import {
   PUBLISH_PAT_FIELD,
   PUBLISH_PAT_SECRET_ID,
   RECONCILER_TICK_MS,
+  NO_CHAIN_DEFAULTS,
   SECRET_CACHE_MS,
+  chainDefaultsFrom,
   SERVICE_PAT_SECRET_ID,
   SecretServiceToken,
   capabilitiesProbe,
@@ -100,6 +102,76 @@ describe('ProgramOnAirSource (alcantara#946-3)', () => {
       (prisma as unknown as { mediaChain: { findMany: jest.Mock } }).mediaChain
         .findMany,
     ).not.toHaveBeenCalled();
+  });
+
+  it('reads only the chains of programs that opted in to broadcasting', async () => {
+    const prisma = prismaWith(
+      [{ programId: 'a', type: 'tv', templateUrl: null }],
+      [],
+    );
+    await new ProgramOnAirSource(prisma).list();
+    expect(
+      (prisma as unknown as { mediaChain: { findMany: jest.Mock } }).mediaChain
+        .findMany,
+    ).toHaveBeenCalledWith({
+      where: { programId: { in: ['a'] }, broadcast: true },
+    });
+  });
+
+  it('fills the hops an opted-in chain leaves empty from the configured defaults', async () => {
+    const defaults = chainDefaultsFrom(
+      (key) =>
+        ({
+          CONDELL_DEFAULT_RENDER_SERVICE: 'alana',
+          CONDELL_DEFAULT_RENDER_URL: 'https://alana.example',
+          CONDELL_DEFAULT_DISTRIBUTE_URL: 'https://croccante.example',
+          CONDELL_DEFAULT_DELIVER_URL: ' https://copacabana.example ',
+        })[key],
+    );
+    const prisma = prismaWith(
+      [
+        { programId: 'fifthbell', type: 'tv', templateUrl: null },
+        { programId: 'own', type: 'tv', templateUrl: null },
+      ],
+      [
+        chainRow('fifthbell', {
+          renderService: null,
+          renderUrl: null,
+          distributeUrl: null,
+          deliverUrl: null,
+        }),
+        chainRow('own', {
+          renderService: 'palazzo',
+          renderUrl: 'https://p.example',
+          distributeUrl: null,
+        }),
+      ],
+    );
+    const [fifthbell, own] = await new ProgramOnAirSource(
+      prisma,
+      defaults,
+    ).list();
+    expect(fifthbell.chain).toMatchObject({
+      renderService: 'alana',
+      renderUrl: 'https://alana.example',
+      distributeUrl: 'https://croccante.example',
+      deliverUrl: 'https://copacabana.example',
+    });
+    // A stored hop wins over the default; the render service travels with its own URL.
+    expect(own.chain).toMatchObject({
+      renderService: 'palazzo',
+      renderUrl: 'https://p.example',
+      distributeUrl: 'https://croccante.example',
+    });
+  });
+
+  it('has no defaults when none are configured', () => {
+    expect(chainDefaultsFrom(() => undefined)).toEqual(NO_CHAIN_DEFAULTS);
+    expect(
+      chainDefaultsFrom((key) =>
+        key === 'CONDELL_DEFAULT_RENDER_SERVICE' ? 'other' : undefined,
+      ).renderService,
+    ).toBeNull();
   });
 
   it('gives a program with a stored chain but no state row nothing to send', async () => {

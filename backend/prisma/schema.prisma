@@ -66,6 +66,8 @@ model MediaChain {
   deliverUrl      String?
   externalTargets Json     @default("[]")
   leaseSeconds    Int      @default(90)
+  // Owner, 2026-12-24: the program's opt-in to broadcasting (program settings). Only a chain with it on is reconciled.
+  broadcast       Boolean  @default(false)
   updatedAt       DateTime @updatedAt
 }
 

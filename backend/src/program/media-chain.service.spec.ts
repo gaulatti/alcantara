@@ -127,3 +127,35 @@ describe('MediaChainService (alcantara#946-2)', () => {
     expect(stored).toEqual(chain);
   });
 });
+
+describe('MediaChainService broadcast opt-in (owner, 2026-12-24)', () => {
+  it('reads a program with no chain row as not broadcasting', async () => {
+    const { service } = setup();
+    await expect(service.getBroadcast('fifthbell')).resolves.toBe(false);
+  });
+
+  it('turns broadcasting on, creating an empty chain row for the defaults to fill', async () => {
+    const { prisma, service } = setup();
+    await expect(
+      service.setBroadcast('fifthbell', { enabled: true }),
+    ).resolves.toBe(true);
+    expect(prisma.mediaChain.upsert).toHaveBeenCalledWith({
+      where: { programId: 'fifthbell' },
+      create: { programId: 'fifthbell', broadcast: true },
+      update: { broadcast: true },
+      select: { broadcast: true },
+    });
+  });
+
+  it('refuses anything but a boolean, and an unknown program', async () => {
+    const { service } = setup();
+    await expect(
+      service.setBroadcast('fifthbell', { enabled: 'yes' }),
+    ).rejects.toThrow('enabled must be true or false');
+    await expect(service.setBroadcast('fifthbell', null)).rejects.toThrow();
+    const missing = setup({ program: null });
+    await expect(
+      missing.service.setBroadcast('nope', { enabled: true }),
+    ).rejects.toThrow('Program not found');
+  });
+});

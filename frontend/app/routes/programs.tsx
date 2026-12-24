@@ -8,6 +8,7 @@ import { apiUrl, getApiBaseUrl } from '../utils/apiBaseUrl';
 import { useGlobalProgramId } from '../utils/globalProgram';
 import { hasProgramCapability, resolveProgramOutputUrl, type ProgramTemplateManifest } from '../utils/programTemplate';
 import { AppPage } from '../components/AppPage';
+import { BroadcastToggle } from '../components/BroadcastToggle';
 import { RendererKeyPanel } from '../components/RendererKeyPanel';
 import { RenameFillerNotice } from '../components/RenameFillerNotice';
 
@@ -584,6 +585,7 @@ export default function ProgramsAdmin() {
                             <span>Uses the built-in Alcantara renderer; no external template is registered.</span>
                           </div>
                         ) : null}
+                        {program.type !== 'radio' ? <BroadcastToggle programId={program.programId} /> : null}
 
                       </div>
                       <div className='flex items-start gap-2'>

@@ -53,6 +53,42 @@ export class MediaChainService {
     });
     return mediaChainFromRow(row);
   }
+
+  /** Whether the program broadcasts: its opt-in, false when no chain row is stored. */
+  async getBroadcast(programId: string): Promise<boolean> {
+    const normalized = normalizeProgramId(programId);
+    const row = await this.prisma.mediaChain.findUnique({
+      where: { programId: normalized },
+      select: { broadcast: true },
+    });
+    return row?.broadcast ?? false;
+  }
+
+  /**
+   * Turns the program's broadcast on or off. A program with no chain row gets one with every hop empty: the
+   * reconciler fills empty hops from the configured default chain.
+   */
+  async setBroadcast(programId: string, input: unknown): Promise<boolean> {
+    const normalized = normalizeProgramId(programId);
+    const enabled =
+      typeof input === 'object' && input !== null
+        ? (input as { enabled?: unknown }).enabled
+        : undefined;
+    if (typeof enabled !== 'boolean')
+      throw new BadRequestException('enabled must be true or false');
+    const program = await this.prisma.program.findUnique({
+      where: { programId: normalized },
+      select: { programId: true },
+    });
+    if (!program) throw new NotFoundException('Program not found');
+    const row = await this.prisma.mediaChain.upsert({
+      where: { programId: normalized },
+      create: { programId: normalized, broadcast: enabled },
+      update: { broadcast: enabled },
+      select: { broadcast: true },
+    });
+    return row.broadcast;
+  }
 }
 
 function normalizeProgramId(programId: string): string {
