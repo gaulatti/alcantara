@@ -155,6 +155,8 @@ jobs:
             -e POMPEII_TEAM_ID=1 \
             -e MEDIA_S3_BUCKET="${{ secrets.MEDIA_S3_BUCKET }}" \
             -e CONTAINERIZED=true \
+            -e CONDELL_RECONCILER_ENABLED=true \
+            -e CONDELL_PUBLISH_SECRET_ID=media/condell/publish-pat \
             --restart=always \
             --log-driver=local \
             --log-opt max-size=10m \

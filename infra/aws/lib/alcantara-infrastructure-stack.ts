@@ -85,6 +85,25 @@ export class AlcantaraInfrastructureStack extends Stack {
             ),
           ],
         }),
+        // gaulatti/condell#2: the condell reconciler reads its service token (alcantara/condell/service-pat). Read only;
+        // the token is issued in Pompeii and stored by the operator.
+        new PolicyStatement({
+          actions: [
+            "secretsmanager:GetSecretValue",
+            "secretsmanager:DescribeSecret",
+          ],
+          resources: [
+            Arn.format(
+              {
+                service: "secretsmanager",
+                resource: "secret",
+                resourceName: "alcantara/condell/*",
+                arnFormat: ArnFormat.COLON_RESOURCE_NAME,
+              },
+              this,
+            ),
+          ],
+        }),
       ],
     });
     hostPolicy.attachToRole(hostRole);

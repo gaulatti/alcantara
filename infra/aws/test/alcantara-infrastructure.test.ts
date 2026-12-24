@@ -29,7 +29,8 @@ test("owns only the Alcantara application permissions needed on Cumulus", () => 
         resource.Properties?.PolicyName === "alcantara-cumulus-host",
     ),
   );
-  // The only secrets the host may touch are the destination secrets the backend writes (#384).
+  // The only secrets the host may touch are the destination secrets the backend writes (#384), plus read-only
+  // access to the condell reconciler's service token (gaulatti/condell#2).
   const secretStatements = Object.values(
     rendered.findResources("AWS::IAM::Policy"),
   )
@@ -41,7 +42,7 @@ test("owns only the Alcantara application permissions needed on Cumulus", () => 
     .filter((statement) =>
       JSON.stringify(statement.Action).includes("secretsmanager:"),
     );
-  expect(secretStatements).toHaveLength(1);
+  expect(secretStatements).toHaveLength(2);
   expect(secretStatements[0].Action).toEqual([
     "secretsmanager:CreateSecret",
     "secretsmanager:PutSecretValue",
@@ -52,6 +53,13 @@ test("owns only the Alcantara application permissions needed on Cumulus", () => 
   ]);
   expect(JSON.stringify(secretStatements[0].Resource)).toContain(
     ":secret:alcantara/destinations/*",
+  );
+  expect(secretStatements[1].Action).toEqual([
+    "secretsmanager:GetSecretValue",
+    "secretsmanager:DescribeSecret",
+  ]);
+  expect(JSON.stringify(secretStatements[1].Resource)).toContain(
+    ":secret:alcantara/condell/*",
   );
   expect(policies).toContain("s3:PutObject");
   expect(policies).toContain("example-alcantara-assets");
