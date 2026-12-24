@@ -11,7 +11,7 @@
     "typecheck": "react-router typegen && tsc"
   },
   "dependencies": {
-    "@fifthbell/brokaw": "0.1.91",
+    "@fifthbell/brokaw": "0.1.92",
     "@gaulatti/bleecker": "0.1.63",
     "@modoitaliano/giorgia": "0.1.140",
     "@react-router/node": "7.12.0",
