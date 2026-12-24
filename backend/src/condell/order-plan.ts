@@ -19,6 +19,14 @@ import type {
  */
 
 /** The render size and bitrates of an order; the contract names the fields, the values are this module's. */
+
+/** Alcántara's public program page, the web source of a television render. */
+export const PROGRAM_PAGE_ORIGIN = 'https://alcantara.gaulatti.com';
+
+export function programPageUrl(programId: string): string {
+  return `${PROGRAM_PAGE_ORIGIN}/program/${encodeURIComponent(programId)}`;
+}
+
 export const RENDER_PROFILE = {
   width: 1920,
   height: 1080,
@@ -157,8 +165,10 @@ export function planOrders(input: PlanInput): OrderPlan {
         radio_automation: { ref: program.programId },
         ...RENDER_PROFILE,
       };
-    } else if (program.templateUrl) {
-      source = { web: { url: program.templateUrl }, ...RENDER_PROFILE };
+    } else if (program.type !== 'radio') {
+      // The program page, which shows the program's template: what Alana rendered before condell
+      // (owner ruling 2026-12-22). templateUrl is the template's JSON manifest, not a page to render.
+      source = { web: { url: programPageUrl(program.programId) }, ...RENDER_PROFILE };
     }
     const nextHop = chain.distributeUrl
       ? distributeSent
