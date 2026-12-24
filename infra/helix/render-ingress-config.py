@@ -49,8 +49,10 @@ def render(livekit_yaml):
             "  whip_bypass_transcoding_cpu_cost: 0.1",
             "  url_cpu_cost: 2.0",
             "  min_idle_ratio: 0.3",
-            # RTMP stays off: Ingress 1.5.0 logs the stream key (ADR 001).
-            "rtmp_port: 0",
+            # RTMP is on for Croccante's program monitor only (the panel's on-air feed). compose publishes it on
+            # Helix's LAN address, never on the router: no external publisher reaches it. ADR 001's key-logging
+            # gate: compose filters the RTMP library's publishing-name lines out of Ingress's output.
+            "rtmp_port: 1935",
             "",
         ]
     )

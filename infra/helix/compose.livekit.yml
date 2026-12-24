@@ -88,6 +88,10 @@ services:
     container_name: alcantara-livekit-ingress-net
     profiles: ['ingress']
     cap_add: ['NET_ADMIN']
+    # Ingress shares this network, so its ports are published here. RTMP only, on Helix's LAN address: Croccante's
+    # program monitor publishes into it (the Alcántara panel's on-air feed). Not forwarded by the router.
+    ports:
+      - '192.168.0.99:1936:1935/tcp'
     healthcheck:
       test: ['CMD-SHELL', 'test -f /tmp/restricted && iptables -C OUTPUT -d 10.0.0.0/8 -j REJECT']
       interval: 5s
@@ -104,9 +108,18 @@ services:
     profiles: ['ingress']
     environment:
       INGRESS_CONFIG_FILE: /etc/ingress.yaml
+    # ADR 001: Ingress's RTMP library logs the publishing name, which is the stream key, at info level, whatever
+    # logging.level says (still so in v1.7.0, canary 2026-12-24). Ingress stays PID 1 (exec), but its output passes
+    # through this filter, which drops those lines before Docker stores anything. The image has bash and no sed.
+    entrypoint:
+      - bash
+      - -c
+      - >-
+        exec ingress > >(while IFS= read -r line; do case "$$line" in *'StreamName = '*|*'PublishingName:'*) ;;
+        *) printf '%s\n' "$$line" ;; esac; done) 2>&1
     volumes:
       - ${ALCANTARA_SERVICE_DIR:-/services/alcantara}/ingress.yaml:/etc/ingress.yaml:ro
-    # Ingress's network is ingress-net's. WHIP from outside is not set up: nothing is published.
+    # Ingress's network is ingress-net's. WHIP from outside is not set up; RTMP is published on the LAN by ingress-net.
     network_mode: 'service:ingress-net'
     depends_on:
       ingress-net:

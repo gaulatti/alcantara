@@ -118,11 +118,9 @@ it("renders the complete desk with one monitor, every channel, twelve songs and 
   for (const label of ["Instant audio", "Program mix", "Continuous music"]) {
     expect(screen.queryByText(label)).not.toBeInTheDocument();
   }
-  expect(screen.getAllByTitle("PROGRAM confidence monitor")).toHaveLength(1);
-  expect(screen.getByTitle("PROGRAM confidence monitor")).toHaveAttribute(
-    "src",
-    "/program/tv%20demo?confidence=program",
-  );
+  // The one monitor plays the program on air from LiveKit, not the page rendered again here.
+  expect(screen.getAllByLabelText("Program on air")).toHaveLength(1);
+  expect(screen.queryByTitle("PROGRAM confidence monitor")).toBeNull();
   expect(screen.queryByText(/Program stays visible/)).not.toBeInTheDocument();
   expect(screen.getAllByRole("slider")).toHaveLength(5);
   expect(screen.getAllByRole("meter")).toHaveLength(4);

@@ -2,6 +2,7 @@ import {
   PlayoutLease,
   startWhenActive,
 } from '../playout/playout-lease.service';
+import { condellStreamId } from '../condell/stream-id';
 import {
   BadRequestException,
   ConflictException,
@@ -55,6 +56,10 @@ import {
 } from '../observability/managed-metrics.service';
 import { validProgramId } from '../program/program-id';
 import { RendererAuthService } from '../renderer-keys/renderer-auth.service';
+
+/** The pinned contract with Croccante's program monitor: the room it feeds, by condell stream id. */
+export const programMonitorRoomName = (programId: string) =>
+  `program-${condellStreamId(programId)}`;
 
 type ReturnVideo = 'program' | 'preview' | 'none';
 type ReturnAudioBus = 'master' | 'monitor' | `aux-${number}`;
@@ -1781,6 +1786,38 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
       roomName: this.roomName(programId),
       identity: `desktop-program-feed-${programId}`,
     };
+  }
+
+  /**
+   * The on-air monitor (owner, 2026-12-24): Croccante feeds the program it distributes into LiveKit room
+   * `program-<condell stream id>` (croccante livekit_monitor.py), the real picture on air, or its test pattern when
+   * there is no source. The panel subscribes to it; this token can neither publish nor be seen.
+   */
+  async createProgramMonitorToken(
+    operator: CanonicalIdentity,
+    programIdValue: unknown,
+  ) {
+    this.requireConfiguration();
+    const programId = this.normalizeProgramId(programIdValue);
+    const roomName = programMonitorRoomName(programId);
+    const token = new AccessToken(this.apiKey, this.apiSecret, {
+      identity: `monitor-${createHash('sha256')
+        .update(operator.principalId ?? operator.subject)
+        .digest('hex')
+        .slice(0, 20)}-${randomUUID()}`,
+      name: 'Alcantara program monitor',
+      ttl: '5m',
+      metadata: JSON.stringify({ role: 'program-monitor' }),
+    });
+    token.addGrant({
+      room: roomName,
+      roomJoin: true,
+      canPublish: false,
+      canSubscribe: true,
+      canPublishData: false,
+      hidden: true,
+    });
+    return { serverUrl: this.wsUrl, token: await token.toJwt(), roomName };
   }
 
   private reportedCall(event?: {
