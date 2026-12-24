@@ -1,4 +1,5 @@
 import { getDesktopHost } from "../platform/desktopHost";
+import { OnAirMonitor } from "./OnAirMonitor";
 import { TooltipButton } from "./BleeckerButtons";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
@@ -416,11 +417,13 @@ export function ConfidenceMonitor({
     returnSource.kind === "return" ? returnSource.lastFrameAt : null;
   const HostMonitor = getDesktopHost()?.programMonitor;
   const nativeMonitor = !preview && !fromReturn && Boolean(programId) && HostMonitor ? HostMonitor : null;
+  // The real program on air, from LiveKit (owner, 2026-12-24), in place of the page rendered again in this browser.
+  const onAirFeed = !preview && !fromReturn && !nativeMonitor && Boolean(programId);
   return (
     <section
       data-tone={tone}
       data-return-state={preview ? undefined : state}
-      aria-label={preview ? `${label} monitor` : fromReturn ? "Program return" : nativeMonitor ? `${label} monitor, program source` : `${label} monitor, local render`}
+      aria-label={preview ? `${label} monitor` : fromReturn ? "Program return" : nativeMonitor ? `${label} monitor, program source` : onAirFeed ? `${label} monitor, on air feed` : `${label} monitor, local render`}
       className={`switcher-monitor min-w-0 overflow-hidden border bg-black md:order-2 ${preview ? "border-amber-400/60 opacity-95" : "border-red-500 shadow-[0_0_0_1px_rgba(239,68,68,0.45),0_12px_32px_-12px_rgba(239,68,68,0.55)]"}`}
     >
       <header
@@ -436,7 +439,7 @@ export function ConfidenceMonitor({
             {RETURN_STATE_LABEL[state]}
           </span>
         ) : (
-          <span className="switcher-return-local">{nativeMonitor ? "Program source" : "Local render"}</span>
+          <span className="switcher-return-local">{nativeMonitor ? "Program source" : onAirFeed ? "Live feed" : "Local render"}</span>
         )}
         {behind && state !== "lost" ? (
           <span className="switcher-return-behind">{behind}</span>
@@ -461,7 +464,9 @@ export function ConfidenceMonitor({
             title={
               fromReturn
                 ? "Return audio is not available yet"
-                : "No return audio: the local render is silent"
+                : onAirFeed
+                  ? "The on air feed plays without sound here"
+                  : "No return audio: the local render is silent"
             }
           >
             <Headphones size={12} aria-hidden="true" /> <span className="switcher-return-listen-label">Listen</span>
@@ -487,6 +492,9 @@ export function ConfidenceMonitor({
             /* v8 ignore next -- the native monitor is only chosen when programId is set (see nativeMonitor), so the empty-string fallback cannot be reached */
             return <Monitor programId={programId ?? ""} />;
           })()
+        ) : onAirFeed ? (
+          /* v8 ignore next -- onAirFeed is only true when programId is set */
+          <OnAirMonitor programId={programId ?? ""} />
         ) : scene ? (
           <iframe
             title={`${label} confidence monitor`}

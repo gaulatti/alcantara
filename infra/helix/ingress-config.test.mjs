@@ -28,7 +28,7 @@ function render(livekitYaml) {
   }
 }
 
-test("takes the LiveKit key from livekit.yaml and keeps RTMP off", () => {
+test("takes the LiveKit key from livekit.yaml and opens RTMP for the program monitor", () => {
   const { status, stdout } = render(
     renderLivekitServerConfig({
       livekitWsUrl: "wss://livekit.example.invalid",
@@ -40,7 +40,14 @@ test("takes the LiveKit key from livekit.yaml and keeps RTMP off", () => {
   assert.ok(stdout.includes('api_key: "example-key"\n'));
   assert.ok(stdout.includes(`api_secret: ${JSON.stringify('example "secret"')}\n`));
   assert.ok(stdout.includes("redis:\n  address: redis:6379\n"));
-  assert.ok(stdout.includes("\nrtmp_port: 0\n"));
+  assert.ok(stdout.includes("\nrtmp_port: 1935\n"));
+});
+
+test("Ingress's output loses the RTMP library's stream-key lines before Docker stores it", () => {
+  const compose = read("compose.livekit.yml");
+  const block = /\n {2}ingress:\n((?: {4}.*\n|\s*\n)+)/.exec(compose)[1];
+  assert.match(block, /exec ingress > >\(while IFS= read -r line/);
+  assert.match(block, /\*'StreamName = '\*\|\*'PublishingName:'\*\) ;;/);
 });
 
 test("refuses a livekit.yaml without a key, saying nothing of its content", () => {
@@ -60,13 +67,14 @@ test("production starts Ingress only by hand, with limits", () => {
   assert.doesNotMatch(read("livekit-up.sh"), /ingress/);
 });
 
-test("Ingress runs in a network that restricts its egress, and publishes nothing", () => {
+test("Ingress runs in a network that restricts its egress, and publishes only RTMP on the LAN", () => {
   const compose = read("compose.livekit.yml");
   const block = (name) => new RegExp(`\\n {2}${name}:\\n((?: {4}.*\\n|\\s*\\n)+)`).exec(compose)[1];
   assert.match(block("ingress"), /network_mode: 'service:ingress-net'/);
   assert.doesNotMatch(block("ingress"), /\n {4}ports:|cap_add/);
   assert.match(block("ingress-net"), /cap_add: \['NET_ADMIN'\]/);
-  assert.doesNotMatch(block("ingress-net"), /\n {4}ports:/);
+  const published = block("ingress-net").match(/^ {6}- '(.+)'$/gm) ?? [];
+  assert.deepEqual(published, ["      - '192.168.0.99:1936:1935/tcp'"]);
   const rules = read("ingress-net/restrict-egress.sh");
   for (const range of ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "fc00::/7"])
     assert.ok(rules.includes(range), range);

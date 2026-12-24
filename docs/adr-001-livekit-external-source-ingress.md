@@ -132,6 +132,13 @@ Apple-to-Intel multiplier unsafe.
   until the service is patched/upgraded to suppress or redact those messages;
   collector redaction is defense in depth, not the primary control. A canary
   secret scan is a deployment gate.
+- Program monitor exception (2026-12-24): Ingress's RTMP listener is on for one internal publisher, Croccante's
+  program monitor (the control panel's on-air feed, room `program-<condell stream id>`). It is published only on
+  Helix's LAN address (`192.168.0.99:1936`), never forwarded by the router, and external sources still cannot use
+  RTMP. The key-logging gate is met at the process boundary: compose runs Ingress (still PID 1) with its output
+  piped through a filter that drops the RTMP library's `StreamName = ` and `PublishingName:` lines before Docker
+  stores anything. Canary 2026-12-24: v1.5.0 and v1.7.0 both logged the key four times per publish without the
+  filter, zero times with it.
 - HLS/SRT accept only `https`, `srt`, and explicitly approved internal schemes.
   Resolve DNS before every connection and redirect, deny loopback/link-local/
   metadata/private ranges by default, pin the approved result, bound redirects,

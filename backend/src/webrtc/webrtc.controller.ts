@@ -176,6 +176,18 @@ export class WebrtcController {
     );
   }
 
+  /** The on-air monitor's subscribe-only token: see createProgramMonitorToken. */
+  @Post('program-monitor-token')
+  programMonitorToken(
+    @Req() request: OperatorRequest,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.webrtc.createProgramMonitorToken(
+      identityFrom(request),
+      body.programId,
+    );
+  }
+
   @Post('rooms/:programId/participants/:identity/control')
   @RequirePermission(ALCANTARA_PERMISSIONS.webrtc.operate)
   controlParticipant(

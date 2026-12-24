@@ -301,6 +301,7 @@ export function TvAudioWorkspace({
           <ConfidenceMonitor
             label="PROGRAM"
             tone="program"
+            programId={programId}
             scene={activeScene}
             src={`/program/${encodeURIComponent(programId)}?confidence=program`}
           />
