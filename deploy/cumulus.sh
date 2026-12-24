@@ -172,6 +172,8 @@ start_backend() {
     -e POMPEII_GRPC_TIMEOUT_MS=10000 \
     -e MEDIA_S3_BUCKET="$media_bucket" \
     -e CONTAINERIZED=true \
+    -e CONDELL_RECONCILER_ENABLED=true \
+    -e CONDELL_PUBLISH_SECRET_ID=media/condell/publish-pat \
     --restart=always \
     --log-driver=local \
     --log-opt max-size=10m \
