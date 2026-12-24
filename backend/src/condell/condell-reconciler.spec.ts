@@ -350,9 +350,9 @@ describe('CondellReconciler (alcantara#946-3, #946-4)', () => {
       );
     });
 
-    it('skips a render without a template, and says so', async () => {
+    it('skips a web render of a radio-only program, and says so', async () => {
       const { fake, log, reconciler } = build({
-        programs: [{ ...fullTvProgram(), templateUrl: null }],
+        programs: [{ ...fullTvProgram(), type: 'radio' }],
       });
       await reconciler.runDue();
       expect(rolesApplied(fake)).toEqual(['DELIVER', 'DISTRIBUTE']);

@@ -1,4 +1,4 @@
-import { planOrders, RENDER_PROFILE } from './order-plan';
+import { planOrders, programPageUrl, RENDER_PROFILE } from './order-plan';
 import {
   COPACABANA_INGEST,
   CROCCANTE_INGEST,
@@ -81,7 +81,7 @@ describe('planOrders (alcantara#946-3)', () => {
       role: 'RENDER',
       generation: GENERATION,
       lease_seconds: 90,
-      render: { web: { url: TEMPLATE_URL }, ...RENDER_PROFILE },
+      render: { web: { url: programPageUrl('modoitaliano.tv') }, ...RENDER_PROFILE },
       outputs: [{ id: 'croccante', url: CROCCANTE_INGEST, key_ref: PUBLISH }],
     });
   });
@@ -175,9 +175,23 @@ describe('planOrders (alcantara#946-3)', () => {
     });
   });
 
-  it('skips a television render with no template, and reports it', () => {
-    const program = fullTvProgram('no.template', { externalTargets: [] });
-    const result = plan({ ...program, templateUrl: null });
+  it('renders the program page, whether or not the program has a template', () => {
+    const program = fullTvProgram('modoitaliano.tv', { externalTargets: [] });
+    for (const templateUrl of [null, 'https://templates.example/manifest.json']) {
+      const render = plan({ ...program, templateUrl }).orders.find(
+        (entry) => entry.role === 'RENDER',
+      );
+      expect(render?.order.render).toEqual({
+        web: { url: 'https://alcantara.gaulatti.com/program/modoitaliano.tv' },
+        ...RENDER_PROFILE,
+      });
+    }
+  });
+
+  it('skips a web render of a radio-only program, and reports it', () => {
+    const program = fullTvProgram('radio.only', { externalTargets: [] });
+    program.type = 'radio';
+    const result = plan(program);
     expect(result.orders.map((entry) => entry.role)).toEqual([
       'DELIVER',
       'DISTRIBUTE',
