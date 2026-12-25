@@ -1,4 +1,5 @@
 import type { MediaChainConfig } from '../program/media-chain';
+import { MCP_PUBLIC_ORIGIN } from '../mcp/mcp.constants';
 import { condellStreamId } from './stream-id';
 import type {
   CondellRole,
@@ -27,6 +28,32 @@ export function programPageUrl(programId: string): string {
   return `${PROGRAM_PAGE_ORIGIN}/program/${encodeURIComponent(programId)}`;
 }
 
+/**
+ * A verified template manifest, reduced to the fields a render needs (the console's resolveProgramOutputUrl rule).
+ * Set only when the show's template is verified; a manifest that is not well formed is never mapped to this.
+ */
+export interface TemplateRenderManifest {
+  entrypointUrl: string;
+  control: {
+    runtimeParameters: { programId: string; apiBaseUrl: string };
+  };
+}
+
+/**
+ * The web source of a television render (alcantara#951-1): the show's template page when it has a verified manifest,
+ * with the program id and the API base under the manifest's declared parameter names; otherwise Alcántara's program
+ * page, which shows the program's template.
+ */
+export function renderPageUrl(program: ProgramChain): string {
+  const manifest = program.templateManifest;
+  if (!manifest) return programPageUrl(program.programId);
+  const url = new URL(manifest.entrypointUrl);
+  const { programId, apiBaseUrl } = manifest.control.runtimeParameters;
+  url.searchParams.set(programId, program.programId);
+  url.searchParams.set(apiBaseUrl, MCP_PUBLIC_ORIGIN);
+  return url.toString();
+}
+
 export const RENDER_PROFILE = {
   width: 1920,
   height: 1080,
@@ -41,8 +68,10 @@ export const CROCCANTE_TARGET_ID = 'croccante';
 export interface ProgramChain {
   programId: string;
   type: 'tv' | 'radio' | 'both';
-  /** The visual template a television render shows (its web source). */
+  /** The visual template's JSON manifest URL (the console's template link; not a web source). */
   templateUrl: string | null;
+  /** The show's verified template manifest, or null when it has none or it was never verified (alcantara#951-1). */
+  templateManifest: TemplateRenderManifest | null;
   chain: MediaChainConfig;
   /** The no-source slate's labels for Croccante (src/program/slate.ts); only what the program set. */
   slateLabels?: Record<string, string>;
@@ -171,9 +200,10 @@ export function planOrders(input: PlanInput): OrderPlan {
         ...RENDER_PROFILE,
       };
     } else if (program.type !== 'radio') {
-      // The program page, which shows the program's template: what Alana rendered before condell
-      // (owner ruling 2026-12-22). templateUrl is the template's JSON manifest, not a page to render.
-      source = { web: { url: programPageUrl(program.programId) }, ...RENDER_PROFILE };
+      // The web source is the show's template page when it has a verified manifest, else Alcántara's program
+      // page (which shows the program's template: owner ruling 2026-12-22). templateUrl is the manifest's JSON
+      // URL, never a page to render (alcantara#951-1).
+      source = { web: { url: renderPageUrl(program) }, ...RENDER_PROFILE };
     }
     const nextHop = chain.distributeUrl
       ? distributeSent

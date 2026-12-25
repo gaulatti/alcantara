@@ -1,9 +1,15 @@
-import { planOrders, programPageUrl, RENDER_PROFILE } from './order-plan';
+import {
+  planOrders,
+  programPageUrl,
+  renderPageUrl,
+  RENDER_PROFILE,
+} from './order-plan';
 import {
   COPACABANA_INGEST,
   CROCCANTE_INGEST,
   TEMPLATE_URL,
   TV_ENDPOINTS,
+  fifthBellManifest,
   fullTvProgram,
 } from './condell.testing';
 
@@ -194,6 +200,52 @@ describe('planOrders (alcantara#946-3)', () => {
         ...RENDER_PROFILE,
       });
     }
+  });
+
+  it('renders the show template page of a verified manifest, with both runtime parameters (alcantara#951-1)', () => {
+    const program = fullTvProgram('fifthbell', { externalTargets: [] });
+    const render = plan({
+      ...program,
+      templateManifest: fifthBellManifest(),
+    }).orders.find((entry) => entry.role === 'RENDER');
+    expect(render?.order.render).toEqual({
+      web: {
+        url: 'https://cdn.fifthbell.com/html/program-releases/0.1.90/index.html?programId=fifthbell&apiBaseUrl=https%3A%2F%2Fapi.alcantara.gaulatti.com',
+      },
+      ...RENDER_PROFILE,
+    });
+  });
+
+  it('sets the runtime parameters under the names the manifest declares', () => {
+    const manifest = {
+      entrypointUrl: 'https://templates.example/page?theme=dark',
+      control: {
+        runtimeParameters: { programId: 'pid', apiBaseUrl: 'api_origin' },
+      },
+    };
+    expect(
+      renderPageUrl({ ...fullTvProgram('show.one'), templateManifest: manifest }),
+    ).toBe(
+      'https://templates.example/page?theme=dark&pid=show.one&api_origin=https%3A%2F%2Fapi.alcantara.gaulatti.com',
+    );
+  });
+
+  it('renders the program page of a show whose template is not verified, or has no manifest', () => {
+    const program = fullTvProgram('fifthbell', { externalTargets: [] });
+    expect(renderPageUrl(program)).toBe(
+      'https://alcantara.gaulatti.com/program/fifthbell',
+    );
+  });
+
+  it('still sends no web render for a radio program that has a verified manifest', () => {
+    const program = fullTvProgram('radio.manifest', { externalTargets: [] });
+    const result = plan({
+      ...program,
+      type: 'radio',
+      templateManifest: fifthBellManifest(),
+    });
+    expect(result.skipped).toEqual([{ role: 'RENDER', reason: 'no-template' }]);
+    expect(result.orders.map((entry) => entry.role)).not.toContain('RENDER');
   });
 
   it('skips a web render of a radio-only program, and reports it', () => {

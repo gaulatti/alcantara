@@ -13,6 +13,7 @@ import {
   TV_ENDPOINTS,
   fakeClock,
   fakeLog,
+  fifthBellManifest,
   fullTvCapabilities,
   fullTvProgram,
 } from './condell.testing';
@@ -490,6 +491,101 @@ describe('CondellReconciler (alcantara#946-3, #946-4)', () => {
       log: fakeLog(),
     });
     await expect(reconciler.runDue()).rejects.toThrow('database down');
+  });
+
+  describe('template page of the render (alcantara#951-1)', () => {
+    const fifthBell = (
+      manifest: ProgramChain['templateManifest'],
+    ): ProgramChain => ({
+      ...fullTvProgram('fifthbell', { externalTargets: [] }),
+      templateManifest: manifest,
+    });
+
+    const renderWeb = (fake: FakeCondell) =>
+      fake.applied
+        .filter((entry) => entry.order.role === 'RENDER')
+        .map((entry) => entry.order.render);
+
+    it('sends the template page of a verified manifest as the RENDER web source, with no credential in it', async () => {
+      const { fake, log, reconciler } = build({
+        programs: [fifthBell(fifthBellManifest())],
+      });
+      await reconciler.runDue();
+      expect(renderWeb(fake)).toEqual([
+        expect.objectContaining({
+          web: {
+            url: 'https://cdn.fifthbell.com/html/program-releases/0.1.90/index.html?programId=fifthbell&apiBaseUrl=https%3A%2F%2Fapi.alcantara.gaulatti.com',
+          },
+        }),
+      ]);
+      const url = (renderWeb(fake)[0] as { web: { url: string } }).web.url;
+      expect(url).not.toContain(FIXTURE_SERVICE_TOKEN);
+      expect(url).not.toMatch(/token|secret|key/i);
+      for (const call of [
+        ...log.info.mock.calls,
+        ...log.warn.mock.calls,
+        ...log.error.mock.calls,
+      ])
+        expect(String(call[0])).not.toContain(FIXTURE_SERVICE_TOKEN);
+    });
+
+    it('raises the generation and re-sends RENDER when the manifest entrypointUrl changes, on the fake clock', async () => {
+      const { clock, fake, reconciler, state } = build({
+        programs: [fifthBell(fifthBellManifest())],
+      });
+      await reconciler.runDue();
+      const before = fake.applied[0].order.generation;
+      expect(rolesApplied(fake)).toEqual(['DELIVER', 'DISTRIBUTE', 'RENDER']);
+
+      // Nothing is due for renewal: only the template changed, so the pass re-sends at once.
+      clock.advance(1_000);
+      const next = 'https://cdn.fifthbell.com/html/program-releases/0.2.0/index.html';
+      state.programs = [fifthBell(fifthBellManifest(next))];
+      await reconciler.runDue();
+
+      expect(rolesApplied(fake)).toEqual([
+        'DELIVER',
+        'DISTRIBUTE',
+        'RENDER',
+        'DELIVER',
+        'DISTRIBUTE',
+        'RENDER',
+      ]);
+      const reSent = fake.applied.slice(3);
+      for (const entry of reSent)
+        expect(entry.order.generation).toBeGreaterThan(before);
+      expect(new Set(reSent.map((entry) => entry.order.generation)).size).toBe(
+        1,
+      );
+      const render = reSent[2].order.render as { web: { url: string } };
+      expect(render.web.url.startsWith(`${next}?`)).toBe(true);
+      expect(render.web.url).toContain('programId=fifthbell');
+    });
+
+    it('does not re-send for an unchanged manifest before its renewal is due', async () => {
+      const { clock, fake, reconciler } = build({
+        programs: [fifthBell(fifthBellManifest())],
+      });
+      await reconciler.runDue();
+      clock.advance(1_000);
+      await reconciler.runDue();
+      expect(fake.applied).toHaveLength(3);
+    });
+
+    it('sends the program page again once the template is no longer verified', async () => {
+      const { fake, reconciler, state } = build({
+        programs: [fifthBell(fifthBellManifest())],
+      });
+      await reconciler.runDue();
+      state.programs = [fifthBell(null)];
+      await reconciler.runDue();
+      expect(fake.applied).toHaveLength(6);
+      expect(renderWeb(fake)[renderWeb(fake).length - 1]).toEqual(
+        expect.objectContaining({
+          web: { url: 'https://alcantara.gaulatti.com/program/fifthbell' },
+        }),
+      );
+    });
   });
 
   it('a reconcile with no chain roles at all sends nothing', async () => {

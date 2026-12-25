@@ -91,6 +91,8 @@ function fingerprintOf(program: ProgramChain): string {
   return JSON.stringify({
     type: program.type,
     templateUrl: program.templateUrl,
+    // alcantara#951-1: a new template version (or a template verified or unverified) re-sends the render.
+    templateManifest: program.templateManifest?.entrypointUrl,
     chain: program.chain,
     slateLabels: program.slateLabels ?? {},
   });

@@ -18,9 +18,10 @@ import {
   defaultSecretReader,
   endpointClients,
   secretStringReader,
+  verifiedRenderManifest,
 } from './condell.providers';
 import { CondellReconciler } from './condell-reconciler';
-import { fakeClock } from './condell.testing';
+import { fakeClock, fifthBellManifest } from './condell.testing';
 
 jest.mock('./grpc-stream-control.client', () => ({
   GrpcStreamControlClient: jest.fn().mockImplementation(() => ({
@@ -172,6 +173,91 @@ describe('ProgramOnAirSource (alcantara#946-3)', () => {
         key === 'CONDELL_DEFAULT_RENDER_SERVICE' ? 'other' : undefined,
       ).renderService,
     ).toBeNull();
+  });
+
+  it('maps a verified template manifest into the program, and reads the manifest columns (alcantara#951-1)', async () => {
+    const manifest = fifthBellManifest();
+    const prisma = prismaWith(
+      [
+        {
+          programId: 'fifthbell',
+          type: 'tv',
+          templateUrl: 'https://cdn.fifthbell.com/manifest.json',
+          templateManifest: { ...manifest, extra: 'ignored' },
+          templateVerifiedAt: new Date('2026-12-01T00:00:00Z'),
+        },
+      ],
+      [chainRow('fifthbell')],
+      [{ id: 7 }],
+    );
+    const [program] = await new ProgramOnAirSource(prisma).list();
+    expect(program.templateManifest).toEqual(manifest);
+    expect(program.templateUrl).toBe('https://cdn.fifthbell.com/manifest.json');
+    expect(
+      (prisma as unknown as { programState: { findMany: jest.Mock } })
+        .programState.findMany.mock.calls[0][0].select,
+    ).toEqual({
+      programId: true,
+      type: true,
+      templateUrl: true,
+      templateManifest: true,
+      templateVerifiedAt: true,
+    });
+  });
+
+  it('maps no template manifest for a show whose template is not verified, or that has none', async () => {
+    const manifest = fifthBellManifest();
+    const prisma = prismaWith(
+      [
+        {
+          programId: 'unverified',
+          type: 'tv',
+          templateManifest: manifest,
+          templateVerifiedAt: null,
+        },
+        {
+          programId: 'none',
+          type: 'tv',
+          templateManifest: null,
+          templateVerifiedAt: new Date('2026-12-01T00:00:00Z'),
+        },
+        { programId: 'absent', type: 'tv', templateUrl: null },
+      ],
+      [chainRow('unverified'), chainRow('none'), chainRow('absent')],
+    );
+    const programs = await new ProgramOnAirSource(prisma).list();
+    expect(programs.map((program) => program.templateManifest)).toEqual([
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it.each([
+    ['a non-object manifest', 'https://cdn.example/page'],
+    ['a null manifest', null],
+    ['no entrypoint', { control: { runtimeParameters: { programId: 'p', apiBaseUrl: 'a' } } }],
+    ['no control', { entrypointUrl: 'https://cdn.example/page' }],
+    ['no runtime parameters', { entrypointUrl: 'https://cdn.example/page', control: {} }],
+    ['a null runtime parameters', { entrypointUrl: 'https://cdn.example/page', control: { runtimeParameters: null } }],
+    ['no programId parameter name', { entrypointUrl: 'https://cdn.example/page', control: { runtimeParameters: { apiBaseUrl: 'a' } } }],
+    ['an empty apiBaseUrl parameter name', { entrypointUrl: 'https://cdn.example/page', control: { runtimeParameters: { programId: 'p', apiBaseUrl: ' ' } } }],
+    ['a relative entrypoint', { entrypointUrl: '/program/fifthbell', control: { runtimeParameters: { programId: 'p', apiBaseUrl: 'a' } } }],
+    ['a non-web entrypoint', { entrypointUrl: 'javascript:alert(1)', control: { runtimeParameters: { programId: 'p', apiBaseUrl: 'a' } } }],
+  ])(
+    'maps %s to no template manifest, so the render falls back to the program page',
+    (_name, manifest) => {
+      expect(
+        verifiedRenderManifest(manifest, new Date('2026-12-01T00:00:00Z')),
+      ).toBeNull();
+    },
+  );
+
+  it('refuses a malformed manifest even when it is verified, and maps nothing without a verification time', () => {
+    const valid = fifthBellManifest();
+    expect(verifiedRenderManifest(valid, null)).toBeNull();
+    expect(verifiedRenderManifest(undefined, new Date())).toBeNull();
+    expect(verifiedRenderManifest(valid, new Date())).toEqual(valid);
   });
 
   it('gives a program with a stored chain but no state row nothing to send', async () => {

@@ -93,6 +93,20 @@ export const COPACABANA_INGEST = 'rtmp://copacabana.example/ingest';
 export const CROCCANTE_INGEST = 'rtmp://croccante.example/ingest';
 export const TEMPLATE_URL = 'https://templates.example/overlay';
 
+/** Fifth Bell's verified template manifest: its entrypoint is Brokaw's page, parameters as the manifest declares them. */
+export const FIFTH_BELL_ENTRYPOINT = 'https://cdn.fifthbell.com/html/program-releases/0.1.90/index.html';
+
+export function fifthBellManifest(
+  entrypointUrl = FIFTH_BELL_ENTRYPOINT,
+): NonNullable<ProgramChain['templateManifest']> {
+  return {
+    entrypointUrl,
+    control: {
+      runtimeParameters: { programId: 'programId', apiBaseUrl: 'apiBaseUrl' },
+    },
+  };
+}
+
 /** The full television chain: render (Alana), distribute (Croccante), deliver (Copacabana), one external target. */
 export function fullTvProgram(
   programId = 'modoitaliano.tv',
@@ -102,6 +116,7 @@ export function fullTvProgram(
     programId,
     type: 'tv',
     templateUrl: TEMPLATE_URL,
+    templateManifest: null,
     chain: {
       renderService: 'alana',
       renderUrl: TV_ENDPOINTS.alana,

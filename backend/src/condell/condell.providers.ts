@@ -22,7 +22,7 @@ import {
   type OnAirSource,
   type ServiceTokenSource,
 } from './condell-reconciler';
-import type { ProgramChain } from './order-plan';
+import type { ProgramChain, TemplateRenderManifest } from './order-plan';
 import type { CapabilitiesWire, StreamControlClient } from './stream-control';
 
 /** The unattended renewal credential (alcantara/condell/service-pat) and the publish credential's reference. */
@@ -86,6 +86,44 @@ export function withChainDefaults(
   };
 }
 
+function nonEmptyString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim().length > 0 ? value : null;
+}
+
+/**
+ * alcantara#951-1: the show's template manifest as a render source, or null. Only a verified manifest (templateVerifiedAt
+ * set) whose entrypoint is an absolute http(s) URL and whose runtime parameter names are strings counts; anything else
+ * is null, so the render falls back to the program page.
+ */
+export function verifiedRenderManifest(
+  manifest: unknown,
+  verifiedAt: Date | null,
+): TemplateRenderManifest | null {
+  if (!verifiedAt || typeof manifest !== 'object' || manifest === null)
+    return null;
+  const { entrypointUrl, control } = manifest as Record<string, unknown>;
+  if (typeof entrypointUrl !== 'string') return null;
+  const runtime =
+    typeof control === 'object' && control !== null
+      ? (control as Record<string, unknown>).runtimeParameters
+      : undefined;
+  if (typeof runtime !== 'object' || runtime === null) return null;
+  const parameters = runtime as Record<string, unknown>;
+  const programId = nonEmptyString(parameters.programId);
+  const apiBaseUrl = nonEmptyString(parameters.apiBaseUrl);
+  if (!programId || !apiBaseUrl) return null;
+  try {
+    const url = new URL(entrypointUrl);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  } catch {
+    return null;
+  }
+  return {
+    entrypointUrl,
+    control: { runtimeParameters: { programId, apiBaseUrl } },
+  };
+}
+
 @Injectable()
 export class ProgramOnAirSource implements OnAirSource {
   constructor(
@@ -109,7 +147,13 @@ export class ProgramOnAirSource implements OnAirSource {
           },
         ],
       },
-      select: { programId: true, type: true, templateUrl: true },
+      select: {
+        programId: true,
+        type: true,
+        templateUrl: true,
+        templateManifest: true,
+        templateVerifiedAt: true,
+      },
     });
     if (states.length === 0) return [];
     // Only programs that opted in to broadcasting (program settings) are reconciled.
@@ -137,6 +181,10 @@ export class ProgramOnAirSource implements OnAirSource {
         type:
           state.type === 'radio' || state.type === 'both' ? state.type : 'tv',
         templateUrl: state.templateUrl,
+        templateManifest: verifiedRenderManifest(
+          state.templateManifest,
+          state.templateVerifiedAt,
+        ),
         chain,
         slateLabels: slates.get(state.programId) ?? {},
       });
