@@ -8,8 +8,11 @@ export const ARTIST_LABEL_LOOKUP = Symbol('ARTIST_LABEL_LOOKUP');
 
 export interface ArtistLabelLookup {
   artistLabelFor(teamId: number | null, artist: string): Promise<string | null>;
+  /** The labels attached to the song itself, in order; none means the artist's label stands. */
+  songLabelsFor(songId: number): Promise<string[]>;
 }
 
 export const NO_ARTIST_LABELS: ArtistLabelLookup = {
   artistLabelFor: () => Promise.resolve(null),
+  songLabelsFor: () => Promise.resolve([]),
 };

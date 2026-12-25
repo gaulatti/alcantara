@@ -89,6 +89,7 @@ function prismaWith(
         }),
       ),
     },
+    songLabel: { findMany: jest.fn(() => Promise.resolve([])) },
     artistLabel: {
       findFirst: jest.fn(({ where }: { where: { teamId: number | null } }) =>
         Promise.resolve(
@@ -137,11 +138,12 @@ describe('the song recipe reads artist labels (gaulatti/alcantara#427)', () => {
         artist: ' Fictional Artist ',
         songTitle: 'Fictional Song',
         labelId: 'artist-label',
+        labelIds: ['artist-label'],
         artistOnly: false,
       },
     });
     expect(items[2].metadataPatch).toEqual({
-      slideshow: { labelId: 'artist-label' },
+      slideshow: { labelId: 'artist-label', labelIds: ['artist-label'] },
     });
     expect(prisma.artistLabel.findFirst).toHaveBeenCalledWith({
       where: { teamId: 5, artistKey: 'fictional artist' },
@@ -161,7 +163,7 @@ describe('the song recipe reads artist labels (gaulatti/alcantara#427)', () => {
       .expand('tv', 7, { params: { songId: 42 } });
     expect(issues).toEqual([]);
     expect(items[2].metadataPatch).toEqual({
-      slideshow: { labelId: 'artist-label' },
+      slideshow: { labelId: 'artist-label', labelIds: ['artist-label'] },
     });
     expect(prisma.artistLabel.findFirst).toHaveBeenCalledWith({
       where: { teamId: 5, artistKey: 'fictional artist' },

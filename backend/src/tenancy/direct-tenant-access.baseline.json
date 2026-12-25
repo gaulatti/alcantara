@@ -2,6 +2,10 @@
   "src/artist-labels/artist-labels.service.ts": {
     "mediaLabel": 1
   },
+  "src/artist-labels/song-labels.service.ts": {
+    "mediaLabel": 1,
+    "song": 1
+  },
   "src/broadcast-destinations/broadcast-destination-keys.service.ts": {
     "broadcastDestination": 4,
     "broadcastDestinationKeyChange": 2

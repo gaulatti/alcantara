@@ -58,7 +58,7 @@ import { loadChartLookup, realtimeChartValues, type ChartFeedLookup } from '../u
 import { LIVE_STORY_POLL_MS, liveStoryUrlsOfScenes, loadProgramLiveStories, withLiveStoryText, type LiveStoryFeed } from '../utils/liveStoryChyron';
 import { chartLookupId, resolveChartDisplay } from '../utils/programChartValues';
 import { getProgramRealtimeSocketUrl } from '../utils/programRealtimeSocket';
-import { getProgramSlideshowLabelIds, getProgramSlideshowMediaGroupIds } from '../utils/programSlideshow';
+import { getProgramSlideshowLabelIds, getProgramSlideshowMediaGroupIds, interleave, labelIdsOf } from '../utils/programSlideshow';
 import { sceneInstantBelongsToActiveScene } from '../utils/programSceneInstant';
 import { createProgramSongOutput } from '../utils/programSongOutput';
 import { getProgramAudioOutput, registerProgramAudioOutput, type ProgramAudioAttachment } from '../utils/programAudioOutput';
@@ -386,13 +386,14 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     (slideshowProps: Record<string, unknown>): unknown => {
       const labelId = normalizeSlideshowLabelId(slideshowProps.labelId);
       if (labelId !== null) {
-        const label = slideshowMediaLabelsById[labelId];
-        return label
-          ? [...label.images]
+        return interleave(
+          labelIdsOf(labelId, slideshowProps.labelIds).map((id) =>
+            [...(slideshowMediaLabelsById[id]?.images ?? [])]
               .sort((a, b) => a.position - b.position)
               .map((image) => image.imageUrl)
               .filter((imageUrl): imageUrl is string => typeof imageUrl === 'string' && imageUrl.trim().length > 0)
-          : [];
+          )
+        );
       }
 
       const mediaGroupId = normalizeSlideshowMediaGroupId(slideshowProps.mediaGroupId);
@@ -1968,6 +1969,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                     songTitle={props.songTitle}
                     artistOnly={props.artistOnly}
                     labelId={props.labelId}
+                    labelIds={props.labelIds}
                     images={props.images}
                     contentType={props.contentType}
                     creditLines={props.creditLines}

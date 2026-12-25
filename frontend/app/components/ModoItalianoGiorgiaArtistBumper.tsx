@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { interleave, labelIdsOf } from '../utils/programSlideshow';
 import { apiUrl } from '../utils/apiBaseUrl';
 
 export interface ModoItalianoGiorgiaArtistBumperProps {
@@ -9,6 +10,8 @@ export interface ModoItalianoGiorgiaArtistBumperProps {
   artistOnly?: unknown;
   /** Media label whose first four different images, in its saved order, are used. Takes precedence over `images`. */
   labelId?: unknown;
+  /** Every label of the use, `labelId` first: a duet has one per artist. */
+  labelIds?: unknown;
   /** Exactly four distinct image URLs, in playback order, used when no label is set. */
   images?: unknown;
   contentType?: string;
@@ -75,31 +78,35 @@ interface LabelImagesPayload {
   images?: Array<{ imageUrl?: unknown; position?: unknown }>;
 }
 
-/** Loads a label's image URLs in saved order, the same way the slideshow does. Null until loaded. */
-function useLabelImageUrls(labelId: string | null): string[] | null {
-  const [loaded, setLoaded] = useState<{ labelId: string; urls: string[] } | null>(null);
+async function fetchLabelImageUrls(labelId: string): Promise<string[]> {
+  const response = await fetch(apiUrl(`/media-labels/${encodeURIComponent(labelId)}/images`));
+  if (!response.ok) throw new Error(`Media label ${labelId}: HTTP ${response.status}`);
+  const payload = (await response.json()) as LabelImagesPayload;
+  const images = Array.isArray(payload.images) ? [...payload.images] : [];
+  images.sort((left, right) => Number(left.position) - Number(right.position));
+  return images.map((image) => text(image.imageUrl)).filter(Boolean);
+}
+
+/** Loads the labels' image URLs in saved order, one label after the other in turn. Null until loaded. */
+function useLabelImageUrls(labelIds: string[]): string[] | null {
+  const key = JSON.stringify(labelIds);
+  const [loaded, setLoaded] = useState<{ key: string; urls: string[] } | null>(null);
 
   useEffect(() => {
-    if (!labelId) return;
+    const ids = JSON.parse(key) as string[];
+    if (!ids.length) return;
     let cancelled = false;
-    fetch(apiUrl(`/media-labels/${encodeURIComponent(labelId)}/images`))
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Media label ${labelId}: HTTP ${response.status}`);
-        return (await response.json()) as LabelImagesPayload;
-      })
-      .then((payload) => {
-        if (cancelled) return;
-        const images = Array.isArray(payload.images) ? [...payload.images] : [];
-        images.sort((left, right) => Number(left.position) - Number(right.position));
-        setLoaded({ labelId, urls: images.map((image) => text(image.imageUrl)).filter(Boolean) });
+    Promise.all(ids.map(fetchLabelImageUrls))
+      .then((lists) => {
+        if (!cancelled) setLoaded({ key, urls: interleave(lists) });
       })
       .catch((error) => console.error('Failed to load artist bumper label images:', error));
     return () => {
       cancelled = true;
     };
-  }, [labelId]);
+  }, [key]);
 
-  return labelId && loaded?.labelId === labelId ? loaded.urls : null;
+  return labelIds.length && loaded?.key === key ? loaded.urls : null;
 }
 
 /**
@@ -114,6 +121,7 @@ export const ModoItalianoGiorgiaArtistBumper: React.FC<ModoItalianoGiorgiaArtist
   songTitle,
   artistOnly,
   labelId,
+  labelIds,
   images,
   contentType,
   creditLines,
@@ -121,7 +129,7 @@ export const ModoItalianoGiorgiaArtistBumper: React.FC<ModoItalianoGiorgiaArtist
 }) => {
   const mini = artistOnly === true;
   const normalizedLabelId = normalizeArtistBumperLabelId(labelId);
-  const labelImageUrls = useLabelImageUrls(normalizedLabelId);
+  const labelImageUrls = useLabelImageUrls(labelIdsOf(normalizedLabelId, labelIds));
   const inputProps = useMemo(() => {
     const resolvedImages = normalizedLabelId ? pickArtistBumperLabelImages(labelImageUrls ?? []) : resolveArtistBumperImages(images);
     if (!resolvedImages || !text(artist) || (!mini && !text(songTitle))) return null;

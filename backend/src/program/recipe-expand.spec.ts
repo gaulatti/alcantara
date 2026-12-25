@@ -46,6 +46,7 @@ describe('expandRecipe (gaulatti/alcantara#424)', () => {
           artist: 'Fictional Artist',
           songTitle: 'Fictional Song',
           labelId: 'label-1',
+          labelIds: ['label-1'],
           artistOnly: false,
         },
       },
@@ -55,7 +56,9 @@ describe('expandRecipe (gaulatti/alcantara#424)', () => {
     expect(cues[3]).toMatchObject({ songId: 42 });
     expect(cues[4]).toMatchObject({
       sceneId: 12,
-      metadataPatch: { slideshow: { labelId: 'label-1' } },
+      metadataPatch: {
+        slideshow: { labelId: 'label-1', labelIds: ['label-1'] },
+      },
     });
     expect(cues[7]).toMatchObject({ sceneId: 13, transitionId: 'cut' });
     for (const cue of cues)
@@ -112,10 +115,13 @@ describe('expandRecipe (gaulatti/alcantara#424)', () => {
         artist: 'Fictional Artist',
         songTitle: 'Fictional Song',
         labelId: null,
+        labelIds: [],
         artistOnly: false,
       },
     });
-    expect(cues[4].metadataPatch).toEqual({ slideshow: { labelId: null } });
+    expect(cues[4].metadataPatch).toEqual({
+      slideshow: { labelId: null, labelIds: [] },
+    });
   });
 });
 
@@ -261,6 +267,7 @@ describe('artist uses (an announcement, no song yet)', () => {
         artist: 'Nuova Artista',
         songTitle: '',
         labelId: 'label-1',
+        labelIds: ['label-1'],
         artistOnly: true,
       },
     });

@@ -526,6 +526,7 @@ model MediaLabel {
   description String?
   assets      MediaAssetLabel[]
   artists     ArtistLabel[]
+  songs       SongLabel[]
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 
@@ -545,6 +546,20 @@ model ArtistLabel {
   updatedAt DateTime   @updatedAt
 
   @@unique([teamId, artistKey])
+  @@index([labelId])
+}
+
+/// The media labels attached to a song, in order: a duet carries one per artist. With none, the song
+/// recipe uses the label of the song's artist (ArtistLabel).
+model SongLabel {
+  songId    Int
+  labelId   String
+  position  Int
+  song      Song       @relation(fields: [songId], references: [id], onDelete: Cascade)
+  label     MediaLabel @relation(fields: [labelId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+
+  @@id([songId, labelId])
   @@index([labelId])
 }
 
@@ -599,6 +614,7 @@ model Song {
   intro         SongIntro?
   embeddings    SongEmbedding[]
   chartIdentity SongChartIdentity?
+  labels        SongLabel[]
 
   @@index([teamId])
   @@index([coverAssetId])

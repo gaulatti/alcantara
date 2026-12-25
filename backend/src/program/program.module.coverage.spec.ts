@@ -31,6 +31,7 @@ import { ARTIST_LABEL_LOOKUP } from './artist-label-lookup';
 import { OperatorChangeModule } from '../operator-change/operator-change.module';
 import { ArtistLabelsModule } from '../artist-labels/artist-labels.module';
 import { ArtistLabelsService } from '../artist-labels/artist-labels.service';
+import { SongLabelsService } from '../artist-labels/song-labels.service';
 import { RendererKeysModule } from '../renderer-keys/renderer-keys.module';
 
 @Global()
@@ -196,7 +197,7 @@ describe('ProgramModule wiring', () => {
       {
         provide: ARTIST_LABEL_LOOKUP,
         useFactory: expect.any(Function),
-        inject: [ArtistLabelsService],
+        inject: [ArtistLabelsService, SongLabelsService],
       },
       PrismaService,
     ]);

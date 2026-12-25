@@ -30,6 +30,22 @@ function slideshowProps(scene: SlideshowSceneLike | null | undefined): Record<st
   }
 }
 
+/**
+ * Every label a component shows, in order. `labelIds` comes from the song recipe (a duet has one per artist) and
+ * counts only while it starts with `labelId`: a label picked by hand afterwards stands alone.
+ */
+export function labelIdsOf(labelId: string | null, labelIds: unknown): string[] {
+  if (labelId === null) return [];
+  if (!Array.isArray(labelIds) || labelIds[0] !== labelId) return [labelId];
+  return [...new Set(labelIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0))];
+}
+
+/** One item of each list in turn, so each artist of a duet is seen from the start. */
+export function interleave<T>(lists: readonly (readonly T[])[]): T[] {
+  const longest = Math.max(0, ...lists.map((list) => list.length));
+  return Array.from({ length: longest }, (_, index) => lists.filter((list) => index < list.length).map((list) => list[index])).flat();
+}
+
 export function getSceneSlideshowLabelId(scene: SlideshowSceneLike | null | undefined): string | null {
   const props = slideshowProps(scene);
   if (!props) return null;
@@ -56,6 +72,6 @@ export function getProgramSlideshowLabelIds(
   activeScene: SlideshowSceneLike | null | undefined,
   stagedScene: SlideshowSceneLike | null | undefined
 ): string[] {
-  const ids = [getSceneSlideshowLabelId(activeScene), getSceneSlideshowLabelId(stagedScene)];
-  return [...new Set(ids.filter((id): id is string => id !== null))];
+  const ids = [activeScene, stagedScene].flatMap((scene) => labelIdsOf(getSceneSlideshowLabelId(scene), slideshowProps(scene)?.labelIds));
+  return [...new Set(ids)];
 }

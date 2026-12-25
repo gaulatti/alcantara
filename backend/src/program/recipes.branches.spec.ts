@@ -73,7 +73,10 @@ function setup() {
     recordRecipeExpansion: jest.fn(),
     recordRecipeRebuild: jest.fn(),
   };
-  const lookup = { artistLabelFor: jest.fn(() => Promise.resolve(null)) };
+  const lookup = {
+    artistLabelFor: jest.fn(() => Promise.resolve(null)),
+    songLabelsFor: jest.fn(() => Promise.resolve([] as string[])),
+  };
   const service = new RecipesService(
     prisma as never,
     flights as never,

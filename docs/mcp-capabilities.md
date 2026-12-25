@@ -136,6 +136,7 @@ their own modules; `SimilarityMcpTools` is a provider of the radio module.
 | `media_asset_find_one` | `access` | `GET /media-assets/:id` |
 | `media_asset_find_labels` | `access` | `GET /media-labels` |
 | `media_list_artist_labels` | `media.read` | `GET /artist-labels` |
+| `media_list_song_labels` | `media.read` | `GET /song-labels` |
 | `media_asset_find_label` | `access` | `GET /media-labels/:id` |
 | `radio_similarity_coverage` | `radio.read` | `GET /radio/:programId/similarity/coverage` |
 | `radio_similarity_decisions` | `radio.read` | `GET /radio/:programId/similarity/decisions` (limit 1 to 200, default 50) |
@@ -677,6 +678,7 @@ Every W capability, and whether it changes what is on air or queued:
 | `media_asset_create_background_audio` | `backend/src/mcp/capabilities/media-assets.ts:224` | No | - | A new library asset. |
 | `media_asset_replace_asset_labels` | `backend/src/mcp/capabilities/media-assets.ts:254` | No | - | Label membership of one asset; the spec declares no on-air effect. |
 | `media_set_artist_label` | `backend/src/mcp/capabilities/artist-labels.ts:42` | No | - | Attaches a media label to an artist; the artist bumper and the song recipe read it when they next build, nothing on air changes. |
+| `media_set_song_labels` | `backend/src/mcp/capabilities/artist-labels.ts` | No | - | Replaces the media labels of one song, in order; a duet carries one per artist. The song recipe reads them when it next builds, nothing on air changes. |
 | `media_asset_create_label` | `backend/src/mcp/capabilities/media-assets.ts:279` | No | - | A new, empty label. |
 | `media_asset_update_label` | `backend/src/mcp/capabilities/media-assets.ts:301` | Live output | Recorded: an `OperatorChangeRecord` with no program (see "Operator change records for library changes" below) | Declares `onAir` while a program that reads the label is on air (media-assets.ts:322). |
 | `media_asset_replace_label_assets` | `backend/src/mcp/capabilities/media-assets.ts:332` | Live output | Recorded: an `OperatorChangeRecord` with no program (see "Operator change records for library changes" below) | Declares `onAir` while a program that reads the label is on air (media-assets.ts:350). |
@@ -834,6 +836,8 @@ Clock names, proposed cues and the reason an hour cannot be filled are user text
 | `media_group_update` | `alcantara:media:manage` | W | Changes the name, description or ordered media of a media group; only the fields given change, and media_ids replaces the whole list. |
 | `media_list_artist_labels` | `media.read` | R | Lists the media label attached to each artist: the normalised artist key, the artist as last saved and the label id. |
 | `media_set_artist_label` | `media.manage` | W | Attaches a media label to an artist (matched ignoring case and outer spaces), replacing any label already attached, or removes the link when label_id is null. It changes which pictures the artist bumper and the song recipe use for every song by that artist. |
+| `media_list_song_labels` | `media.read` | R | Lists the songs with media labels of their own, each with its label ids in order. A song not listed uses the label of its artist. |
+| `media_set_song_labels` | `media.manage` | W | Replaces the media labels of one song, in order: a duet carries one per artist. They stand in for the artist label; an empty list goes back to it. |
 | `media_update` | `alcantara:media:manage` | W | Changes the name or image address of an image; a field left out stays. |
 | `preference_discover` | `alcantara:access` | R | Lists the shared console layouts published for a program or for the team (name, description, source device class, version). |
 | `preference_get` | `alcantara:access` | R | Reads your own console profile for a device class (desktop, tablet or phone); the default profile at version 0 when none is saved. |

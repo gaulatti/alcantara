@@ -3,6 +3,10 @@ import { z } from 'zod';
 import { ALCANTARA_PERMISSIONS } from '../../auth/permissions';
 import { PompeiiService } from '../../auth/pompeii.service';
 import { ArtistLabelsService } from '../../artist-labels/artist-labels.service';
+import {
+  MAX_SONG_LABELS,
+  SongLabelsService,
+} from '../../artist-labels/song-labels.service';
 import { McpToolProvider, type McpToolSpec } from '../contract';
 import { actionSpec, readSpec } from './support';
 
@@ -25,6 +29,7 @@ export class ArtistLabelsMcpTools {
   constructor(
     private readonly artistLabels: ArtistLabelsService,
     private readonly pompeii: PompeiiService,
+    private readonly songLabels: SongLabelsService,
   ) {}
 
   specs(): McpToolSpec[] {
@@ -62,6 +67,48 @@ export class ArtistLabelsMcpTools {
             this.pompeii.teamId,
             args.artist,
             args.label_id,
+          ),
+      }),
+      readSpec({
+        name: 'media_list_song_labels',
+        title: 'List the song labels',
+        description:
+          'Lists the songs that carry media labels of their own, each with its label ids in order. A song not listed uses the label of its artist.',
+        permission: permissions.read,
+        shape: {},
+        run: () => this.songLabels.list(this.pompeii.teamId),
+      }),
+      actionSpec({
+        name: 'media_set_song_labels',
+        title: 'Attach media labels to a song',
+        description: `Replaces the media labels of one song with label_ids, in that order (up to ${MAX_SONG_LABELS}): a duet carries one per artist, and the artist bumper and the song recipe take pictures from each in turn. They stand in for the label of the song's artist; an empty list goes back to it.`,
+        permission: permissions.manage,
+        tier: 'W',
+        shape: {
+          song_id: z.number().int().positive(),
+          label_ids: z
+            .array(z.string().trim().min(1).max(200))
+            .max(MAX_SONG_LABELS),
+        },
+        id: (args) => String(args.song_id),
+        plan: (args) => ({
+          summary: args.label_ids.length
+            ? `Attaches ${args.label_ids.length} label(s) to song ${args.song_id}, replacing any it has: ${args.label_ids.join(', ')}. The previous labels are not kept: read the song labels first to restore them.`
+            : `Removes the labels of song ${args.song_id}, which then uses the label of its artist. The previous labels are not kept: read the song labels first to restore them.`,
+          affects: [
+            {
+              kind: 'song',
+              id: String(args.song_id),
+              name: String(args.song_id),
+            },
+          ],
+          recoverable: true,
+        }),
+        run: (args) =>
+          this.songLabels.set(
+            this.pompeii.teamId,
+            args.song_id,
+            args.label_ids,
           ),
       }),
     ];

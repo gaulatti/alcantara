@@ -1,4 +1,5 @@
 import { ArtistLabelField } from '../components/ArtistLabelField';
+import { SongLabelsField } from '../components/SongLabelsField';
 import { TooltipButton } from "../components/BleeckerButtons";
 import { AlertContainer, Button, Card, Checkbox, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Empty, FileInput, IconButton, Input, LoadingSpinner, Modal, Pagination, SectionHeader, Switch, showAlert } from '@gaulatti/bleecker';
 import { ArrowDown, ArrowUp, ArrowUpDown, MoreHorizontal, Pencil, Play, Plus, Music2, Search, Trash2 } from 'lucide-react';
@@ -866,6 +867,7 @@ export default function SongsCatalog() {
               </div>
 
               <ArtistLabelField artist={artistInput} />
+              {editingSong ? <SongLabelsField key={editingSong.id} songId={editingSong.id} /> : null}
 
               <div>
                 <label className='mb-1 block text-xs '>Audio URL</label>

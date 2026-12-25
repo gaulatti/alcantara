@@ -685,6 +685,18 @@
   },
   {
     "method": "GET",
+    "path": "/program/:programId/broadcast",
+    "public": false,
+    "permission": "alcantara:program:read"
+  },
+  {
+    "method": "PUT",
+    "path": "/program/:programId/broadcast",
+    "public": false,
+    "permission": "alcantara:program:manage"
+  },
+  {
+    "method": "GET",
     "path": "/program/:programId/control/audio-bus",
     "public": false,
     "permission": "alcantara:program:read"
@@ -1034,6 +1046,18 @@
   {
     "method": "DELETE",
     "path": "/program/:programId/scenes/:sceneId",
+    "public": false,
+    "permission": "alcantara:program:manage"
+  },
+  {
+    "method": "GET",
+    "path": "/program/:programId/slate",
+    "public": false,
+    "permission": "alcantara:program:read"
+  },
+  {
+    "method": "PUT",
+    "path": "/program/:programId/slate",
     "public": false,
     "permission": "alcantara:program:manage"
   },
@@ -1405,6 +1429,18 @@
   },
   {
     "method": "GET",
+    "path": "/song-labels",
+    "public": false,
+    "permission": "alcantara:media:read"
+  },
+  {
+    "method": "PUT",
+    "path": "/song-labels",
+    "public": false,
+    "permission": "alcantara:media:manage"
+  },
+  {
+    "method": "GET",
     "path": "/songs",
     "public": false,
     "permission": "alcantara:song:read"
@@ -1618,6 +1654,12 @@
     "path": "/webrtc/operator-token",
     "public": false,
     "permission": "alcantara:webrtc:operate"
+  },
+  {
+    "method": "POST",
+    "path": "/webrtc/program-monitor-token",
+    "public": false,
+    "permission": "alcantara:webrtc:read"
   },
   {
     "method": "POST",

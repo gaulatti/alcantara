@@ -55,6 +55,8 @@ media-assets	PUT	/media-labels/:id/assets	media.manage	replaceLabelAssets	media_
 media-assets	DELETE	/media-labels/:id	media.manage	removeLabel	media_asset_remove_label	D
 artist-labels	GET	/artist-labels	media.read	list	media_list_artist_labels	R
 artist-labels	PUT	/artist-labels	media.manage	set	media_set_artist_label	W
+artist-labels	GET	/song-labels	media.read	list	media_list_song_labels	R
+artist-labels	PUT	/song-labels	media.manage	set	media_set_song_labels	W
 media-groups	GET	/media-groups	media.read	findAll	media_group_find_all	R
 media-groups	POST	/media-groups	media.manage	create	media_group_create	W
 media-groups	PUT	/media-groups/:id	media.manage	update	media_group_update	W

@@ -42,6 +42,7 @@ export function SlideshowEditorFields({
 
   const selectLabel = (value: string) => {
     updateProp(componentType, 'labelId', normalizeSlideshowLabelId(value));
+    updateProp(componentType, 'labelIds', null);
     updateProp(componentType, 'mediaGroupId', null);
   };
 

@@ -380,10 +380,13 @@ export class RecipesService {
           ? `"${song.title}" is disabled or has no audio`
           : `song ${songId} does not exist`,
       });
-    let labelId: string | null = labelParam ?? null;
-    if (labelParam === undefined && song)
-      labelId = await this.artistLabel(programId, callerTeam, song.artist);
-    issues.push(...(await this.labelIssues(recipe, labelId, song?.artist)));
+    const labelIds = song
+      ? await this.songLabels(programId, callerTeam, song, labelParam)
+      : labelParam
+        ? [labelParam]
+        : [];
+    const labelId = labelIds[0] ?? null;
+    issues.push(...(await this.labelIssues(recipe, labelIds, song?.artist)));
     const scenes = await this.sceneIssues(programStateId, recipe);
     issues.push(...scenes.issues);
     const items = expandRecipe(
@@ -397,6 +400,7 @@ export class RecipesService {
       labelId,
       useId,
       scenes.bumperComponent,
+      labelIds,
     ) as FlightCue[];
     return { items, issues };
   }
@@ -418,7 +422,11 @@ export class RecipesService {
       labelParam === undefined
         ? await this.artistLabel(programId, callerTeam, artist)
         : labelParam;
-    const issues = await this.labelIssues(recipe, labelId, artist);
+    const issues = await this.labelIssues(
+      recipe,
+      labelId ? [labelId] : [],
+      artist,
+    );
     const scenes = await this.sceneIssues(programStateId, recipe);
     issues.push(...scenes.issues);
     const items = expandRecipe(
@@ -434,11 +442,11 @@ export class RecipesService {
   /** A recipe that points a scene at the label needs one, with images. `artist` names it in the message. */
   private async labelIssues(
     recipe: RecipeView,
-    labelId: string | null,
+    labelIds: string[],
     artist: string | undefined,
   ): Promise<RecipeIssue[]> {
     if (!stepsUsingLabel(recipe.steps)) return [];
-    if (!labelId)
+    if (!labelIds.length)
       return [
         {
           code: 'artist_label_missing',
@@ -448,7 +456,7 @@ export class RecipesService {
         },
       ];
     const images = await this.prisma.mediaAssetLabel.count({
-      where: { labelId },
+      where: { labelId: { in: labelIds } },
     });
     return images === 0
       ? [{ code: 'label_empty', message: 'The media label has no images' }]
@@ -474,6 +482,25 @@ export class RecipesService {
     const team = (await readProgramTeam(this.prisma, programId)) ?? callerTeam;
     if (team === undefined) return null;
     return this.artistLabels.artistLabelFor(team, artist);
+  }
+
+  /**
+   * The labels of a song use, in order: the one named for the use, else the song's own, else its artist's. A use
+   * remembers only its first label, so a rebuild that names the song's own first label gets all of them again.
+   */
+  private async songLabels(
+    programId: string,
+    callerTeam: number | undefined,
+    song: { id: number; artist: string },
+    labelParam: string | null | undefined,
+  ): Promise<string[]> {
+    if (labelParam === null) return [];
+    const own = await this.artistLabels.songLabelsFor(song.id);
+    if (labelParam !== undefined)
+      return own[0] === labelParam ? own : [labelParam];
+    if (own.length) return own;
+    const label = await this.artistLabel(programId, callerTeam, song.artist);
+    return label ? [label] : [];
   }
 
   private async sceneIssues(

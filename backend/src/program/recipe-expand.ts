@@ -150,6 +150,8 @@ export function expandRecipe(
   useId: string,
   /** The bumper scene's component, whose metadata the bumper step patches; null skips that step. */
   bumperComponent: string | null = null,
+  /** Every label of the use, `labelId` first: a duet has one per artist. */
+  labelIds: readonly string[] = labelId === null ? [] : [labelId],
 ): RecipeCue[] {
   const song = isRecipeSong(subject) ? subject : null;
   const params: RecipeUseTag['params'] = song
@@ -182,6 +184,8 @@ export function expandRecipe(
                   artist: subject.artist,
                   songTitle: song ? song.title : '',
                   labelId,
+                  // Always written, like artistOnly: a solo song after a duet must drop the other artist.
+                  labelIds: [...labelIds],
                   artistOnly: !song,
                 },
               },
@@ -211,7 +215,9 @@ export function expandRecipe(
             cue(step, {
               kind: 'sceneUpdate',
               sceneId: recipe.slideshowSceneId,
-              metadataPatch: { [SLIDESHOW_COMPONENT]: { labelId } },
+              metadataPatch: {
+                [SLIDESHOW_COMPONENT]: { labelId, labelIds: [...labelIds] },
+              },
             }),
           );
         break;

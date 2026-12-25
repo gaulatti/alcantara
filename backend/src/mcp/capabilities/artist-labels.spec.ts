@@ -2,6 +2,7 @@ import { ALCANTARA_PERMISSIONS } from '../../auth/permissions';
 import type { PompeiiService } from '../../auth/pompeii.service';
 import { BadRequestException } from '@nestjs/common';
 import type { ArtistLabelsService } from '../../artist-labels/artist-labels.service';
+import type { SongLabelsService } from '../../artist-labels/song-labels.service';
 import { McpToolError } from '../contract';
 import { specNamed } from './capabilities.testing';
 import { callerWith } from './broadcast.testing';
@@ -9,9 +10,11 @@ import { ArtistLabelsMcpTools } from './artist-labels';
 
 const p = ALCANTARA_PERMISSIONS;
 const service = { list: jest.fn(), set: jest.fn() };
+const songLabels = { list: jest.fn(), set: jest.fn() };
 const tools = new ArtistLabelsMcpTools(
   service as unknown as ArtistLabelsService,
   { teamId: 7 } as PompeiiService,
+  songLabels as unknown as SongLabelsService,
 );
 const specs = tools.specs();
 const ctx = callerWith(p.media.read, p.media.manage);
@@ -25,7 +28,27 @@ describe('artist label capabilities', () => {
     ).toEqual([
       { name: 'media_list_artist_labels', permission: p.media.read, tier: 'R' },
       { name: 'media_set_artist_label', permission: p.media.manage, tier: 'W' },
+      { name: 'media_list_song_labels', permission: p.media.read, tier: 'R' },
+      { name: 'media_set_song_labels', permission: p.media.manage, tier: 'W' },
     ]);
+  });
+
+  it('attach several labels to a song, for the service team', async () => {
+    songLabels.list.mockResolvedValue([{ songId: 3, labelIds: ['a', 'b'] }]);
+    songLabels.set.mockResolvedValue({ songId: 3, labelIds: ['a', 'b'] });
+    await specNamed(specs, 'media_list_song_labels').run({}, ctx);
+    expect(songLabels.list).toHaveBeenCalledWith(7);
+    const set = specNamed(specs, 'media_set_song_labels');
+    const planned = await set.dryRun!(
+      { song_id: 3, label_ids: ['a', 'b'] },
+      ctx,
+    );
+    expect(planned.summary).toContain('Attaches 2 label(s)');
+    expect(songLabels.set).not.toHaveBeenCalled();
+    await set.run({ song_id: 3, label_ids: ['a', 'b'] }, ctx);
+    expect(songLabels.set).toHaveBeenCalledWith(7, 3, ['a', 'b']);
+    const removal = await set.dryRun!({ song_id: 3, label_ids: [] }, ctx);
+    expect(removal.summary).toContain('Removes the labels');
   });
 
   it('list the links of the service team, with the artist text under untrusted', async () => {

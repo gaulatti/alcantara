@@ -131,6 +131,17 @@ the artist as last saved for display, and goes with its label (`ON DELETE CASCAD
 - Two spellings that differ by more than case and outer spaces stay two artists, as they already are
   for separation. Merging spellings and an artist entity are out of scope.
 
+## Song labels
+
+A song can carry labels of its own (`SongLabel`, ordered, up to 10). They stand in for the artist label for that song,
+so a duet can carry one label per artist. The song recipe resolves, in order: the label named for the use, the song's own
+labels, the label of the song's artist. It writes the first as `labelId` and all of them as `labelIds` on the slideshow and
+the artist bumper, which take one picture of each label in turn. A label picked by hand in the scene editor stands alone.
+
+- `GET /song-labels` (`media.read`) answers `[{songId, labelIds}]`; `PUT /song-labels` (`media.manage`) takes
+  `{songId, labelIds}` and replaces the list; an empty list goes back to the artist's label.
+- MCP: `media_list_song_labels` (R) and `media_set_song_labels` (W). Console: Edit song, under the artist label.
+
 ## Audio analysis
 
 Every `AUDIO` asset (songs and audio clips) is measured once per source URL by

@@ -7,6 +7,10 @@ describe('ArtistLabelsMcpTools decorator metadata', () => {
       jest.doMock('../../artist-labels/artist-labels.service', () => ({
         ArtistLabelsService: undefined,
       }));
+      jest.doMock('../../artist-labels/song-labels.service', () => ({
+        SongLabelsService: undefined,
+        MAX_SONG_LABELS: 10,
+      }));
       jest.doMock('../../auth/pompeii.service', () => ({
         PompeiiService: undefined,
       }));
@@ -15,7 +19,7 @@ describe('ArtistLabelsMcpTools decorator metadata', () => {
       };
       expect(
         Reflect.getMetadata('design:paramtypes', ArtistLabelsMcpTools),
-      ).toEqual([Object, Object]);
+      ).toEqual([Object, Object, Object]);
     });
   });
 });

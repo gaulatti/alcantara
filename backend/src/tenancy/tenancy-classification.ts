@@ -74,6 +74,7 @@ export const TENANCY_CLASSIFICATION: Readonly<Record<string, TenancyClass>> = {
 
   // Owned through a parent.
   MediaAssetLabel: childOf('MediaAsset'),
+  SongLabel: childOf('Song'),
   BackgroundAudioCapability: childOf('MediaAsset'),
   MediaAssetAnalysis: childOf('MediaAsset'),
   MediaGroupItem: childOf('MediaGroup'),

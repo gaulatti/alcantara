@@ -91,6 +91,7 @@ function setup(
     recordRecipeRebuild: jest.fn(),
   };
   const lookup = {
+    songLabelsFor: jest.fn(() => Promise.resolve([] as string[])),
     artistLabelFor: jest.fn(() =>
       Promise.resolve(over.label === undefined ? 'artist-label' : over.label),
     ),
@@ -279,6 +280,40 @@ describe('RecipesService (gaulatti/alcantara#424)', () => {
   });
 
   describe('expand', () => {
+    it("shows every label of a duet's own, first one leading, instead of the artist's", async () => {
+      const { service, prisma, lookup } = setup();
+      lookup.songLabelsFor.mockResolvedValue(['mina', 'blanco']);
+      const patches = async (labelId?: string | null) => {
+        const { items } = await service.expand('tv', 7, {
+          params: {
+            songId: 42,
+            ...(labelId === undefined ? {} : { labelId }),
+          },
+        });
+        return items
+          .map((cue: any) => cue.metadataPatch)
+          .filter(Boolean)
+          .flatMap((patch: any) => Object.values(patch) as any[])
+          .filter((props) => 'labelIds' in props)
+          .map((props) => [props.labelId, props.labelIds]);
+      };
+      const duet = ['mina', ['mina', 'blanco']];
+      expect(await patches()).toEqual([duet, duet]);
+      expect(lookup.songLabelsFor).toHaveBeenCalledWith(42);
+      expect(lookup.artistLabelFor).not.toHaveBeenCalled();
+      expect(prisma.mediaAssetLabel.count).toHaveBeenCalledWith({
+        where: expect.objectContaining({
+          labelId: { in: ['mina', 'blanco'] },
+        }),
+      });
+      // A rebuild names the first label the use remembers; another label is the operator's choice.
+      expect(await patches('mina')).toEqual([duet, duet]);
+      expect(await patches('elisa')).toEqual([
+        ['elisa', ['elisa']],
+        ['elisa', ['elisa']],
+      ]);
+    });
+
     it("builds a use with the artist's label and nothing to fix", async () => {
       const { service, metrics, lookup } = setup();
       const { items, issues } = await service.expand('tv', 7, {
@@ -294,6 +329,7 @@ describe('RecipesService (gaulatti/alcantara#424)', () => {
           artist: 'Fictional Artist',
           songTitle: 'Fictional Song',
           labelId: 'artist-label',
+          labelIds: ['artist-label'],
           artistOnly: false,
         },
       });
@@ -371,7 +407,9 @@ describe('RecipesService (gaulatti/alcantara#424)', () => {
         params: { songId: 42, labelId: 'own' },
       });
       expect(lookup.artistLabelFor).not.toHaveBeenCalled();
-      expect(items[4].metadataPatch).toEqual({ slideshow: { labelId: 'own' } });
+      expect(items[4].metadataPatch).toEqual({
+        slideshow: { labelId: 'own', labelIds: ['own'] },
+      });
       expect(items[0].id).toMatch(/^use_[0-9a-f]{12}\.bumperPoint$/);
     });
 
@@ -646,6 +684,7 @@ describe('artist uses: an announcement before the song is known', () => {
         artist: 'Nuova Artista',
         songTitle: '',
         labelId: 'artist-label',
+        labelIds: ['artist-label'],
         artistOnly: true,
       },
     });

@@ -70,6 +70,7 @@ function setup(sequences: Sequence[] = []) {
     metrics as never,
     {
       artistLabelFor: () => Promise.resolve(null),
+      songLabelsFor: () => Promise.resolve([]),
     },
   );
   return { service, prisma, flights, metrics };

@@ -165,7 +165,7 @@ describe('MCP registry against appendix A', () => {
     // +1: creating a guest invitation, out of the exclusions (gaulatti/alcantara#908).
     // +2: the media chain of a program, a read and a write (gaulatti/alcantara#946-2).
     // +2: the Broadcast switch of a program, a read and a write.
-    expect(rows.size + covered.size).toBe(204);
+    expect(rows.size + covered.size).toBe(206);
     expect(excluded).toBe(14);
     // auth_get_me is whoami (same permission, same tier, the caller's own
     // identity), as is access_my_permissions (the caller's own keys); the

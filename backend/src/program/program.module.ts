@@ -28,6 +28,7 @@ import {
 } from './artist-label-lookup';
 import { ArtistLabelsModule } from '../artist-labels/artist-labels.module';
 import { ArtistLabelsService } from '../artist-labels/artist-labels.service';
+import { SongLabelsService } from '../artist-labels/song-labels.service';
 import { RendererKeysModule } from '../renderer-keys/renderer-keys.module';
 
 @Global()
@@ -61,11 +62,15 @@ import { RendererKeysModule } from '../renderer-keys/renderer-keys.module';
     // with no team is the deployment's own, which that service scopes as team 0.
     {
       provide: ARTIST_LABEL_LOOKUP,
-      useFactory: (labels: ArtistLabelsService): ArtistLabelLookup => ({
+      useFactory: (
+        labels: ArtistLabelsService,
+        songLabels: SongLabelsService,
+      ): ArtistLabelLookup => ({
         artistLabelFor: (teamId, artist) =>
           labels.artistLabelFor(teamId ?? 0, artist),
+        songLabelsFor: (songId) => songLabels.songLabelsFor(songId),
       }),
-      inject: [ArtistLabelsService],
+      inject: [ArtistLabelsService, SongLabelsService],
     },
     PrismaService,
   ],
