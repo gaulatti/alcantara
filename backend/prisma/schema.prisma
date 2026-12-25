@@ -68,6 +68,8 @@ model MediaChain {
   leaseSeconds    Int      @default(90)
   // Owner, 2026-12-24: the program's opt-in to broadcasting (program settings). Only a chain with it on is reconciled.
   broadcast       Boolean  @default(false)
+  // Owner, 2026-12-24: the program's no-source slate (src/program/slate.ts), sent to Croccante as order labels.
+  slate           Json     @default("{}")
   updatedAt       DateTime @updatedAt
 }
 

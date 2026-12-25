@@ -1,3 +1,4 @@
+import { parseSlate, type ProgramSlate } from './slate';
 import {
   BadRequestException,
   Injectable,
@@ -88,6 +89,34 @@ export class MediaChainService {
       select: { broadcast: true },
     });
     return row.broadcast;
+  }
+
+  /** The program's no-source slate; Croccante's defaults when none is stored. */
+  async getSlate(programId: string): Promise<ProgramSlate> {
+    const normalized = normalizeProgramId(programId);
+    const row = await this.prisma.mediaChain.findUnique({
+      where: { programId: normalized },
+      select: { slate: true },
+    });
+    return parseSlate(row?.slate ?? {}, false);
+  }
+
+  /** Sets the program's no-source slate. A program with no chain row gets one, off air until it opts in. */
+  async setSlate(programId: string, input: unknown): Promise<ProgramSlate> {
+    const normalized = normalizeProgramId(programId);
+    const slate = parseSlate(input);
+    const program = await this.prisma.program.findUnique({
+      where: { programId: normalized },
+      select: { programId: true },
+    });
+    if (!program) throw new NotFoundException('Program not found');
+    const row = await this.prisma.mediaChain.upsert({
+      where: { programId: normalized },
+      create: { programId: normalized, slate: { ...slate } },
+      update: { slate: { ...slate } },
+      select: { slate: true },
+    });
+    return parseSlate(row.slate, false);
   }
 }
 

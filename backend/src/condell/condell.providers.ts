@@ -1,3 +1,4 @@
+import { parseSlate, slateLabels } from '../program/slate';
 import {
   Injectable,
   Logger,
@@ -124,6 +125,9 @@ export class ProgramOnAirSource implements OnAirSource {
         withChainDefaults(mediaChainFromRow(row), this.defaults),
       ]),
     );
+    const slates = new Map(
+      rows.map((row) => [row.programId, slateLabels(parseSlate(row.slate, false))]),
+    );
     const programs: ProgramChain[] = [];
     for (const state of states) {
       const chain: MediaChainConfig | undefined = chains.get(state.programId);
@@ -134,6 +138,7 @@ export class ProgramOnAirSource implements OnAirSource {
           state.type === 'radio' || state.type === 'both' ? state.type : 'tv',
         templateUrl: state.templateUrl,
         chain,
+        slateLabels: slates.get(state.programId) ?? {},
       });
     }
     return programs;

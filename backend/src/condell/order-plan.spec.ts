@@ -35,6 +35,14 @@ const plan = (
   });
 
 describe('planOrders (alcantara#946-3)', () => {
+  it('sends the slate labels on the distribute order only, and none when the program set none', () => {
+    const labels = { 'slate.title': 'ModoItaliano.tv', 'slate.tone': 'off' };
+    const withSlate = plan({ ...fullTvProgram(), slateLabels: labels }).orders;
+    expect(withSlate.find((entry) => entry.role === 'DISTRIBUTE')?.order.labels).toEqual(labels);
+    expect(withSlate.filter((entry) => entry.order.labels)).toHaveLength(1);
+    expect(plan({ ...fullTvProgram(), slateLabels: {} }).orders.some((entry) => entry.order.labels)).toBe(false);
+  });
+
   it('derives the exact order bodies and targets of render + distribute + deliver', () => {
     const result = plan();
     expect(result.skipped).toEqual([]);

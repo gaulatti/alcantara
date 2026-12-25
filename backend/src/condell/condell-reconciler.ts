@@ -92,6 +92,7 @@ function fingerprintOf(program: ProgramChain): string {
     type: program.type,
     templateUrl: program.templateUrl,
     chain: program.chain,
+    slateLabels: program.slateLabels ?? {},
   });
 }
 

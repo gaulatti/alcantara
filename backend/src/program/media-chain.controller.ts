@@ -47,4 +47,16 @@ export class MediaChainController {
       enabled: await this.mediaChain.setBroadcast(programId, data),
     };
   }
+
+  @Get(':programId/slate')
+  async getSlate(@Param('programId') programId: string) {
+    return { programId, slate: await this.mediaChain.getSlate(programId) };
+  }
+
+  /** The program's no-source slate: `{ title, subtitle, location, timezone, tone }`. Applied on the next pass. */
+  @Put(':programId/slate')
+  @RequirePermission(ALCANTARA_PERMISSIONS.program.manage)
+  async putSlate(@Param('programId') programId: string, @Body() data: object) {
+    return { programId, slate: await this.mediaChain.setSlate(programId, data) };
+  }
 }

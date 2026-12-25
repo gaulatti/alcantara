@@ -44,6 +44,8 @@ export interface ProgramChain {
   /** The visual template a television render shows (its web source). */
   templateUrl: string | null;
   chain: MediaChainConfig;
+  /** The no-source slate's labels for Croccante (src/program/slate.ts); only what the program set. */
+  slateLabels?: Record<string, string>;
 }
 
 export interface PlanInput {
@@ -152,6 +154,9 @@ export function planOrders(input: PlanInput): OrderPlan {
           lease_seconds: leaseSeconds,
           distribute: {},
           outputs,
+          ...(program.slateLabels && Object.keys(program.slateLabels).length > 0
+            ? { labels: program.slateLabels }
+            : {}),
         },
       });
     }

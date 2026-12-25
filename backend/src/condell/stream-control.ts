@@ -28,6 +28,8 @@ export interface OrderWire {
   lease_seconds: number;
   deliver?: { kind: 'TV' | 'RADIO'; hls: boolean; icecast_aac: boolean };
   distribute?: Record<string, never>;
+  /** Opaque to condell v1; Croccante reads `slate.*` for its no-source slate. */
+  labels?: Record<string, string>;
   render?: {
     web?: { url: string };
     radio_automation?: { ref: string };

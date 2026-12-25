@@ -197,3 +197,31 @@ export async function saveProgramBroadcast(targetProgramId: string, enabled: boo
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return Boolean((await res.json()).enabled);
 }
+
+/** A program's no-source slate (Croccante): an empty field keeps Croccante's default. */
+export interface ProgramSlate {
+  title: string;
+  subtitle: string;
+  location: string;
+  timezone: string;
+  tone: boolean;
+}
+
+export async function fetchProgramSlate(targetProgramId: string): Promise<ProgramSlate> {
+  const res = await fetch(apiUrl(`/program/${encodeURIComponent(targetProgramId)}/slate`));
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()).slate as ProgramSlate;
+}
+
+export async function saveProgramSlate(targetProgramId: string, slate: ProgramSlate): Promise<ProgramSlate> {
+  const res = await fetch(apiUrl(`/program/${encodeURIComponent(targetProgramId)}/slate`), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(slate),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(typeof body?.message === 'string' ? body.message : `HTTP ${res.status}`);
+  }
+  return (await res.json()).slate as ProgramSlate;
+}

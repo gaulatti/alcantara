@@ -1,6 +1,7 @@
 import { Checkbox, StatePill } from '@gaulatti/bleecker';
 import { useEffect, useState } from 'react';
 import { fetchProgramBroadcast, saveProgramBroadcast } from '../services/program';
+import { SlateSettings } from './SlateSettings';
 
 /**
  * A program's opt-in to broadcasting (owner, 2026-12-24). On, while the program is on air, Alcántara renders it on
@@ -50,6 +51,7 @@ export function BroadcastToggle({ programId }: { programId: string }) {
         <span className='font-medium text-text-primary'>Broadcast</span>
       </label>
       {enabled ? <StatePill tone='ok' label='On air chain' /> : null}
+      <SlateSettings programId={programId} />
       <span>Renders on Alana and delivers through Croccante to Copacabana while the show is on air.</span>
       {error ? <span className='text-red-600'>{error}</span> : null}
     </div>
