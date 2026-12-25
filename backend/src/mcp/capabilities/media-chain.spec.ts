@@ -182,6 +182,13 @@ describe('MediaChainMcpTools (alcantara#946-2)', () => {
     expect(JSON.stringify(plan)).toContain('on (it is off now)');
     expect(mediaChain.setBroadcast).not.toHaveBeenCalled();
     expect(
+      await (
+        tool('program_set_broadcast') as unknown as {
+          confirmTarget: (args: object, context: McpContext) => Promise<any>;
+        }
+      ).confirmTarget({ program_id: 'main', enabled: true }, ctx),
+    ).toEqual({ id: 'main', name: 'main broadcast:off' });
+    expect(
       await tool('program_set_broadcast').run(
         { program_id: 'main', enabled: true },
         ctx,

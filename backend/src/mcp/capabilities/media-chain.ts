@@ -108,6 +108,9 @@ export class MediaChainMcpTools {
         shape: { program_id: programIdArg, enabled: z.boolean() },
         id: (args) => args.program_id,
         load: (args) => this.mediaChain.getBroadcast(args.program_id),
+        // The confirm names the state the plan was made from, so a stale plan is refused.
+        label: (args, current: boolean) =>
+          `${args.program_id} broadcast:${current ? 'on' : 'off'}`,
         plan: (args, current: boolean) => ({
           summary: args.enabled
             ? `Switches the broadcast of program ${args.program_id} on (it is ${current ? 'on' : 'off'} now): its television chain starts and its public feed goes out while it has a scene on air.`
