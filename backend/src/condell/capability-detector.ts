@@ -7,6 +7,13 @@ import {
 /** alcantara#946-4: a detection is kept for five minutes, then the endpoint is probed again. */
 export const CAPABILITY_TTL_MS = 5 * 60 * 1000;
 
+/**
+ * A probe that failed or was not answered as condell/v1 is kept for 15 seconds only. A service that restarts (an
+ * Alana deploy) fails one probe; kept for five minutes, that put its streams on the legacy path, and both TV
+ * channels on the slate, until the cache expired (2026-12-25, 01:53 to 01:58Z).
+ */
+export const CAPABILITY_FAILED_TTL_MS = 15 * 1000;
+
 interface CachedProbe {
   expiresAt: number;
   capabilities: CapabilitiesWire | null;
@@ -15,7 +22,7 @@ interface CachedProbe {
 /**
  * alcantara#946-4: probes a condell endpoint's `Capabilities` (no auth) and remembers the answer. An endpoint that
  * does not answer as `condell/v1` (a legacy Alana or Palazzo control URL, or a service that is down) is recorded
- * as no capabilities, so its roles go to the legacy path. The clock is injected, so the five-minute refresh is
+ * as no capabilities, so its roles go to the legacy path, and is probed again after 15 seconds. The clock is injected, so the five-minute refresh is
  * tested with a fake clock.
  */
 export class CapabilityDetector {
@@ -25,6 +32,10 @@ export class CapabilityDetector {
     private readonly probe: (endpoint: string) => Promise<CapabilitiesWire>,
     private readonly now: () => number,
     private readonly ttlMs: number = CAPABILITY_TTL_MS,
+    private readonly failedTtlMs: number = Math.min(
+      ttlMs,
+      CAPABILITY_FAILED_TTL_MS,
+    ),
   ) {}
 
   /** The endpoint's capabilities when it answers as condell/v1; null otherwise. */
@@ -40,7 +51,7 @@ export class CapabilityDetector {
       capabilities = null;
     }
     this.cache.set(endpoint, {
-      expiresAt: current + this.ttlMs,
+      expiresAt: current + (capabilities ? this.ttlMs : this.failedTtlMs),
       capabilities,
     });
     return capabilities;

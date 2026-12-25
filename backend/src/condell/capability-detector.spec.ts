@@ -1,4 +1,8 @@
-import { CAPABILITY_TTL_MS, CapabilityDetector } from './capability-detector';
+import {
+  CAPABILITY_FAILED_TTL_MS,
+  CAPABILITY_TTL_MS,
+  CapabilityDetector,
+} from './capability-detector';
 import { condellCapabilities, fakeClock } from './condell.testing';
 
 describe('CapabilityDetector (alcantara#946-4)', () => {
@@ -29,7 +33,7 @@ describe('CapabilityDetector (alcantara#946-4)', () => {
     expect(CAPABILITY_TTL_MS).toBe(5 * 60 * 1000);
   });
 
-  it('keeps a legacy answer for five minutes, then finds the endpoint condell-capable', async () => {
+  it('keeps a failed probe for 15 seconds only, then finds the endpoint condell-capable', async () => {
     const clock = fakeClock();
     let online = false;
     const probe = jest.fn(() =>
@@ -42,7 +46,7 @@ describe('CapabilityDetector (alcantara#946-4)', () => {
       false,
     );
     online = true;
-    clock.advance(CAPABILITY_TTL_MS - 1);
+    clock.advance(CAPABILITY_FAILED_TTL_MS - 1);
     expect(await detector.supports('https://copa.example', 'DELIVER')).toBe(
       false,
     );
@@ -50,6 +54,22 @@ describe('CapabilityDetector (alcantara#946-4)', () => {
     expect(await detector.supports('https://copa.example', 'DELIVER')).toBe(
       true,
     );
+    expect(probe).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps an answer that is not condell/v1 for 15 seconds only', async () => {
+    const clock = fakeClock();
+    const probe = jest.fn(() =>
+      Promise.resolve({
+        ...condellCapabilities(['RENDER']),
+        contract: 'alana/v0',
+      }),
+    );
+    const detector = new CapabilityDetector(probe, clock.now);
+    expect(CAPABILITY_FAILED_TTL_MS).toBe(15 * 1000);
+    expect(await detector.capabilities('https://alana.example')).toBeNull();
+    clock.advance(CAPABILITY_FAILED_TTL_MS);
+    expect(await detector.capabilities('https://alana.example')).toBeNull();
     expect(probe).toHaveBeenCalledTimes(2);
   });
 
