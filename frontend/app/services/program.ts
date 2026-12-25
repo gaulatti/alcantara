@@ -198,6 +198,33 @@ export async function saveProgramBroadcast(targetProgramId: string, enabled: boo
   return Boolean((await res.json()).enabled);
 }
 
+/** One saved destination (YouTube, Twitch, ...) and whether this program streams to it. */
+export interface StreamTarget {
+  id: string;
+  displayName: string;
+  service: string | null;
+  enabled: boolean;
+}
+
+export async function fetchStreamTargets(targetProgramId: string): Promise<StreamTarget[]> {
+  const res = await fetch(apiUrl(`/program/${encodeURIComponent(targetProgramId)}/stream-targets`));
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()).targets ?? [];
+}
+
+export async function saveStreamTarget(targetProgramId: string, destinationId: string, enabled: boolean): Promise<StreamTarget[]> {
+  const res = await fetch(
+    apiUrl(`/program/${encodeURIComponent(targetProgramId)}/stream-targets/${encodeURIComponent(destinationId)}`),
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+    },
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()).targets ?? [];
+}
+
 /** A program's no-source slate (Croccante): an empty field keeps Croccante's default. */
 export interface ProgramSlate {
   title: string;

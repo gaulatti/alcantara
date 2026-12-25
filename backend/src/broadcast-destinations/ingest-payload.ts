@@ -18,6 +18,26 @@ export class IngestPayloadError extends Error {}
 
 export const YOUTUBE_INGEST_URL = 'rtmps://a.rtmps.youtube.com:443/live2';
 
+/**
+ * The services whose ingest address is the same for every account. Twitch's is its global entry point, which
+ * routes to the nearest ingest. A service not listed here (TikTok, custom) gives each stream its own address,
+ * so the operator pastes it.
+ */
+export const FIXED_INGEST_URLS: Readonly<Record<string, string>> = {
+  youtube: YOUTUBE_INGEST_URL,
+  twitch: 'rtmps://ingest.global-contribute.live-video.net:443/app',
+  facebook: 'rtmps://live-api-s.facebook.com:443/rtmp',
+};
+
+/** Every service a destination can be added as; `tiktok` and `custom` need their address. */
+export const DESTINATION_SERVICES = [
+  'youtube',
+  'twitch',
+  'facebook',
+  'tiktok',
+  'custom',
+] as const;
+
 const FIELDS = new Set(['scheme', 'host', 'port', 'application', 'streamKey']);
 const HOST_PATTERN =
   /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/;

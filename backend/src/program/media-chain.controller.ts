@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Param, Put } from '@nestjs/common';
+import { Body, Controller, Get, Param, Put, Req } from '@nestjs/common';
 import { ALCANTARA_PERMISSIONS } from '../auth/permissions';
+import { callerTeam, type TeamRequest } from '../tenancy/caller-team';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import { MediaChainService } from './media-chain.service';
 
@@ -32,7 +33,10 @@ export class MediaChainController {
 
   @Get(':programId/broadcast')
   async getBroadcast(@Param('programId') programId: string) {
-    return { programId, enabled: await this.mediaChain.getBroadcast(programId) };
+    return {
+      programId,
+      enabled: await this.mediaChain.getBroadcast(programId),
+    };
   }
 
   /** The program's opt-in to broadcasting: `{ enabled: boolean }`. Turning it on starts the chain on the next pass. */
@@ -48,6 +52,41 @@ export class MediaChainController {
     };
   }
 
+  /** The saved destinations (YouTube, Twitch, ...) and whether this program streams to each. */
+  @Get(':programId/stream-targets')
+  async getStreamTargets(
+    @Param('programId') programId: string,
+    @Req() request: TeamRequest,
+  ) {
+    return {
+      programId,
+      targets: await this.mediaChain.listStreamTargets(
+        programId,
+        callerTeam(request),
+      ),
+    };
+  }
+
+  /** Starts or stops streaming this program to one saved destination: `{ enabled: boolean }`. */
+  @Put(':programId/stream-targets/:destinationId')
+  @RequirePermission(ALCANTARA_PERMISSIONS.program.manage)
+  async putStreamTarget(
+    @Param('programId') programId: string,
+    @Param('destinationId') destinationId: string,
+    @Body() data: object,
+    @Req() request: TeamRequest,
+  ) {
+    return {
+      programId,
+      targets: await this.mediaChain.setStreamTarget(
+        programId,
+        destinationId,
+        data,
+        callerTeam(request),
+      ),
+    };
+  }
+
   @Get(':programId/slate')
   async getSlate(@Param('programId') programId: string) {
     return { programId, slate: await this.mediaChain.getSlate(programId) };
@@ -57,6 +96,9 @@ export class MediaChainController {
   @Put(':programId/slate')
   @RequirePermission(ALCANTARA_PERMISSIONS.program.manage)
   async putSlate(@Param('programId') programId: string, @Body() data: object) {
-    return { programId, slate: await this.mediaChain.setSlate(programId, data) };
+    return {
+      programId,
+      slate: await this.mediaChain.setSlate(programId, data),
+    };
   }
 }

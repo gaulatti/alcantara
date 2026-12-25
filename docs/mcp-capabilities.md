@@ -995,6 +995,8 @@ a role that the write does not name.
 | `program_set_media_chain` | `alcantara:program:manage` | W | Replaces the chain. Allowed role subsets: deliver; distribute + deliver; render + distribute + deliver; render + deliver. External targets need distribute. `leaseSeconds` is 30 to 3600. Plan with `dry_run`, then `confirm`. |
 | `program_get_broadcast` | `alcantara:program:read` | R | The Broadcast switch of a program: whether its television chain runs while it has a scene on air. |
 | `program_set_broadcast` | `alcantara:program:manage` | A | Switches it on or off, as the Broadcast checkbox in program settings does. On takes a renderer slot and puts the public feed out; off releases the chain. |
+| `program_list_stream_targets` | `alcantara:program:read` | R | The saved broadcast destinations (YouTube, Twitch, Facebook, TikTok, custom) and whether this program streams to each. Never a key or a secret reference. |
+| `program_set_stream_target` | `alcantara:program:manage` | A | Starts or stops streaming the program to one saved destination, as the switches under Broadcast do. Sent only while the program broadcasts. |
 | `program_get_simulcast` | `alcantara:program:read` | R | The simulcast of a television program: the radio it is attached to, the recipe its songs cue, and whether it is on. |
 | `program_set_simulcast` | `alcantara:program:manage` | A | Attaches the program to a radio and switches its simulcast on or off. On, the radio commands: its songs cue the recipe's bumper and slideshow, and the page plays the radio's audio. |
 

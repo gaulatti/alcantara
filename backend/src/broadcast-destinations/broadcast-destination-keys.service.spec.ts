@@ -165,7 +165,12 @@ describe('BroadcastDestinationKeysService.add', () => {
 
   it.each([
     ['no service', { ...youtube, service: undefined }],
-    ['an unknown service', { ...youtube, service: 'twitch' }],
+    ['an unknown service', { ...youtube, service: 'vimeo' }],
+    [
+      'an ingest URL for Twitch',
+      { ...youtube, service: 'twitch', ingestUrl: 'rtmp://x.test/a' },
+    ],
+    ['TikTok without its server URL', { ...youtube, service: 'tiktok' }],
     ['an ingest URL for YouTube', { ...youtube, ingestUrl: 'rtmp://x.test/a' }],
     ['a custom service without a URL', { ...youtube, service: 'custom' }],
     ['a blank custom URL', { ...youtube, service: 'custom', ingestUrl: '  ' }],

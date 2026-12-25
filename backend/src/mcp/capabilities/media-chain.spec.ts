@@ -20,8 +20,32 @@ function setup() {
     setBroadcast: jest.fn((_programId: string, input: { enabled: boolean }) =>
       Promise.resolve(input.enabled),
     ),
+    listStreamTargets: jest.fn(() =>
+      Promise.resolve([
+        {
+          id: 'youtube',
+          displayName: 'YouTube',
+          service: 'youtube',
+          enabled: false,
+        },
+      ]),
+    ),
+    setStreamTarget: jest.fn(
+      (_programId: string, id: string, input: { enabled: boolean }) =>
+        Promise.resolve([
+          {
+            id,
+            displayName: 'YouTube',
+            service: 'youtube',
+            enabled: input.enabled,
+          },
+        ]),
+    ),
   };
-  const specs = new MediaChainMcpTools(mediaChain as never).specs();
+  const specs = new MediaChainMcpTools(
+    mediaChain as never,
+    { teamId: 1 } as never,
+  ).specs();
   const tool = (name: string) =>
     specs.find((spec) => spec.name === name) as McpToolSpec & {
       dryRun: (args: object, context: McpContext) => Promise<any>;
@@ -47,6 +71,8 @@ describe('MediaChainMcpTools (alcantara#946-2)', () => {
       ['program_set_media_chain', 'alcantara:program:manage', 'W'],
       ['program_get_broadcast', 'alcantara:program:read', 'R'],
       ['program_set_broadcast', 'alcantara:program:manage', 'A'],
+      ['program_list_stream_targets', 'alcantara:program:read', 'R'],
+      ['program_set_stream_target', 'alcantara:program:manage', 'A'],
     ]);
     expect(tool('program_set_media_chain').description).toContain('dry_run');
   });
@@ -197,5 +223,49 @@ describe('MediaChainMcpTools (alcantara#946-2)', () => {
     expect(mediaChain.setBroadcast).toHaveBeenCalledWith('main', {
       enabled: true,
     });
+  });
+
+  it('lists where a program streams to and switches one destination, planning before it writes', async () => {
+    const { mediaChain, tool } = setup();
+    expect(
+      await tool('program_list_stream_targets').run(
+        { program_id: 'main' },
+        ctx,
+      ),
+    ).toMatchObject({
+      result: {
+        programId: 'main',
+        targets: [{ id: 'youtube', enabled: false }],
+      },
+    });
+    const args = {
+      program_id: 'main',
+      destination_id: 'youtube',
+      enabled: true,
+    };
+    const plan = await tool('program_set_stream_target').dryRun(args, ctx);
+    expect(JSON.stringify(plan)).toContain('to youtube (it is off now)');
+    expect(mediaChain.setStreamTarget).not.toHaveBeenCalled();
+    expect(
+      await (
+        tool('program_set_stream_target') as unknown as {
+          confirmTarget: (args: object, context: McpContext) => Promise<any>;
+        }
+      ).confirmTarget(args, ctx),
+    ).toEqual({ id: 'main/youtube', name: 'main to youtube:off' });
+    expect(
+      await tool('program_set_stream_target').run(args, ctx),
+    ).toMatchObject({
+      result: {
+        programId: 'main',
+        targets: [{ id: 'youtube', enabled: true }],
+      },
+    });
+    expect(mediaChain.setStreamTarget).toHaveBeenCalledWith(
+      'main',
+      'youtube',
+      { enabled: true },
+      1,
+    );
   });
 });

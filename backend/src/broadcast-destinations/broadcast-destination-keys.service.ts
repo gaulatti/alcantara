@@ -13,14 +13,15 @@ import { catalogRow, cleanName } from './catalog-row';
 import { DestinationSecretsService } from './destination-secrets.service';
 import {
   IngestPayloadError,
-  YOUTUBE_INGEST_URL,
+  DESTINATION_SERVICES,
+  FIXED_INGEST_URLS,
   payloadFromIngestUrl,
 } from './ingest-payload';
 import { forTeam } from '../tenancy/scoped-prisma';
 
 type Body = Record<string, unknown>;
 
-const SERVICES = new Set(['youtube', 'custom']);
+const SERVICES = new Set<string>(DESTINATION_SERVICES);
 
 /**
  * Adds a destination by service, name and key, and replaces a key, writing the secret itself
@@ -233,16 +234,23 @@ export class BroadcastDestinationKeysService {
 function ingestTarget(body: Body): { service: string; url: string } {
   const service = body.service;
   if (typeof service !== 'string' || !SERVICES.has(service)) {
-    throw new BadRequestException('Choose YouTube or a custom RTMP(S) service');
+    throw new BadRequestException(
+      'Choose YouTube, Twitch, Facebook, TikTok or a custom RTMP(S) service',
+    );
   }
-  if (service === 'youtube') {
+  const fixed = FIXED_INGEST_URLS[service];
+  if (fixed) {
     if (body.ingestUrl !== undefined) {
-      throw new BadRequestException('The YouTube ingest URL is fixed');
+      throw new BadRequestException('The ingest URL of this service is fixed');
     }
-    return { service, url: YOUTUBE_INGEST_URL };
+    return { service, url: fixed };
   }
   if (typeof body.ingestUrl !== 'string' || !body.ingestUrl.trim()) {
-    throw new BadRequestException('A custom destination needs an ingest URL');
+    throw new BadRequestException(
+      service === 'tiktok'
+        ? 'TikTok gives each stream its own server URL: paste it'
+        : 'A custom destination needs an ingest URL',
+    );
   }
   return { service, url: body.ingestUrl };
 }

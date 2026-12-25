@@ -66,8 +66,13 @@ An operator with `broadcast.manage` adds a destination by choosing a service, gi
 name and entering the stream key; they never type a Secrets Manager name or version
 (gaulatti/alcantara#376).
 
-- `POST /broadcast/destinations` with `{service: "youtube" | "custom", name, ingestUrl?, streamKey}`.
-  YouTube's address is fixed (`rtmps://a.rtmps.youtube.com:443/live2`); a custom service
+- `POST /broadcast/destinations` with
+  `{service: "youtube" | "twitch" | "facebook" | "tiktok" | "custom", name, ingestUrl?, streamKey}`.
+  YouTube, Twitch and Facebook have a fixed address (`rtmps://a.rtmps.youtube.com:443/live2`,
+  `rtmps://ingest.global-contribute.live-video.net:443/app`,
+  `rtmps://live-api-s.facebook.com:443/rtmp`), and sending `ingestUrl` for them is refused.
+  TikTok gives each stream its own server URL and key, so both are pasted (and replaced for the
+  next stream); a custom service
   needs an `rtmp://` or `rtmps://` address with a host and an application path. The name is
   unique within the team (case-insensitive); the id is its slug, made unique with a numeric
   suffix. The backend creates one secret per destination named
@@ -99,6 +104,29 @@ name and entering the stream key; they never type a Secrets Manager name or vers
 - IAM: the backend role needs `secretsmanager:CreateSecret`, `PutSecretValue`, `GetSecretValue`,
   `DeleteSecret` and `RestoreSecret` on `arn:aws:secretsmanager:*:*:secret:alcantara/destinations/*`
   only. Without `RestoreSecret` every restore of a destination added from the form is refused.
+
+## Streaming a program to a destination
+
+A saved destination is sent nothing until a program is switched to it. The Programs page shows
+**Also stream to** under each television program's Broadcast checkbox, with one checkbox per
+saved destination of the caller's team (not retired, and added by service and key).
+
+- `GET /program/:programId/stream-targets` (`program.read`) returns
+  `{programId, targets: [{id, displayName, service, enabled}]}`; never a key or a secret reference.
+- `PUT /program/:programId/stream-targets/:destinationId` with `{enabled}` (`program.manage`) adds
+  the destination to, or removes it from, the `externalTargets` of the program's media chain: its
+  id, its ingest address and a reference to its secret (field `streamKey`). Nothing else in the
+  chain changes. MCP: `program_list_stream_targets` and `program_set_stream_target`.
+- While the program broadcasts (Broadcast on and a scene on air), the reconciler puts each
+  external target in the DISTRIBUTE order within about 15 seconds. Croccante reads the key from
+  Secrets Manager itself and relays the same feed Copacabana gets. Switching a destination off
+  drops it from the next order; the others keep running.
+- The reference names the secret, not a version, so a replaced key is used the next time
+  Croccante starts that output.
+- IAM: Croccante runs on Helix as `onprem-server-user`, which macondo grants `GetSecretValue`
+  and `DescribeSecret` on `alcantara/destinations/*` (`lib/iam/on-premises.ts`).
+- The picture is the program's 16:9 feed. TikTok accepts it but shows it letterboxed; a
+  vertical render is not built.
 
 ## Testing a saved destination
 

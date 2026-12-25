@@ -9,6 +9,7 @@ import { useGlobalProgramId } from '../utils/globalProgram';
 import { hasProgramCapability, resolveProgramOutputUrl, type ProgramTemplateManifest } from '../utils/programTemplate';
 import { AppPage } from '../components/AppPage';
 import { BroadcastToggle } from '../components/BroadcastToggle';
+import { StreamTargets } from '../components/StreamTargets';
 import { SimulcastSettings } from '../components/SimulcastSettings';
 import { RendererKeyPanel } from '../components/RendererKeyPanel';
 import { RenameFillerNotice } from '../components/RenameFillerNotice';
@@ -587,6 +588,7 @@ export default function ProgramsAdmin() {
                           </div>
                         ) : null}
                         {program.type !== 'radio' ? <BroadcastToggle programId={program.programId} /> : null}
+                        {program.type !== 'radio' ? <StreamTargets programId={program.programId} /> : null}
                         {program.type !== 'radio' ? (
                           <SimulcastSettings
                             programId={program.programId}

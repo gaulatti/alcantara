@@ -8,10 +8,22 @@ import { PrismaService } from '../prisma.service';
 import { validProgramId } from './program-id';
 import {
   EMPTY_MEDIA_CHAIN,
+  MEDIA_CHAIN_MAX_OUTPUTS,
   mediaChainFromRow,
   parseMediaChainInput,
   type MediaChainConfig,
 } from './media-chain';
+
+/** The field of a destination's secret that holds its stream key (the payload Croccante reads). */
+const STREAM_KEY_FIELD = 'streamKey';
+
+/** One saved broadcast destination, as a program sees it. */
+export interface StreamTarget {
+  id: string;
+  displayName: string;
+  service: string | null;
+  enabled: boolean;
+}
 
 /**
  * alcantara#946-2: reads and writes a program's media chain. A read returns references only (a Secrets Manager
@@ -89,6 +101,101 @@ export class MediaChainService {
       select: { broadcast: true },
     });
     return row.broadcast;
+  }
+
+  /**
+   * The saved broadcast destinations (YouTube, Twitch, ...) and whether this program streams to each. A destination
+   * is offered when it is the caller's team's, is not retired and was added by service and key, so its address is
+   * known. Never a key or a secret reference.
+   */
+  async listStreamTargets(
+    programId: string,
+    callerTeam = 0,
+  ): Promise<StreamTarget[]> {
+    const chain = await this.get(programId);
+    const on = new Set(chain.externalTargets.map((target) => target.id));
+    const rows = await this.prisma.broadcastDestination.findMany({
+      where: {
+        retiredAt: null,
+        ...(callerTeam > 0 ? { teamId: callerTeam } : {}),
+      },
+      orderBy: { position: 'asc' },
+    });
+    return rows
+      .filter((row) => row.ingestUrl)
+      .map((row) => ({
+        id: row.id,
+        displayName: row.displayName,
+        service: row.service,
+        enabled: on.has(row.id),
+      }));
+  }
+
+  /**
+   * Starts or stops streaming this program to one saved destination: `{ enabled: boolean }`. It adds the
+   * destination to, or removes it from, the chain's external targets, as its address and a reference to its key;
+   * Croccante reads the key itself and relays while the program broadcasts. The rest of the chain is untouched.
+   */
+  async setStreamTarget(
+    programId: string,
+    destinationId: string,
+    input: unknown,
+    callerTeam = 0,
+  ): Promise<StreamTarget[]> {
+    const normalized = normalizeProgramId(programId);
+    const enabled =
+      typeof input === 'object' && input !== null
+        ? (input as { enabled?: unknown }).enabled
+        : undefined;
+    if (typeof enabled !== 'boolean')
+      throw new BadRequestException('enabled must be true or false');
+    const program = await this.prisma.program.findUnique({
+      where: { programId: normalized },
+      select: { programId: true },
+    });
+    if (!program) throw new NotFoundException('Program not found');
+    const chain = await this.get(normalized);
+    const others = chain.externalTargets.filter(
+      (target) => target.id !== destinationId,
+    );
+    let targets = others;
+    if (enabled) {
+      const destination = await this.prisma.broadcastDestination.findUnique({
+        where: { id: destinationId },
+      });
+      if (
+        !destination ||
+        destination.retiredAt ||
+        (callerTeam > 0 && destination.teamId !== callerTeam)
+      )
+        throw new NotFoundException('Destination not found');
+      if (!destination.ingestUrl)
+        throw new BadRequestException(
+          'This destination has no address: set its service and key first',
+        );
+      if (others.length >= MEDIA_CHAIN_MAX_OUTPUTS - 1)
+        throw new BadRequestException('Too many destinations for one program');
+      targets = [
+        ...others,
+        {
+          id: destination.id,
+          url: destination.ingestUrl,
+          keyRef: {
+            secretId: destination.secretId,
+            field: STREAM_KEY_FIELD,
+          },
+        },
+      ];
+    }
+    await this.prisma.mediaChain.upsert({
+      where: { programId: normalized },
+      create: {
+        programId: normalized,
+        externalTargets: targets as unknown as object[],
+      },
+      update: { externalTargets: targets as unknown as object[] },
+    });
+    return this.listStreamTargets(normalized, callerTeam);
   }
 
   /** The program's no-source slate; Croccante's defaults when none is stored. */

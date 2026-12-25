@@ -41,7 +41,7 @@ interface CatalogDestination extends DestinationSummary {
   secretId: string;
   secretVersionId: string;
   /** 'youtube' or 'custom'; null for a destination whose secret reference was typed by hand. */
-  service: "youtube" | "custom" | null;
+  service: DestinationService | null;
   ingestUrl: string | null;
   /** The last four characters of the key, or null for a short key or none. */
   keyLast4: string | null;
@@ -49,13 +49,30 @@ interface CatalogDestination extends DestinationSummary {
   retiredAt: string | null;
 }
 
-type DestinationService = "youtube" | "custom";
+type DestinationService = "youtube" | "twitch" | "facebook" | "tiktok" | "custom";
+
+/** The services a destination can be added as, in the order the dialog offers them. */
+const SERVICE_LABELS: Record<DestinationService, string> = {
+  youtube: "YouTube",
+  twitch: "Twitch",
+  facebook: "Facebook",
+  tiktok: "TikTok",
+  custom: "Custom RTMP(S)",
+};
+const SERVICES = Object.keys(SERVICE_LABELS) as DestinationService[];
 type DestinationDialog =
   | { kind: "add" }
   | { kind: "rename"; destination: CatalogDestination }
   | { kind: "key"; destination: CatalogDestination };
 
 const YOUTUBE_INGEST_URL = "rtmps://a.rtmps.youtube.com:443/live2";
+
+/** The services whose ingest address is the same for every account; the others ask for it. */
+const FIXED_INGEST_URLS: Partial<Record<DestinationService, string>> = {
+  youtube: YOUTUBE_INGEST_URL,
+  twitch: "rtmps://ingest.global-contribute.live-video.net:443/app",
+  facebook: "rtmps://live-api-s.facebook.com:443/rtmp",
+};
 const INGEST_URL_PATTERN = /^rtmps?:\/\/[^\s/?#@]+\/[^\s?#]+$/i;
 
 /** Inline checks for the add and replace-key forms; empty strings mean the field is fine. */
@@ -71,7 +88,7 @@ function validateDestinationForm(
     else if (options.otherNames.some((other) => other.trim().toLowerCase() === name.toLowerCase()))
       errors.name = "A destination with this name already exists.";
   }
-  if (options.needsService && form.service === "custom" && !INGEST_URL_PATTERN.test(form.ingestUrl.trim())) {
+  if (options.needsService && !FIXED_INGEST_URLS[form.service] && !INGEST_URL_PATTERN.test(form.ingestUrl.trim())) {
     errors.ingestUrl = "Use an rtmp:// or rtmps:// address with a host and an application, for example rtmps://host/live.";
   }
   if (!form.streamKey) errors.streamKey = "Enter the stream key.";
@@ -302,7 +319,7 @@ export default function Broadcasts() {
         await api.post("/broadcast/destinations", {
           service: form.service,
           name: form.name.trim(),
-          ...(form.service === "custom" ? { ingestUrl: form.ingestUrl.trim() } : {}),
+          ...(FIXED_INGEST_URLS[form.service] ? {} : { ingestUrl: form.ingestUrl.trim() }),
           streamKey: form.streamKey,
         });
         showAlert("Destination added.", "success");
@@ -315,7 +332,7 @@ export default function Broadcasts() {
             ...(legacy
               ? {
                   service: form.service,
-                  ...(form.service === "custom" ? { ingestUrl: form.ingestUrl.trim() } : {}),
+                  ...(FIXED_INGEST_URLS[form.service] ? {} : { ingestUrl: form.ingestUrl.trim() }),
                 }
               : {}),
           },
@@ -491,11 +508,11 @@ export default function Broadcasts() {
                     ) : null}
                   </p>
                   <p className="text-xs text-text-secondary">
-                    {destination.service === "youtube"
-                      ? "YouTube"
-                      : destination.service === "custom"
-                        ? `Custom RTMP(S) · ${destination.ingestUrl ?? ""}`
-                        : "Set by hand"}
+                    {destination.service === null
+                      ? "Set by hand"
+                      : FIXED_INGEST_URLS[destination.service]
+                        ? SERVICE_LABELS[destination.service]
+                        : `${SERVICE_LABELS[destination.service] ?? destination.service} · ${destination.ingestUrl ?? ""}`}
                   </p>
                   <p className="font-mono text-xs text-text-secondary">
                     Key {"••••"}
@@ -780,7 +797,7 @@ export default function Broadcasts() {
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium text-text-primary">Service</legend>
               <div className="flex flex-wrap gap-2">
-                {(["youtube", "custom"] as const).map((option) => (
+                {SERVICES.map((option) => (
                   <Button
                     key={option}
                     size="sm"
@@ -788,17 +805,17 @@ export default function Broadcasts() {
                     aria-pressed={form.service === option}
                     onClick={() => setForm((current) => ({ ...current, service: option }))}
                   >
-                    {option === "youtube" ? "YouTube" : "Custom RTMP(S)"}
+                    {SERVICE_LABELS[option]}
                   </Button>
                 ))}
               </div>
-              {form.service === "youtube" ? (
+              {FIXED_INGEST_URLS[form.service] ? (
                 <p className="text-xs text-text-secondary">
-                  Ingest address: {YOUTUBE_INGEST_URL}
+                  Ingest address: {FIXED_INGEST_URLS[form.service]}
                 </p>
               ) : (
                 <label className="block text-sm font-medium text-text-primary">
-                  Ingest URL
+                  {form.service === "tiktok" ? "Server URL (TikTok gives a new one for each stream)" : "Ingest URL"}
                   <Input
                     className="mt-1"
                     value={form.ingestUrl}

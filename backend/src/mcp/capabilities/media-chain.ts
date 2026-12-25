@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { ALCANTARA_PERMISSIONS } from '../../auth/permissions';
+import { PompeiiService } from '../../auth/pompeii.service';
 import { MediaChainService } from '../../program/media-chain.service';
 import {
   MEDIA_CHAIN_LEASE_DEFAULT,
@@ -29,7 +30,10 @@ const externalTargetArg = z.object({
 @Injectable()
 @McpToolProvider()
 export class MediaChainMcpTools {
-  constructor(private readonly mediaChain: MediaChainService) {}
+  constructor(
+    private readonly mediaChain: MediaChainService,
+    private readonly pompeii: PompeiiService,
+  ) {}
 
   specs(): McpToolSpec[] {
     return [
@@ -125,6 +129,68 @@ export class MediaChainMcpTools {
           enabled: await this.mediaChain.setBroadcast(args.program_id, {
             enabled: args.enabled,
           }),
+        }),
+      }),
+      readSpec({
+        name: 'program_list_stream_targets',
+        title: 'List where a program streams to',
+        description:
+          'The saved broadcast destinations (YouTube, Twitch, Facebook, TikTok, custom) and whether this program streams to each, as the switches under Broadcast in program settings show. Never a stream key or a secret reference.',
+        permission: permissions.read,
+        shape: { program_id: programIdArg },
+        run: async (args) => ({
+          programId: args.program_id,
+          targets: await this.mediaChain.listStreamTargets(
+            args.program_id,
+            this.pompeii.teamId,
+          ),
+        }),
+      }),
+      actionSpec({
+        name: 'program_set_stream_target',
+        title: 'Start or stop streaming a program to a destination',
+        description:
+          'Switches one saved destination on or off for a program. On: while the program broadcasts, its feed is also relayed to that destination (the stream goes public there as that service is set up to show it), within about 15 seconds. Off: the relay to it stops. The Broadcast switch must be on for anything to be sent. Plan with dry_run, then confirm.',
+        permission: permissions.manage,
+        tier: 'A',
+        shape: {
+          program_id: programIdArg,
+          destination_id: z.string().min(1).max(64),
+          enabled: z.boolean(),
+        },
+        id: (args) => `${args.program_id}/${args.destination_id}`,
+        load: async (args) =>
+          (
+            await this.mediaChain.listStreamTargets(
+              args.program_id,
+              this.pompeii.teamId,
+            )
+          ).find((target) => target.id === args.destination_id) ?? null,
+        // The confirm names the state the plan was made from, so a stale plan is refused.
+        label: (args, current: { enabled: boolean } | null) =>
+          `${args.program_id} to ${args.destination_id}:${current?.enabled ? 'on' : 'off'}`,
+        plan: (args, current: { enabled: boolean } | null) => ({
+          summary: args.enabled
+            ? `Starts streaming program ${args.program_id} to ${args.destination_id} (it is ${current?.enabled ? 'on' : 'off'} now): the feed goes out there while the program broadcasts.`
+            : `Stops streaming program ${args.program_id} to ${args.destination_id} (it is ${current?.enabled ? 'on' : 'off'} now).`,
+          affects: [
+            { kind: 'program', id: args.program_id, name: args.program_id },
+            {
+              kind: 'destination',
+              id: args.destination_id,
+              name: args.destination_id,
+            },
+          ],
+          recoverable: true,
+        }),
+        run: async (args) => ({
+          programId: args.program_id,
+          targets: await this.mediaChain.setStreamTarget(
+            args.program_id,
+            args.destination_id,
+            { enabled: args.enabled },
+            this.pompeii.teamId,
+          ),
         }),
       }),
     ];

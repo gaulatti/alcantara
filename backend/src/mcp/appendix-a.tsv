@@ -219,5 +219,7 @@ program	GET	/program/:programId/media-chain	program.read	getMediaChain	program_g
 program	PUT	/program/:programId/media-chain	program.manage	putMediaChain	program_set_media_chain	W
 program	GET	/program/:programId/broadcast	program.read	getBroadcast	program_get_broadcast	R
 program	PUT	/program/:programId/broadcast	program.manage	putBroadcast	program_set_broadcast	A
+program	GET	/program/:programId/stream-targets	program.read	getStreamTargets	program_list_stream_targets	R
+program	PUT	/program/:programId/stream-targets/:destinationId	program.manage	putStreamTarget	program_set_stream_target	A
 program	GET	/program/:programId/simulcast	program.read	get	program_get_simulcast	R
 program	PUT	/program/:programId/simulcast	program.manage	put	program_set_simulcast	A
