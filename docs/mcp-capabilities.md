@@ -989,6 +989,8 @@ a role that the write does not name.
 |---|---|---|---|
 | `program_get_media_chain` | `alcantara:program:read` | R | Reads the chain: each role's endpoint, the external targets by secret reference (never a key), and `leaseSeconds`. An unset chain reads as no roles and the default lease (90). |
 | `program_set_media_chain` | `alcantara:program:manage` | W | Replaces the chain. Allowed role subsets: deliver; distribute + deliver; render + distribute + deliver; render + deliver. External targets need distribute. `leaseSeconds` is 30 to 3600. Plan with `dry_run`, then `confirm`. |
+| `program_get_broadcast` | `alcantara:program:read` | R | The Broadcast switch of a program: whether its television chain runs while it has a scene on air. |
+| `program_set_broadcast` | `alcantara:program:manage` | A | Switches it on or off, as the Broadcast checkbox in program settings does. On takes a renderer slot and puts the public feed out; off releases the chain. |
 
 ## Stereo pan (#902)
 

@@ -86,6 +86,44 @@ export class MediaChainMcpTools {
           };
         },
       }),
+      readSpec({
+        name: 'program_get_broadcast',
+        title: 'Read whether a program broadcasts',
+        description:
+          'The Broadcast switch of a program (program settings): whether its television chain (render, distribute, deliver) is run while it has a scene on air. False when it was never switched on.',
+        permission: permissions.read,
+        shape: { program_id: programIdArg },
+        run: async (args) => ({
+          programId: args.program_id,
+          enabled: await this.mediaChain.getBroadcast(args.program_id),
+        }),
+      }),
+      actionSpec({
+        name: 'program_set_broadcast',
+        title: 'Switch the broadcast of a program on or off',
+        description:
+          'The Broadcast switch of a program (program settings). On: the television chain renders the program and delivers its public feed within about 15 seconds, while it has a scene on air; it takes one of the renderer slots. Off: its chain is released and its public feed ends. Plan with dry_run, then confirm.',
+        permission: permissions.manage,
+        tier: 'A',
+        shape: { program_id: programIdArg, enabled: z.boolean() },
+        id: (args) => args.program_id,
+        load: (args) => this.mediaChain.getBroadcast(args.program_id),
+        plan: (args, current: boolean) => ({
+          summary: args.enabled
+            ? `Switches the broadcast of program ${args.program_id} on (it is ${current ? 'on' : 'off'} now): its television chain starts and its public feed goes out while it has a scene on air.`
+            : `Switches the broadcast of program ${args.program_id} off (it is ${current ? 'on' : 'off'} now): its television chain is released and its public feed ends.`,
+          affects: [
+            { kind: 'program', id: args.program_id, name: args.program_id },
+          ],
+          recoverable: true,
+        }),
+        run: async (args) => ({
+          programId: args.program_id,
+          enabled: await this.mediaChain.setBroadcast(args.program_id, {
+            enabled: args.enabled,
+          }),
+        }),
+      }),
     ];
   }
 }

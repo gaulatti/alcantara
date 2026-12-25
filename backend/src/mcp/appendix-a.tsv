@@ -215,3 +215,5 @@ renderer-keys	GET	/program/:programId/renderer-key	program.read	metadata	webrtc_
 renderer-keys	POST	/program/:programId/renderer-key/rotate	program.manage	rotate	webrtc_rotate_renderer_key	A
 program	GET	/program/:programId/media-chain	program.read	getMediaChain	program_get_media_chain	R
 program	PUT	/program/:programId/media-chain	program.manage	putMediaChain	program_set_media_chain	W
+program	GET	/program/:programId/broadcast	program.read	getBroadcast	program_get_broadcast	R
+program	PUT	/program/:programId/broadcast	program.manage	putBroadcast	program_set_broadcast	A

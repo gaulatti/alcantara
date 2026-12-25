@@ -16,6 +16,10 @@ function setup() {
   const mediaChain = {
     get: jest.fn().mockResolvedValue(stored),
     put: jest.fn((_programId: string, input: object) => Promise.resolve(input)),
+    getBroadcast: jest.fn().mockResolvedValue(false),
+    setBroadcast: jest.fn((_programId: string, input: { enabled: boolean }) =>
+      Promise.resolve(input.enabled),
+    ),
   };
   const specs = new MediaChainMcpTools(mediaChain as never).specs();
   const tool = (name: string) =>
@@ -34,13 +38,15 @@ const target = {
 };
 
 describe('MediaChainMcpTools (alcantara#946-2)', () => {
-  it('registers one read and one write, with the program permissions and tiers', () => {
+  it('registers the chain and the broadcast switch, with the program permissions and tiers', () => {
     const { tool, specs } = setup();
     expect(
       specs.map((spec) => [spec.name, spec.permission, spec.tier]),
     ).toEqual([
       ['program_get_media_chain', 'alcantara:program:read', 'R'],
       ['program_set_media_chain', 'alcantara:program:manage', 'W'],
+      ['program_get_broadcast', 'alcantara:program:read', 'R'],
+      ['program_set_broadcast', 'alcantara:program:manage', 'A'],
     ]);
     expect(tool('program_set_media_chain').description).toContain('dry_run');
   });
@@ -162,5 +168,27 @@ describe('MediaChainMcpTools (alcantara#946-2)', () => {
         .success,
     ).toBe(false);
     expect(shape.render_service.safeParse('copacabana').success).toBe(false);
+  });
+
+  it('reads and switches the broadcast of a program, planning before it writes', async () => {
+    const { mediaChain, tool } = setup();
+    expect(
+      await tool('program_get_broadcast').run({ program_id: 'main' }, ctx),
+    ).toMatchObject({ result: { programId: 'main', enabled: false } });
+    const plan = await tool('program_set_broadcast').dryRun(
+      { program_id: 'main', enabled: true },
+      ctx,
+    );
+    expect(JSON.stringify(plan)).toContain('on (it is off now)');
+    expect(mediaChain.setBroadcast).not.toHaveBeenCalled();
+    expect(
+      await tool('program_set_broadcast').run(
+        { program_id: 'main', enabled: true },
+        ctx,
+      ),
+    ).toMatchObject({ result: { programId: 'main', enabled: true } });
+    expect(mediaChain.setBroadcast).toHaveBeenCalledWith('main', {
+      enabled: true,
+    });
   });
 });
