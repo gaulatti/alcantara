@@ -1332,9 +1332,11 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     let streamTickAt = Date.now();
     const reporter = createProgramLevelReporter({
       read: () => {
-        const song = songOutput.read(programId);
+        const ownSong = songOutput.read(programId);
         // The bus reads every channel after its fader; without one, instants and the scene instant have no meter.
         const outputLevels = getProgramAudioOutput(programId)?.getLevels();
+        // A simulcast plays the radio on the song channel with no song of the page's own: its meter is the channel's.
+        const song = simulcasting ? (outputLevels?.channels.song ?? ownSong) : ownSong;
         const instant = outputLevels?.channels.instants ?? { rms: 0, peak: 0 };
         const sceneInstantSignal = outputLevels?.channels.sceneInstant ?? { rms: 0, peak: 0 };
         const streamVu = streamSourceId && externalShownOnProgram(programRoutes, streamSourceId)
@@ -1374,7 +1376,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
       streamTelemetry?.stop();
       songOutput.stop();
     };
-  }, [confidenceMode, programId, Boolean(state), streamSourceId, programRoutes, resolvedStreamChannelGain]);
+  }, [confidenceMode, programId, Boolean(state), streamSourceId, programRoutes, resolvedStreamChannelGain, simulcasting]);
 
   useEffect(() => {
     for (const [audio, runtime] of activeInstantAudiosRef.current) {
