@@ -51,32 +51,65 @@ export interface PublicOutputGuest {
   sourceMuted: boolean;
 }
 
-/** The guest slot the scene draws, or null when it draws no guest. */
-export function sceneGuestSlot(
+/** A scene shows up to this many guests together. */
+export const SCENE_GUEST_SLOTS_MAX = 6;
+
+/**
+ * The guest slots the scene draws, in the order they are laid out; empty when it draws no guest. A scene shows
+ * several guests together when its guest component carries `slotNumbers` (distinct slots, 1 to 6); otherwise it
+ * shows the one in `slotNumber`, read as the pages that draw it read it: anything but 1 to 6 is slot 1.
+ */
+export function sceneGuestSlots(
   scene: PublicOutputProgram['activeScene'],
-): number | null {
+): number[] {
   const components = scene?.layout.componentType
     .split(',')
     .map((component) => component.trim());
-  if (!components?.includes('webrtc-guest')) return null;
-  let slot: unknown;
+  if (!components?.includes('webrtc-guest')) return [];
+  let props: { slotNumber?: unknown; slotNumbers?: unknown } | undefined;
   try {
     const metadata = JSON.parse(scene!.metadata ?? '{}') as Record<
       string,
-      { slotNumber?: unknown } | undefined
+      { slotNumber?: unknown; slotNumbers?: unknown } | undefined
     > | null;
-    slot = metadata?.['webrtc-guest']?.slotNumber;
+    props = metadata?.['webrtc-guest'];
   } catch {
-    slot = undefined;
+    props = undefined;
   }
-  // As the pages that draw it read it: anything but 1 to 6 is slot 1.
-  return typeof slot === 'number' && slot >= 1 && slot <= 6 ? slot : 1;
+  const together = guestSlotList(props?.slotNumbers);
+  if (together.length) return together;
+  const slot = props?.slotNumber;
+  return [typeof slot === 'number' && slot >= 1 && slot <= 6 ? slot : 1];
+}
+
+/** `slotNumbers` as stored: the distinct whole slots from 1 to 6, in order; anything else is dropped. */
+export function guestSlotList(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  const slots: number[] = [];
+  for (const slot of value) {
+    if (
+      typeof slot === 'number' &&
+      Number.isInteger(slot) &&
+      slot >= 1 &&
+      slot <= 6 &&
+      !slots.includes(slot)
+    )
+      slots.push(slot);
+  }
+  return slots.slice(0, SCENE_GUEST_SLOTS_MAX);
+}
+
+/** The first guest slot the scene draws, or null when it draws no guest. */
+export function sceneGuestSlot(
+  scene: PublicOutputProgram['activeScene'],
+): number | null {
+  return sceneGuestSlots(scene)[0] ?? null;
 }
 
 /**
  * What is on Program, and so all that may be forwarded to the public output.
  * Nothing while faded to black. A guest needs every one of these: the scene on
- * air (never the staged one) draws their slot, they are cued live, and the
+ * air (never the staged one) draws their slot (one of several when it shows guests together), they are cued live, and the
  * slot's Program route and the studio's mute allow the track. An external
  * source needs its own Program route, which only TAKE turns on; Preview never
  * counts.
@@ -92,11 +125,11 @@ export function publicOutputSlots(
 ): PublicOutputSlot[] {
   if (program.fadeToBlack) return [];
   const slots: PublicOutputSlot[] = [];
-  const slotNumber = sceneGuestSlot(program.activeScene);
-  const guest = guests.find(
-    (candidate) => candidate.onAir && candidate.slotNumber === slotNumber,
-  );
-  if (guest) {
+  for (const slotNumber of sceneGuestSlots(program.activeScene)) {
+    const guest = guests.find(
+      (candidate) => candidate.onAir && candidate.slotNumber === slotNumber,
+    );
+    if (!guest) continue;
     const route = routes.find(
       (candidate) => candidate.sourceKey === `guest:${guest.slotNumber}`,
     );

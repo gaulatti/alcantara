@@ -5,6 +5,7 @@ import {
 import { isDeployCandidate } from '../config/deploy-candidate';
 import type { SourceKey } from '../routes/routes.contract';
 import { TAKE_GATE, type TakeGate } from '../routes/take-gate';
+import { guestSlotList } from '../webrtc/public-output';
 import {
   heldRouteOf,
   releaseHeldRoute,
@@ -3520,16 +3521,22 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
         metadata = {};
       }
       const props = metadata['webrtc-guest'] as
-        | { slotNumber?: unknown }
+        | { slotNumber?: unknown; slotNumbers?: unknown }
         | undefined;
-      const slot = Number(props?.slotNumber);
-      if (!Number.isInteger(slot) || slot < 1 || slot > 6) {
-        throw new ConflictException({
-          message:
-            "The scene's guest slot is not set; set a slot before taking the scene",
-        });
+      // Guests shown together: every one of them goes on Program, so every one must be ready.
+      const together = guestSlotList(props?.slotNumbers);
+      if (together.length) {
+        for (const slot of together) keys.push(`guest:${slot}`);
+      } else {
+        const slot = Number(props?.slotNumber);
+        if (!Number.isInteger(slot) || slot < 1 || slot > 6) {
+          throw new ConflictException({
+            message:
+              "The scene's guest slot is not set; set a slot before taking the scene",
+          });
+        }
+        keys.push(`guest:${slot}`);
       }
-      keys.push(`guest:${slot}`);
     }
     if (scene.externalSourceId) keys.push(`external:${scene.externalSourceId}`);
     return keys;

@@ -53,6 +53,17 @@ describe('scene TAKE sources (#900)', () => {
     ).toEqual(['guest:3']);
   });
 
+  it('guests shown together are each a source, so each must be ready', () => {
+    const { instance } = service();
+    expect(
+      instance.sceneTakeSources(
+        scene('webrtc-guest', {
+          'webrtc-guest': { slotNumber: 2, slotNumbers: [2, 5, 1] },
+        }),
+      ),
+    ).toEqual(['guest:2', 'guest:5', 'guest:1']);
+  });
+
   it('an external source is its external:<id> source', () => {
     const { instance } = service();
     expect(instance.sceneTakeSources(scene('chyron', null, UUID))).toEqual([

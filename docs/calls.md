@@ -181,16 +181,26 @@ A source's Preview and Program route lives outside scenes ([#899](https://github
 Each guest card on a television show has one control, **Put on air**. One click puts that guest on Program, full frame;
 **Take off air** removes them. No scene or layout has to be built first.
 
+Up to six guests go on together. Put on air on a second card adds that guest beside the first, on a third and fourth
+makes a 2 x 2, on a fifth and sixth a 3 x 2; Take off air on any card removes that guest alone and the others close up.
+Start with one and add, or take them off one by one down to one alone. Every change is animated (the guest who joins
+fades in, the one who leaves fades out, the others glide to their places) and nobody who stays is reconnected. The
+layout and its motion belong to the brand package (`WebrtcGuestsTogether` in Giorgia and in Brokaw).
+
 - Underneath is an ordinary scene per show and slot (`Guest N full frame (<show>)`, layout `Guest full frame (built in)`),
   created and assigned to the show the first time, then taken with the same TAKE and readiness gate as any scene: the
   guest must be connected and sending video.
 - Taking them off returns to the scene that was on before (however the guest scene was taken), or goes off air if
   nothing was on. It never cuts to black on a failure: if that scene is gone or not ready, or Program changed while you
-  pressed, Program is left as it is and the card says why. Putting a second guest on replaces the first and keeps the
-  same return point.
+  pressed, Program is left as it is and the card says why. A guest who joins must pass the same gate (connected, sending
+  video) or is not added; the return point stays the scene that was on before the first guest. The last guest taken
+  off returns there.
 - If a route held the guest's picture off Program, Put on air turns it on, and Take off air puts the route back as it
   was. Audio moves with it only where that route has audio-follows-video on; otherwise audio routing is unchanged.
-- A guest carried by a scene you composed is shown as on air; take another scene to remove them.
+- A guest carried by a scene you composed is shown as on air; take another scene to remove them. A composed scene
+  shows several guests together when its WebRTC Guest Slot component ticks them ("Show several guests together"):
+  stored as `slotNumbers`, in order, with `slotNumber` still the first. Each is a source of the scene, so each must be
+  ready for it to take.
 - Radio is not affected: a radio show has no such control and cues guests live as before.
 - Metric: `alcantara_guest_on_air_total{action,result}`, where action is `put_on` or `take_off` and result is `success`,
   `refused` or `failed`.

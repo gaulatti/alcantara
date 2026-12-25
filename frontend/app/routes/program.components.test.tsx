@@ -1263,9 +1263,19 @@ describe("the remaining settings of the components", () => {
 describe("per-source routes on the Program output", () => {
   const guestScene = () =>
     sceneOf(["webrtc-guest"], { "webrtc-guest": { slotNumber: 3 } });
-  const wrapper = () =>
-    view.container.querySelector('[data-stub="WebrtcGuestSource"]')
-      ?.parentElement as HTMLElement;
+  // A guest sits in its box of the package's guest layout; an external source in its own wrapper.
+  const wrapper = () => {
+    const source = view.container.querySelector('[data-stub="WebrtcGuestSource"]');
+    return (source?.closest("[data-guest-slot]") ?? source?.parentElement) as HTMLElement;
+  };
+  it("draws every guest a scene shows together, each in its own box", async () => {
+    await show(sceneOf(["webrtc-guest"], { "webrtc-guest": { slotNumber: 3, slotNumbers: [3, 1, 5] } }));
+    const boxes = [...view.container.querySelectorAll<HTMLElement>("[data-guest-slot]")];
+    expect(boxes.map((box) => box.dataset.guestSlot)).toEqual(["3", "1", "5"]);
+    expect(boxes.every((box) => box.querySelector('[data-stub="WebrtcGuestSource"]'))).toBe(true);
+    expect(view.container.querySelector("[data-guest-count]")?.getAttribute("data-guest-count")).toBe("3");
+  });
+
   const serveRoutes = (answer: () => Response) =>
     controlServer({
       "GET /program/main/audio-bus": () =>

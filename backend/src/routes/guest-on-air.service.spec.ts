@@ -51,8 +51,9 @@ function harness(
   let nextId = 100;
   const sceneApi = {
     update: jest.fn(({ where, data }) => {
-      Object.assign(scenes.find((s) => s.id === where.id)!, data);
-      return Promise.resolve();
+      const updated = scenes.find((s) => s.id === where.id)!;
+      Object.assign(updated, data);
+      return Promise.resolve(updated);
     }),
     create: jest.fn(({ data }) => {
       const layout = layouts.find((l) => l.id === data.layoutId)!;
@@ -86,6 +87,7 @@ function harness(
             ? null
             : {
                 type: options.type ?? 'tv',
+                activeSceneId: active,
                 activeScene: scenes.find((s) => s.id === active) ?? null,
                 scenes: scenes.map((scene) => ({ scene })),
               },
@@ -128,6 +130,7 @@ function harness(
     }),
     addSceneToProgram: jest.fn(() => Promise.resolve()),
     onRouteReleased: jest.fn(),
+    broadcastUpdate: jest.fn(),
   };
   const routes = {
     showPicture: jest.fn(() =>
@@ -141,14 +144,23 @@ function harness(
     announceRoute: jest.fn(() => Promise.resolve()),
   };
   const metrics = { recordGuestOnAir: jest.fn() };
+  const gate = {
+    check: jest.fn((_programId: string, keys: string[]) =>
+      Promise.resolve(
+        keys.map((sourceKey) => ({ sourceKey, ready: true }) as never),
+      ),
+    ),
+  };
   const service = new GuestOnAirService(
     prisma as unknown as PrismaService,
     programs as unknown as ProgramService,
     routes as unknown as RoutesService,
     metrics as unknown as ManagedMetricsService,
+    gate,
   );
   return {
     service,
+    gate,
     programs,
     routes,
     metrics,
@@ -179,6 +191,7 @@ describe('a guest card: put on air and take off air', () => {
     expect(JSON.parse(built.metadata!)).toEqual({
       'webrtc-guest': {
         slotNumber: 2,
+        slotNumbers: [2],
         objectFit: 'cover',
         showStatus: false,
       },
@@ -186,6 +199,8 @@ describe('a guest card: put on air and take off air', () => {
         programId: 'main',
         slot: 2,
         previousSceneId: 1,
+        route: null,
+        addedRoutes: {},
       },
     });
     expect(h.programs.addSceneToProgram).toHaveBeenCalledWith(built.id, 'main');
@@ -260,14 +275,79 @@ describe('a guest card: put on air and take off air', () => {
     expect(h.programs.takeProgramOffAir).not.toHaveBeenCalled();
   });
 
-  it('reuses the slot scene, and a second guest keeps the first return point', async () => {
+  it('adds a second guest beside the first, and takes either off alone', async () => {
+    const h = harness({ scenes: [row(1)], active: 1 });
+    await h.service.set('main', 1, on);
+    const guestScene = h.active();
+    const both = await h.service.set('main', 2, on);
+    // The second guest joins the scene on air: no new scene, no TAKE, and the pages are told.
+    expect(h.active()).toBe(guestScene);
+    expect(h.programs.activateScene).toHaveBeenCalledTimes(1);
+    expect(h.sceneApi.create).toHaveBeenCalledTimes(1);
+    expect(both.guests.map((guest) => guest.slot)).toEqual([1, 2]);
+    expect(h.gate.check).toHaveBeenCalledWith('main', ['guest:2'], {
+      requireVideo: true,
+    });
+    expect(h.programs.broadcastUpdate).toHaveBeenLastCalledWith(
+      'main',
+      expect.objectContaining({ type: 'scene_update', programId: 'main' }),
+    );
+    // The first leaves; the second stays on, alone.
+    const one = await h.service.set('main', 1, off);
+    expect(h.active()).toBe(guestScene);
+    expect(one.guests.map((guest) => guest.slot)).toEqual([2]);
+    // The last one off returns to what was on before the first.
+    await h.service.set('main', 2, off);
+    expect(h.active()).toBe(1);
+  });
+
+  it('shows up to six guests together, in the order they were put on', async () => {
+    const h = harness();
+    for (const slot of [3, 1, 4, 2, 6, 5])
+      await h.service.set('main', slot, on);
+    const state = await h.service.get('main');
+    expect(state.guests.map((guest) => guest.slot)).toEqual([3, 1, 4, 2, 6, 5]);
+    expect(h.programs.activateScene).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not add a guest who is not ready, and leaves Program as it was', async () => {
+    const h = harness();
+    await h.service.set('main', 1, on);
+    h.gate.check.mockResolvedValueOnce([
+      { sourceKey: 'guest:2', ready: false, reason: 'no video' } as never,
+    ]);
+    await expect(h.service.set('main', 2, on)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect((await h.service.get('main')).guests.map((g) => g.slot)).toEqual([
+      1,
+    ]);
+    expect(h.routes.showPicture).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts back the route it turned on for a guest who joined, when they leave', async () => {
+    const h = harness();
+    await h.service.set('main', 1, on);
+    const held = { programVideo: false, programAudio: false };
+    h.routes.showPicture.mockResolvedValueOnce(held);
+    await h.service.set('main', 2, on);
+    await h.service.set('main', 2, off);
+    expect(h.routes.restoreProgram).toHaveBeenCalledWith(
+      'main',
+      'guest:2',
+      held,
+    );
+    expect(h.routes.announceRoute).toHaveBeenCalledWith('main', 'guest:2');
+  });
+
+  it('puts a guest on alone again after they shared the picture', async () => {
     const h = harness({ scenes: [row(1)], active: 1 });
     await h.service.set('main', 1, on);
     await h.service.set('main', 2, on);
-    await h.service.set('main', 2, off);
-    expect(h.active()).toBe(1);
-    await h.service.set('main', 1, on);
-    expect(h.sceneApi.create).toHaveBeenCalledTimes(2);
+    h.setActive(1);
+    const state = await h.service.set('main', 1, on);
+    expect(state.guests.map((guest) => guest.slot)).toEqual([1]);
+    expect(h.sceneApi.create).toHaveBeenCalledTimes(1);
     expect(h.layoutApi.create).toHaveBeenCalledTimes(1);
   });
 

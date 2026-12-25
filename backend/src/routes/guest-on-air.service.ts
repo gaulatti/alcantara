@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
   OnModuleInit,
@@ -9,10 +10,14 @@ import { ManagedMetricsService } from '../observability/managed-metrics.service'
 import { PrismaService } from '../prisma.service';
 import { ProgramService } from '../program/program.service';
 import { readProgramTeam } from '../tenancy/program-team';
-import { sceneGuestSlot } from '../webrtc/public-output';
+import {
+  SCENE_GUEST_SLOTS_MAX,
+  sceneGuestSlots,
+} from '../webrtc/public-output';
 import { forTeam } from '../tenancy/scoped-prisma';
 import { RoutesService, type ProgramFlags } from './routes.service';
 import type { SourceKey } from './routes.contract';
+import { TAKE_GATE, type TakeGate } from './take-gate';
 
 /** The component a guest scene draws, and the metadata key of the scenes built here. */
 const GUEST_COMPONENT = 'webrtc-guest';
@@ -25,6 +30,8 @@ interface BuiltInGuest {
   previousSceneId: number | null;
   /** The guest's Program route as Put on air found it, when it had to turn the picture on. */
   route: ProgramFlags | null;
+  /** The same, by slot, for each guest added beside the first while the scene was on air. */
+  addedRoutes: Record<string, ProgramFlags>;
 }
 
 export interface GuestOnAir {
@@ -79,6 +86,10 @@ function builtInOf(scene: { metadata: string | null }): BuiltInGuest | null {
           typeof value.route.programAudio === 'boolean'
             ? value.route
             : null,
+        addedRoutes:
+          value.addedRoutes && typeof value.addedRoutes === 'object'
+            ? value.addedRoutes
+            : {},
       }
     : null;
 }
@@ -92,8 +103,10 @@ function isNotReady(error: ConflictException): boolean {
 }
 
 /**
- * One control per guest: put them on Program full frame, or take them off, without building a scene by hand. Under it
- * is an ordinary scene per program and slot, created when missing, and the ordinary scene TAKE with its readiness gate.
+ * One control per guest: put them on Program, or take them off, without building a scene by hand. The first guest goes
+ * on full frame; each one put on after that joins those already on, and the picture is shared between them (up to
+ * six); taking one off leaves the rest. Under it is an ordinary scene per program and slot, created when missing, and
+ * the ordinary scene TAKE with its readiness gate; a guest who joins is checked by the same gate.
  * Audio moves only where the guest's route has audio-follows-video on. Television only: a radio program has no scenes.
  */
 @Injectable()
@@ -103,6 +116,7 @@ export class GuestOnAirService implements OnModuleInit {
     private readonly programs: ProgramService,
     private readonly routes: RoutesService,
     private readonly metrics: ManagedMetricsService,
+    @Inject(TAKE_GATE) private readonly gate: TakeGate,
   ) {}
 
   /** A scene change puts a held route back by itself; this tells the streams about it. */
@@ -112,23 +126,19 @@ export class GuestOnAirService implements OnModuleInit {
     );
   }
 
-  /** Which guest slot the scene on air carries, if any. */
+  /** Which guest slots the scene on air carries, if any. */
   async get(programIdValue: unknown): Promise<GuestOnAirState> {
     const { programId, active } = await this.read(programIdValue);
-    const slot = active ? sceneGuestSlot(active) : null;
     return {
       programId,
-      guests:
-        active && slot
-          ? [
-              {
-                slot,
-                builtIn: builtInOf(active)?.programId === programId,
-                sceneId: active.id,
-                sceneName: active.name,
-              },
-            ]
-          : [],
+      guests: active
+        ? sceneGuestSlots(active).map((slot) => ({
+            slot,
+            builtIn: builtInOf(active)?.programId === programId,
+            sceneId: active.id,
+            sceneName: active.name,
+          }))
+        : [],
     };
   }
 
@@ -164,18 +174,27 @@ export class GuestOnAirService implements OnModuleInit {
   private async putOn(programIdValue: unknown, slot: number): Promise<void> {
     const { programId, active, assigned } = await this.read(programIdValue);
     const sourceKey = `guest:${slot}` as SourceKey;
-    if (active && sceneGuestSlot(active) === slot) {
+    const onNow = active ? sceneGuestSlots(active) : [];
+    const activeBuilt = active ? builtInOf(active) : null;
+    if (active && onNow.includes(slot)) {
       const held = await this.routes.showPicture(programId, sourceKey);
       if (held) await this.routes.followVideoAudio(programId, sourceKey);
-      if (held && builtInOf(active)?.programId === programId)
-        await this.rememberRoute(programId, active, held);
+      if (held && activeBuilt?.programId === programId)
+        await this.rememberRoute(programId, active, held, slot);
       return;
     }
-    const scene =
+    // A guest scene built here is on air: this guest joins those already on it.
+    if (active && activeBuilt?.programId === programId) {
+      await this.join(programId, active, activeBuilt, onNow, slot);
+      return;
+    }
+    const found =
       assigned.find((row) => {
         const built = builtInOf(row);
         return built?.programId === programId && built.slot === slot;
       }) ?? (await this.create(programId, slot));
+    // It goes on air with this guest alone, whoever shared it the last time.
+    const scene = await this.writeSlots(programId, found, [slot], {});
     // The route first, so the scene never reaches air with its guest hidden. It shows nowhere until the TAKE.
     const held = await this.routes.showPicture(programId, sourceKey);
     try {
@@ -191,19 +210,138 @@ export class GuestOnAirService implements OnModuleInit {
     if (held) await this.routes.followVideoAudio(programId, sourceKey);
   }
 
+  /** Adds a guest beside those the built-in scene on air already shows: checked by the TAKE gate, then announced. */
+  private async join(
+    programId: string,
+    active: SceneRow,
+    built: BuiltInGuest,
+    onNow: number[],
+    slot: number,
+  ): Promise<void> {
+    if (onNow.length >= SCENE_GUEST_SLOTS_MAX)
+      throw new ConflictException({
+        message: `Program already shows ${SCENE_GUEST_SLOTS_MAX} guests. Take one off first.`,
+      });
+    const sourceKey = `guest:${slot}` as SourceKey;
+    const checks = await this.gate.check(programId, [sourceKey], {
+      requireVideo: true,
+    });
+    if (checks.some((check) => !check.ready))
+      throw new ConflictException({
+        message: 'Not every source is ready for TAKE',
+        checks,
+      });
+    await this.assertStillOnAir(programId, active.id);
+    const held = await this.routes.showPicture(programId, sourceKey);
+    try {
+      const scene = await this.writeSlots(programId, active, [...onNow, slot], {
+        ...built.addedRoutes,
+        ...(held ? { [slot]: held } : {}),
+      });
+      this.programs.broadcastUpdate(programId, {
+        type: 'scene_update',
+        programId,
+        scene,
+      });
+    } catch (error) {
+      if (held) await this.routes.restoreProgram(programId, sourceKey, held);
+      throw error;
+    }
+    if (held) await this.routes.followVideoAudio(programId, sourceKey);
+  }
+
+  /** Takes one guest off a built-in scene that shows several; the others stay as they are. */
+  private async leave(
+    programId: string,
+    active: SceneRow,
+    built: BuiltInGuest,
+    onNow: number[],
+    slot: number,
+  ): Promise<void> {
+    await this.assertStillOnAir(programId, active.id);
+    const { [String(slot)]: held, ...addedRoutes } = built.addedRoutes;
+    const scene = await this.writeSlots(
+      programId,
+      active,
+      onNow.filter((shown) => shown !== slot),
+      addedRoutes,
+    );
+    this.programs.broadcastUpdate(programId, {
+      type: 'scene_update',
+      programId,
+      scene,
+    });
+    const sourceKey = `guest:${slot}` as SourceKey;
+    if (held) {
+      await this.routes.restoreProgram(programId, sourceKey, held);
+      await this.routes.announceRoute(programId, sourceKey);
+    }
+  }
+
+  private async assertStillOnAir(
+    programId: string,
+    sceneId: number,
+  ): Promise<void> {
+    const state = await this.prisma.programState.findUnique({
+      where: { programId },
+      select: { activeSceneId: true },
+    });
+    if (state?.activeSceneId !== sceneId)
+      throw new ConflictException({
+        message: 'Program changed while you pressed: look again and retry',
+      });
+  }
+
+  /** Stores the guests a built-in scene shows, in order, and the routes Put on air turned on for those who joined. */
+  private async writeSlots(
+    programId: string,
+    scene: SceneRow,
+    slots: number[],
+    addedRoutes: Record<string, ProgramFlags>,
+  ): Promise<SceneRow> {
+    const metadata = metadataOf(scene);
+    const library = await this.library(programId);
+    return (await library.scene.update({
+      where: { id: scene.id },
+      data: {
+        metadata: JSON.stringify({
+          ...metadata,
+          [GUEST_COMPONENT]: {
+            ...(metadata[GUEST_COMPONENT] as object),
+            slotNumber: slots[0],
+            slotNumbers: slots,
+          },
+          [BUILT_IN]: { ...builtInOf(scene), addedRoutes },
+        }),
+      },
+      include: { layout: true },
+    })) as SceneRow;
+  }
+
   private async rememberRoute(
     programId: string,
     scene: SceneRow,
     route: ProgramFlags | null,
+    slot?: number,
   ): Promise<void> {
     const built = builtInOf(scene);
     const library = await this.library(programId);
+    // The scene's own guest keeps `route`, which leaving the scene puts back; a guest who joined is kept by slot.
+    const own = slot === undefined || slot === built?.slot;
     await library.scene.update({
       where: { id: scene.id },
       data: {
         metadata: JSON.stringify({
           ...metadataOf(scene),
-          [BUILT_IN]: { ...built, route },
+          [BUILT_IN]: own
+            ? { ...built, route }
+            : {
+                ...built,
+                addedRoutes: {
+                  ...built?.addedRoutes,
+                  ...(route ? { [slot]: route } : {}),
+                },
+              },
         }),
       },
     });
@@ -215,7 +353,8 @@ export class GuestOnAirService implements OnModuleInit {
    */
   private async takeOff(programIdValue: unknown, slot: number): Promise<void> {
     const { programId, active, assigned } = await this.read(programIdValue);
-    if (!active || sceneGuestSlot(active) !== slot)
+    const onNow = active ? sceneGuestSlots(active) : [];
+    if (!active || !onNow.includes(slot))
       throw new ConflictException({
         message:
           'This guest is no longer on Program: someone else changed it. Nothing was done.',
@@ -225,6 +364,11 @@ export class GuestOnAirService implements OnModuleInit {
       throw new ConflictException({
         message: `This guest is on air through the scene "${active.name}". Take another scene to remove them.`,
       });
+    // Others stay on: only this guest leaves the picture.
+    if (onNow.length > 1) {
+      await this.leave(programId, active, built, onNow, slot);
+      return;
+    }
     const expected = { activeSceneId: active.id };
     if (built.previousSceneId === null) {
       await this.programs.takeProgramOffAir(programId, expected);

@@ -91,7 +91,9 @@ describe('program_get_output (#908)', () => {
       name: 'Guest scene',
       components: ['webrtc-guest', 'modoitaliano-giorgia-chyron'],
       guestSlot: 1,
+      guestSlots: [1],
     });
+    expect(result.guests).toEqual([result.guest]);
     expect(result.onProgram).toEqual([
       { sourceKey: 'guest:1', video: true, audio: true },
     ]);

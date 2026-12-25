@@ -7,6 +7,7 @@ import { RoomServiceClient } from 'livekit-server-sdk';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
 import {
   publicOutputSlots,
+  sceneGuestSlots,
   type PublicOutputGuest,
   type PublicOutputProgram,
 } from './public-output';
@@ -55,6 +56,30 @@ describe('what the public output may carry', () => {
     expect(publicOutputSlots(program(), [guest(1), guest(2)], [])).toEqual(
       onProgram,
     );
+  });
+
+  it('carries every guest a scene shows together, each by its own cue and route', () => {
+    const together = {
+      metadata: JSON.stringify({
+        'webrtc-guest': { slotNumber: 3, slotNumbers: [3, 1, 4, 4, 9, 'x'] },
+      }),
+      layout: { componentType: 'webrtc-guest' },
+    };
+    expect(sceneGuestSlots(together)).toEqual([3, 1, 4]);
+    const slots = publicOutputSlots(
+      program({ activeScene: together }),
+      [guest(1), guest(2), guest(3), guest(4, { onAir: false })],
+      [{ sourceKey: 'guest:1', programVideo: true, programAudio: false }],
+    );
+    expect(
+      slots.map((slot) => [slot.slotNumber, slot.video, slot.audio]),
+    ).toEqual([
+      [3, true, true],
+      [1, true, false],
+    ]);
+    // A scene without a list shows the one slot, as before.
+    expect(sceneGuestSlots(scene(2))).toEqual([2]);
+    expect(sceneGuestSlots(scene(2, 'chyron'))).toEqual([]);
   });
 
   it('never carries a guest who is only in Preview', () => {

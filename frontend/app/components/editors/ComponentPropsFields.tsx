@@ -1,3 +1,4 @@
+import { guestSlotList } from '../../utils/guestSlots';
 import { useMemo } from 'react';
 import { Field, Checkbox, Input, Select, Textarea } from '@gaulatti/bleecker';
 import { getTimezonesSortedByOffset, getTimezoneOptionLabel, withTimezoneOption } from '../../utils/timezones';
@@ -208,6 +209,27 @@ export function ComponentPropsFields({
             />
             Show offline state
           </label>
+          <fieldset className='sm:col-span-3 text-sm text-text-primary'>
+            <legend className='mb-1 block text-xs text-text-secondary'>Show several guests together (up to six share the picture)</legend>
+            <div className='flex flex-wrap gap-x-4 gap-y-1'>
+              {Array.from({ length: 6 }, (_, index) => index + 1).map((slot) => {
+                const together = guestSlotList(props.slotNumbers);
+                return (
+                  <label key={slot} className='flex items-center gap-2'>
+                    <Checkbox
+                      checked={together.includes(slot)}
+                      onChange={(event) => {
+                        const next = event.target.checked ? [...together, slot] : together.filter((shown) => shown !== slot);
+                        updateProp(componentType, 'slotNumbers', next);
+                      }}
+                    />
+                    Guest {slot}
+                  </label>
+                );
+              })}
+            </div>
+            <p className='mt-1 text-xs text-text-secondary'>None ticked: the scene shows the one slot above. Every guest ticked must be connected with video for the scene to take.</p>
+          </fieldset>
           <p className='sm:col-span-3 text-xs text-text-secondary'>
             Layouts stay bound to this generic slot. Assign or replace a guest from the Calls console without rebuilding the composition.
           </p>

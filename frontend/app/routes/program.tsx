@@ -66,6 +66,7 @@ import { getProgramAudioOutput, registerProgramAudioOutput, type ProgramAudioAtt
 import { createProgramOutputBus, type ProgramOutputBus } from '../utils/programOutputBus';
 import { createProgramLevelReporter, createProgramStreamTelemetry, type ProgramReportedLevel } from '../utils/programLevelReporter';
 import { streamWidgetAudioProps } from '../utils/streamWidgetAudioProps';
+import { sceneGuestSlots } from '../utils/guestSlots';
 
 import {
   VU_ATTACK_MS,
@@ -1804,31 +1805,36 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                   />
                 );
               case 'webrtc-guest': {
-                const routedOff = Boolean(options?.routeGuests) && !guestShownOnProgram(programRoutes, props.slotNumber);
-                const silenced = Boolean(options?.routeGuests) && !guestHeardOnProgram(programRoutes, props.slotNumber);
+                // One guest fills the component; several share it, and every change of who is on is animated.
+                // The layout and its motion are the brand package's (Giorgia, or Brokaw on Fifth Bell).
+                const { WebrtcGuestsTogether: GuestsTogether } = programWidgets(programBrand(programId));
                 return (
-                  <div
+                  <GuestsTogether
                     key={componentType}
-                    className='h-full w-full'
-                    data-route-hidden={routedOff ? 'true' : undefined}
-                    style={routedOff ? { visibility: 'hidden' } : undefined}
-                  >
-                    <WebrtcGuestSource
-                      programId={programId}
-                      slotNumber={props.slotNumber}
-                      objectFit={props.objectFit}
-                      showStatus={props.showStatus}
-                      suppressAudio={suppressGuestAudio}
-                      pan={programPan(programPans, 'guest', props.slotNumber)}
-                      {...streamWidgetAudioProps({
-                        audioOutput: getProgramAudioOutput(programId),
-                        packageMarker: (programWidgets(programBrand(programId)) as { programAudioOutputPort?: unknown }).programAudioOutputPort,
-                        muted: Boolean(options?.forceStreamMuted) || silenced,
-                        busMuted: routedOff,
-                        channelGain: resolvedStreamMasterVolume
-                      })}
-                    />
-                  </div>
+                    slots={sceneGuestSlots(props)}
+                    hidden={(slotNumber) => Boolean(options?.routeGuests) && !guestShownOnProgram(programRoutes, slotNumber)}
+                    renderGuest={(slotNumber) => {
+                      const routedOff = Boolean(options?.routeGuests) && !guestShownOnProgram(programRoutes, slotNumber);
+                      const silenced = Boolean(options?.routeGuests) && !guestHeardOnProgram(programRoutes, slotNumber);
+                      return (
+                        <WebrtcGuestSource
+                          programId={programId}
+                          slotNumber={slotNumber}
+                          objectFit={props.objectFit}
+                          showStatus={props.showStatus}
+                          suppressAudio={suppressGuestAudio}
+                          pan={programPan(programPans, 'guest', slotNumber)}
+                          {...streamWidgetAudioProps({
+                            audioOutput: getProgramAudioOutput(programId),
+                            packageMarker: (programWidgets(programBrand(programId)) as { programAudioOutputPort?: unknown }).programAudioOutputPort,
+                            muted: Boolean(options?.forceStreamMuted) || silenced,
+                            busMuted: routedOff,
+                            channelGain: resolvedStreamMasterVolume
+                          })}
+                        />
+                      );
+                    }}
+                  />
                 );
               }
               case 'scoreboard':

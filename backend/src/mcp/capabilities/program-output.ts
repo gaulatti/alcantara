@@ -7,7 +7,7 @@ import { ALCANTARA_PERMISSIONS } from '../../auth/permissions';
 import { PrismaService } from '../../prisma.service';
 import {
   publicOutputSlots,
-  sceneGuestSlot,
+  sceneGuestSlots,
   type PublicOutputSlot,
 } from '../../webrtc/public-output';
 import { guestCueState, WebrtcService } from '../../webrtc/webrtc.service';
@@ -57,6 +57,8 @@ export interface ProgramOutput {
     name: string;
     components: string[];
     guestSlot: number | null;
+    /** Every guest slot the scene draws, in the order they share the picture; one entry unless it shows guests together. */
+    guestSlots: number[];
   } | null;
   /**
    * What may be forwarded to Program now, from the same rule as the public output (publicOutputSlots): the scene's
@@ -77,6 +79,8 @@ export interface ProgramOutput {
     rendering: boolean;
     reason: NotRenderingReason | null;
   } | null;
+  /** Each guest the scene draws, in the order they share the picture; `guest` is the first. */
+  guests: NonNullable<ProgramOutput['guest']>[];
   /** ok, or unavailable when the calls server did not answer (connection and tracks are then unknown). */
   calls: 'ok' | 'unavailable';
 }
@@ -110,7 +114,7 @@ export class ProgramOutputMcpTools {
         name: 'program_get_output',
         title: 'Read what Program is rendering',
         description:
-          "For a television program: fade to black; the scene on air (id, name, components, the guest slot it draws); onProgram, every source that may be forwarded to Program now (the scene's guest when cued live, by its route and the studio mute; each external source by its own Program route), by the same rule as the public output; and the scene's guest with connection, cue, whether video and audio are live, rendering (true when Program shows their picture now) and, when not, the first reason why. calls is unavailable when the calls server did not answer. Read-only.",
+          "For a television program: fade to black; the scene on air (id, name, components, the guest slots it draws: guestSlots, several when it shows guests together, and guestSlot, the first); onProgram, every source that may be forwarded to Program now (the scene's guest when cued live, by its route and the studio mute; each external source by its own Program route), by the same rule as the public output; and guests, each guest of the scene (guest is the first) with connection, cue, whether video and audio are live, rendering (true when Program shows their picture now) and, when not, the first reason why. calls is unavailable when the calls server did not answer. Read-only.",
         permission: permissions.read,
         shape: { program_id: programIdArg },
         run: (args) => this.output(args.program_id),
@@ -185,7 +189,8 @@ export class ProgramOutputMcpTools {
       routes,
     );
 
-    const guestSlot = active ? sceneGuestSlot(active) : null;
+    const guestSlots = active ? sceneGuestSlots(active) : [];
+    const guestSlot = guestSlots[0] ?? null;
     const components = active
       ? active.layout.componentType
           .split(',')
@@ -197,7 +202,13 @@ export class ProgramOutputMcpTools {
       programId,
       fadeToBlack,
       scene: active
-        ? { id: active.id, name: active.name, components, guestSlot }
+        ? {
+            id: active.id,
+            name: active.name,
+            components,
+            guestSlot,
+            guestSlots,
+          }
         : null,
       onProgram: slots.map((slot) => ({
         sourceKey:
@@ -215,6 +226,13 @@ export class ProgramOutputMcpTools {
               fadeToBlack,
               inRoom,
             }),
+      guests: guestSlots.map((slot) =>
+        this.sceneGuest(slot, invitations, slots, routes, {
+          calls,
+          fadeToBlack,
+          inRoom,
+        }),
+      ),
       calls,
     };
   }
