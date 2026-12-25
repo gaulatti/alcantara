@@ -407,12 +407,14 @@ export const RENDERER_AUTH_ENDPOINTS = [
   'on_air',
   'audio_meter',
   'countdown_complete',
+  'simulcast_audio',
 ] as const;
 export type RendererAuthEndpoint = (typeof RENDERER_AUTH_ENDPOINTS)[number];
 /** The program writes a renderer page makes. */
 export const RENDERER_WRITE_ENDPOINTS = [
   'audio_meter',
   'countdown_complete',
+  'simulcast_audio',
 ] as const;
 export type RendererWriteEndpoint = (typeof RENDERER_WRITE_ENDPOINTS)[number];
 /**

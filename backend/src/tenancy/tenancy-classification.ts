@@ -55,6 +55,7 @@ export const TENANCY_CLASSIFICATION: Readonly<Record<string, TenancyClass>> = {
   ProgramState: program,
   // Owned through the Program row (its team), gaulatti/alcantara#335.
   ProgramBranding: childOf('Program'),
+  ProgramSimulcast: childOf('Program'),
   BroadcastDestinationSelection: program,
   BroadcastDestinationCommand: program,
   BroadcastDestinationRuntime: program,

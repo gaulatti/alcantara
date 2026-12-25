@@ -1051,6 +1051,30 @@
   },
   {
     "method": "GET",
+    "path": "/program/:programId/simulcast",
+    "public": false,
+    "permission": "alcantara:program:read"
+  },
+  {
+    "method": "PUT",
+    "path": "/program/:programId/simulcast",
+    "public": false,
+    "permission": "alcantara:program:manage"
+  },
+  {
+    "method": "POST",
+    "path": "/program/:programId/simulcast/audio",
+    "public": true,
+    "permission": "alcantara:program:read"
+  },
+  {
+    "method": "GET",
+    "path": "/program/:programId/simulcast/live",
+    "public": true,
+    "permission": "alcantara:program:read"
+  },
+  {
+    "method": "GET",
     "path": "/program/:programId/slate",
     "public": false,
     "permission": "alcantara:program:read"

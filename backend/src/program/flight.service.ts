@@ -349,6 +349,7 @@ interface RunningManualSequence {
 @Injectable()
 export class FlightService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(FlightService.name);
+  private startCheck: ((programId: string) => void) | null = null;
   private readonly runtimes = new Map<string, FlightRuntimeState>();
   /** Programs whose engine is unavailable now, as handleEngineAvailability reports it. */
   private readonly enginesDown = new Set<string>();
@@ -2017,6 +2018,21 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
     return this.startAt(programId, 0);
   }
 
+  /** Asked before a rundown starts; it throws to refuse (a simulcast program takes its cues from the radio). */
+  refuseStartWhen(check: (programId: string) => void): void {
+    this.startCheck = check;
+  }
+
+  /** Runs one scene cue outside a rundown: a take, or a change to a scene. The simulcast cues scenes with it. */
+  async runSceneCue(programId: string, cue: FlightCue): Promise<void> {
+    if (cue.kind !== 'scene' && cue.kind !== 'sceneUpdate') return;
+    // No use tag: nothing remembers the scene before it, since no rundown will ask for it back.
+    await this.executeCue(programId, {
+      ...cue,
+      recipeUse: undefined,
+    } as FlightCue);
+  }
+
   /**
    * Plays the active rundown from one cue at once, in any order: an operator on air fires the
    * announcement that just happened. Not running, it starts there; running, it jumps there. The run
@@ -2071,6 +2087,7 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
     startIndex: number,
   ): Promise<{ ok: boolean }> {
     const normalizedProgramId = this.normalizeProgramId(programId);
+    this.startCheck?.(normalizedProgramId);
     const state = await this.getProgramStateRecord(normalizedProgramId);
 
     if (!state.activeFlightSequenceId) {

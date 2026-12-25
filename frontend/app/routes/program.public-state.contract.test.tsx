@@ -94,6 +94,7 @@ vi.mock("../components/RelojDigitalLoopClock", async () => ({
 }));
 vi.mock("../components/ModoItalianoProgramRow", async () => ({
   ModoItalianoProgramRow: await hoisted.standIn("ModoItalianoProgramRow"),
+  fakeSongSequence: () => null,
 }));
 
 import ProgramRoute from "./program";

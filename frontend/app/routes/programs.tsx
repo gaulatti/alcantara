@@ -9,6 +9,7 @@ import { useGlobalProgramId } from '../utils/globalProgram';
 import { hasProgramCapability, resolveProgramOutputUrl, type ProgramTemplateManifest } from '../utils/programTemplate';
 import { AppPage } from '../components/AppPage';
 import { BroadcastToggle } from '../components/BroadcastToggle';
+import { SimulcastSettings } from '../components/SimulcastSettings';
 import { RendererKeyPanel } from '../components/RendererKeyPanel';
 import { RenameFillerNotice } from '../components/RenameFillerNotice';
 
@@ -586,6 +587,12 @@ export default function ProgramsAdmin() {
                           </div>
                         ) : null}
                         {program.type !== 'radio' ? <BroadcastToggle programId={program.programId} /> : null}
+                        {program.type !== 'radio' ? (
+                          <SimulcastSettings
+                            programId={program.programId}
+                            radios={programs.filter((entry) => entry.programId !== program.programId && (entry.type === 'radio' || entry.type === 'both')).map((entry) => entry.programId)}
+                          />
+                        ) : null}
 
                       </div>
                       <div className='flex items-start gap-2'>

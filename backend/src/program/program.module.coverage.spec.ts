@@ -27,6 +27,11 @@ import { DaypartMcpTools } from '../mcp/capabilities/dayparts';
 import { RecipesController } from './recipes.controller';
 import { RecipesService } from './recipes.service';
 import { RadioService } from '../radio/radio.service';
+import { RadioMonitorService } from '../radio/radio-monitor.service';
+import { SongExecutionEngine } from '../radio/song-execution.engine';
+import { SimulcastMcpTools } from '../mcp/capabilities/simulcast';
+import { SimulcastController } from './simulcast.controller';
+import { SimulcastService } from './simulcast.service';
 import { ARTIST_LABEL_LOOKUP } from './artist-label-lookup';
 import { OperatorChangeModule } from '../operator-change/operator-change.module';
 import { ArtistLabelsModule } from '../artist-labels/artist-labels.module';
@@ -68,11 +73,13 @@ class PompeiiStubModule {}
 })
 class MetricsStubModule {}
 
-// The radio service is global in the application; the flight MCP tools judge playout on it.
+// The radio services are global in the application: the flight MCP tools judge playout on them, the simulcast follows them.
 @Global()
 @Module({
-  providers: [{ provide: RadioService, useValue: {} }],
-  exports: [RadioService],
+  providers: [RadioService, RadioMonitorService, SongExecutionEngine].map(
+    (provide) => ({ provide, useValue: {} }),
+  ),
+  exports: [RadioService, RadioMonitorService, SongExecutionEngine],
 })
 class RadioStubModule {}
 
@@ -174,6 +181,7 @@ describe('ProgramModule wiring', () => {
     expect(Reflect.getMetadata('controllers', ProgramModule)).toEqual([
       ProgramController,
       RecipesController,
+      SimulcastController,
       RadioClocksController,
       RadioDaypartsController,
     ]);
@@ -188,6 +196,8 @@ describe('ProgramModule wiring', () => {
       FlightMcpTools,
       RecipesService,
       RecipeMcpTools,
+      SimulcastService,
+      SimulcastMcpTools,
       RadioClocksService,
       RadioDaypartsService,
       RadioDaypartPlanner,

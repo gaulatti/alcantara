@@ -74,13 +74,14 @@ Each endpoint reads `X-Renderer-Key` and the program it acts on (`backend/src/re
 
 ## Program writes from the renderer page
 
-Two program writes are made by the on-air page, which has no sign-in
+Three program writes are made by the on-air page, which has no sign-in
 (`backend/src/renderer-keys/renderer-write.guard.ts`):
 
 | Route | Endpoint label |
 | --- | --- |
 | `POST /program/:programId/audio-meter` | `audio_meter` |
 | `POST /program/:programId/countdown/complete` | `countdown_complete` |
+| `POST /program/:programId/simulcast/audio` | `simulcast_audio` |
 
 Each takes, in this order:
 
@@ -124,7 +125,7 @@ whether the fleet and shared keys are present and which programs have a key, nev
 `alcantara_webrtc_renderer_auth_total{endpoint,credential,result}`:
 
 - `endpoint`: `renderer_token`, `renderer_state`, `renderer_source_token`, `return_routers`, `return_audio_ticket`,
-  `on_air`, `audio_meter` or `countdown_complete`;
+  `on_air`, `audio_meter`, `countdown_complete` or `simulcast_audio`;
 - `credential`: the one that matched, `program`, `fleet`, `session` (program writes only) or `none` (the old shared key
   included);
 - `result`: `accepted` or `refused`.

@@ -5,6 +5,8 @@ import { PompeiiService } from '../auth/pompeii.service';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
 import { PrismaService } from '../prisma.service';
 import { RadioService } from '../radio/radio.service';
+import { RadioMonitorService } from '../radio/radio-monitor.service';
+import { SongExecutionEngine } from '../radio/song-execution.engine';
 import { RealtimeTicketService } from '../auth/realtime-ticket.service';
 import {
   ARTIST_LABEL_LOOKUP,
@@ -30,12 +32,16 @@ import { RadioDaypartPlanner } from './radio-daypart-planner.service';
     { provide: PompeiiService, useValue: { teamId: 7 } },
     // Global in the application; the flight MCP tools judge playout on it.
     { provide: RadioService, useValue: {} },
+    { provide: RadioMonitorService, useValue: {} },
+    { provide: SongExecutionEngine, useValue: {} },
     RealtimeTicketService,
   ],
   exports: [
     ManagedMetricsService,
     PompeiiService,
     RadioService,
+    RadioMonitorService,
+    SongExecutionEngine,
     RealtimeTicketService,
   ],
 })

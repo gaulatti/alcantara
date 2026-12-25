@@ -1186,3 +1186,41 @@ describe("the program output bus", () => {
     expect(attachments[1].detach).toHaveBeenCalled();
   });
 });
+
+describe("while the program simulcasts a radio", () => {
+  const simulcast = (radioProgramId: string | null) =>
+    emit({ type: "simulcast_update", programId: "main", simulcast: { radioProgramId, track: null } });
+  const ownSong = {
+    type: "song_playback_update",
+    playback: { isPlaying: true, audioUrl: "https://media.example.test/song.mp3", token: "song-1" },
+  };
+
+  it("stops its own audio, starts none of it, and takes it back when the simulcast ends", async () => {
+    open();
+    await flush();
+    sceneTake();
+    const [bed] = FakeAudio.instances;
+    bus.stop.mockClear();
+    simulcast("station.fm");
+    expect(bed.paused).toBe(true);
+    expect(bus.stop).toHaveBeenCalledWith("main");
+
+    playInstant();
+    sceneTake({ triggeredAt: "2026-11-22T10:10:00.000Z" });
+    emit(ownSong);
+    expect(FakeAudio.instances).toHaveLength(1);
+    expect(bus.ensure).not.toHaveBeenCalled();
+
+    simulcast(null);
+    emit(ownSong);
+    expect(bus.ensure).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves another program's simulcast alone", async () => {
+    open();
+    await flush();
+    emit({ type: "simulcast_update", programId: "other", simulcast: { radioProgramId: "station.fm", track: null } });
+    emit(ownSong);
+    expect(bus.ensure).toHaveBeenCalledTimes(1);
+  });
+});

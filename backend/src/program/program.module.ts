@@ -16,6 +16,9 @@ import { SongLeavesMcpTools } from '../mcp/capabilities/song-leaves';
 import { RecipeMcpTools } from '../mcp/capabilities/recipes';
 import { RecipesController } from './recipes.controller';
 import { RecipesService } from './recipes.service';
+import { SimulcastController } from './simulcast.controller';
+import { SimulcastService } from './simulcast.service';
+import { SimulcastMcpTools } from '../mcp/capabilities/simulcast';
 import { RadioClocksController } from './radio-clocks.controller';
 import { RadioClocksService } from './radio-clocks.service';
 import { RadioDaypartsController } from './radio-dayparts.controller';
@@ -37,6 +40,7 @@ import { RendererKeysModule } from '../renderer-keys/renderer-keys.module';
   controllers: [
     ProgramController,
     RecipesController,
+    SimulcastController,
     RadioClocksController,
     RadioDaypartsController,
   ],
@@ -51,6 +55,8 @@ import { RendererKeysModule } from '../renderer-keys/renderer-keys.module';
     FlightMcpTools,
     RecipesService,
     RecipeMcpTools,
+    SimulcastService,
+    SimulcastMcpTools,
     RadioClocksService,
     RadioDaypartsService,
     RadioDaypartPlanner,

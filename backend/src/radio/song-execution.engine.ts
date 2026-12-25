@@ -110,6 +110,16 @@ export type IntroPlaybackStatus =
   | 'completed'
   | 'degraded';
 
+export interface SongOnAir {
+  playbackId: string;
+  songId: number | null;
+  audioUrl: string;
+  title: string;
+  artist: string;
+  coverUrl: string;
+  heard: boolean;
+}
+
 export type SongEngineEvent =
   | { type: 'playback_update'; programId: string; playback: SongPlaybackData }
   | ({
@@ -2038,6 +2048,25 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
         : null,
       mode: state?.sequence?.mode ?? null,
       frozen: state?.frozen ?? false,
+    };
+  }
+
+  /**
+   * The song a program has on, for a television program that simulcasts it. `heard` is false until Palazzo confirms it
+   * is what plays (a command on its way, or a jingle in front of it).
+   */
+  getSongOnAir(programId: string): SongOnAir | null {
+    const song = this.states.get(programId)?.activeSong;
+    if (!song) return null;
+    const playback = this.playbackData(programId, song);
+    return {
+      playbackId: song.playbackRequestId,
+      songId: song.songId,
+      audioUrl: song.audioUrl,
+      title: song.title,
+      artist: song.artist,
+      coverUrl: song.coverUrl,
+      heard: !playback.telemetryStale && !playback.jingle,
     };
   }
 

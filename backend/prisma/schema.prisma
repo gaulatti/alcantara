@@ -51,7 +51,27 @@ model Program {
   branding   ProgramBranding?
   mediaChain MediaChain?
 
+  simulcast      ProgramSimulcast?  @relation("SimulcastTelevision")
+  simulcastedBy  ProgramSimulcast[] @relation("SimulcastRadio")
+
   @@index([teamId])
+}
+
+// Owner, 2026-12-24: a television program attached to a radio. While `enabled`, the radio commands: its songs cue the
+// recipe's bumper and slideshow on the television program, whose page plays the radio's audio.
+model ProgramSimulcast {
+  programId      String         @id
+  program        Program        @relation("SimulcastTelevision", fields: [programId], references: [programId], onDelete: Cascade)
+  radioProgramId String
+  radio          Program        @relation("SimulcastRadio", fields: [radioProgramId], references: [programId], onDelete: Cascade)
+  recipeId       Int?
+  recipe         RundownRecipe? @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  enabled        Boolean        @default(false)
+  // The radio playback last cued, so a restart does not replay its bumper.
+  cuedPlaybackId String?
+  updatedAt      DateTime       @updatedAt
+
+  @@index([radioProgramId])
 }
 
 // alcantara#946-2: a program's media chain, the Condell orders Alcántara derives from it (#946-3). One row per
@@ -436,6 +456,8 @@ model RundownRecipe {
   steps            Json
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
+
+  simulcasts ProgramSimulcast[]
 
   @@unique([programStateId, name])
 }

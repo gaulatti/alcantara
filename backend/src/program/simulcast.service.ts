@@ -1,0 +1,449 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnApplicationBootstrap,
+  OnModuleDestroy,
+  Optional,
+} from '@nestjs/common';
+import {
+  PlayoutLease,
+  startWhenActive,
+} from '../playout/playout-lease.service';
+import { isDeployCandidate } from '../config/deploy-candidate';
+import { PrismaService } from '../prisma.service';
+import { RadioMonitorService } from '../radio/radio-monitor.service';
+import {
+  SongExecutionEngine,
+  type SongOnAir,
+} from '../radio/song-execution.engine';
+import { FlightService } from './flight.service';
+import type { FlightCue } from './flight.types';
+import { validProgramId } from './program-id';
+import { ProgramService } from './program.service';
+import { RecipesService } from './recipes.service';
+
+/** How often each simulcast is compared with its radio. */
+const TICK_MS = 1000;
+/** A gap between two songs shorter than this (a jingle, a handoff) keeps the picture of the song that ended. */
+export const SONG_GAP_MS = 5000;
+/** How long after a start the radio may still be reading what Palazzo plays, so no song is not yet silence. */
+const START_GRACE_MS = 20_000;
+
+export interface SimulcastConfig {
+  enabled: boolean;
+  radioProgramId: string | null;
+  recipeId: number | null;
+}
+
+/** What the television page needs: which radio it carries, and the song that radio has on. */
+export interface SimulcastLive {
+  radioProgramId: string | null;
+  track: { title: string; artist: string; coverUrl: string } | null;
+}
+
+interface Attached {
+  programId: string;
+  radioProgramId: string;
+  recipeId: number | null;
+  /** The radio playback whose picture is on, or was on when the last process ended. */
+  cuedPlaybackId: string | null;
+  track: SimulcastLive['track'];
+  /** The slideshow still to come for the song on, after its bumper. */
+  slideshow: { cues: FlightCue[]; at: number } | null;
+  silentSince: number | null;
+  busy: boolean;
+}
+
+const OFF: SimulcastConfig = {
+  enabled: false,
+  radioProgramId: null,
+  recipeId: null,
+};
+
+/**
+ * Owner, 2026-12-24: a television program attached to a radio. While its simulcast is on, the radio commands: each song
+ * the radio plays cues the recipe's bumper and then its slideshow on the television program, until the song is over, and
+ * the television page plays the radio's audio, bumpers included, in place of its own.
+ *
+ * The state of the radio is compared once a second, not followed event by event, so a missed event, a reconnect or a
+ * restart of either side corrects itself.
+ */
+@Injectable()
+export class SimulcastService
+  implements OnApplicationBootstrap, OnModuleDestroy
+{
+  private readonly logger = new Logger(SimulcastService.name);
+  private readonly attached = new Map<string, Attached>();
+  private timer: NodeJS.Timeout | null = null;
+  /** False on an instance that does not run the simulcasts (a standby, a deploy candidate): it answers from the table. */
+  private running = false;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly engine: SongExecutionEngine,
+    private readonly programs: ProgramService,
+    private readonly flights: FlightService,
+    private readonly recipes: RecipesService,
+    private readonly monitor: RadioMonitorService,
+    @Optional() private readonly lease?: PlayoutLease,
+  ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    if (isDeployCandidate()) return;
+    this.flights.refuseStartWhen((programId) => {
+      if (this.attached.has(programId))
+        throw new ConflictException(
+          'This program simulcasts a radio. Turn the simulcast off to run its rundown.',
+        );
+    });
+    await startWhenActive(this.lease, () => this.start());
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  private async start(): Promise<void> {
+    const rows = await this.prisma.programSimulcast.findMany({
+      where: { enabled: true },
+    });
+    for (const row of rows)
+      this.attach(row).silentSince = Date.now() + START_GRACE_MS;
+    this.running = true;
+    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer.unref?.();
+  }
+
+  async get(programId: string): Promise<SimulcastConfig> {
+    const row = await this.prisma.programSimulcast.findUnique({
+      where: { programId: normalized(programId) },
+      select: { enabled: true, radioProgramId: true, recipeId: true },
+    });
+    return row ?? { ...OFF };
+  }
+
+  /** Attaches the program to a radio and turns its simulcast on or off: `{ enabled, radioProgramId, recipeId }`. */
+  async put(programId: string, input: unknown): Promise<SimulcastConfig> {
+    const id = normalized(programId);
+    const { enabled, radioProgramId, recipeId } = parse(input);
+    const states = await this.prisma.programState.findMany({
+      where: { programId: { in: [id, radioProgramId] } },
+      select: { id: true, programId: true, type: true },
+    });
+    const television = states.find((state) => state.programId === id);
+    const radio = states.find((state) => state.programId === radioProgramId);
+    if (!television) throw new NotFoundException('Program not found');
+    if (television.type === 'radio')
+      throw new BadRequestException('A radio program has no picture');
+    if (!radio || radio.programId === id || radio.type === 'tv')
+      throw new BadRequestException('radioProgramId must be a radio program');
+    if (recipeId !== null) {
+      const recipe = await this.prisma.rundownRecipe.findFirst({
+        where: { id: recipeId, programStateId: television.id },
+        select: { id: true },
+      });
+      if (!recipe)
+        throw new BadRequestException(
+          'recipeId is not a recipe of the program',
+        );
+    } else if (enabled)
+      throw new BadRequestException(
+        'Choose the recipe whose bumper and slideshow each song cues',
+      );
+    if (enabled) {
+      const running = await this.prisma.flightSequence.findFirst({
+        where: { programStateId: television.id, isRunning: true },
+        select: { name: true },
+      });
+      if (running)
+        throw new ConflictException(
+          `The rundown "${running.name}" is running. Stop it before the simulcast.`,
+        );
+    }
+    const data = { enabled, radioProgramId, recipeId, cuedPlaybackId: null };
+    await this.prisma.programSimulcast.upsert({
+      where: { programId: id },
+      create: { programId: id, ...data },
+      update: data,
+    });
+    const before = this.attached.get(id);
+    if (enabled) {
+      this.attach({ programId: id, ...data });
+      // The radio decides what plays now: a song of the program's own is over.
+      if (this.engine.getSongOnAir(id))
+        await this.programs.takeProgramSongOffAir(id);
+      await this.tick();
+    } else if (before) {
+      this.attached.delete(id);
+      await this.leave(before);
+    }
+    this.announce(id);
+    return { enabled, radioProgramId, recipeId };
+  }
+
+  /**
+   * What the television page shows and plays; nothing attached reads as no radio. An instance that does not run the
+   * simulcasts still names the radio, so a page that asks it during a deploy keeps the radio's audio.
+   */
+  async live(programId: string): Promise<SimulcastLive> {
+    const id = normalized(programId);
+    if (this.running || this.attached.has(id)) return this.current(id);
+    const row = await this.prisma.programSimulcast.findUnique({
+      where: { programId: id },
+      select: { enabled: true, radioProgramId: true },
+    });
+    return {
+      radioProgramId: row?.enabled ? row.radioProgramId : null,
+      track: null,
+    };
+  }
+
+  private current(programId: string): SimulcastLive {
+    const simulcast = this.attached.get(programId);
+    return {
+      radioProgramId: simulcast?.radioProgramId ?? null,
+      track: simulcast?.track ?? null,
+    };
+  }
+
+  /** A listen-only grant of the radio's program audio, for the page of a program that simulcasts it. */
+  async audio(programId: string) {
+    const { radioProgramId } = await this.live(programId);
+    if (!radioProgramId)
+      throw new ConflictException('This program does not simulcast a radio');
+    return this.monitor.issue(radioProgramId, { skipBurst: true });
+  }
+
+  private attach(row: {
+    programId: string;
+    radioProgramId: string;
+    recipeId: number | null;
+    cuedPlaybackId: string | null;
+  }): Attached {
+    const simulcast: Attached = {
+      programId: row.programId,
+      radioProgramId: row.radioProgramId,
+      recipeId: row.recipeId,
+      cuedPlaybackId: row.cuedPlaybackId,
+      track: null,
+      slideshow: null,
+      silentSince: null,
+      busy: false,
+    };
+    this.attached.set(row.programId, simulcast);
+    return simulcast;
+  }
+
+  async tick(now = Date.now()): Promise<void> {
+    await Promise.all(
+      [...this.attached.values()].map((simulcast) =>
+        this.follow(simulcast, now),
+      ),
+    );
+  }
+
+  private async follow(simulcast: Attached, now: number): Promise<void> {
+    if (simulcast.busy) return;
+    simulcast.busy = true;
+    try {
+      const song = this.engine.getSongOnAir(simulcast.radioProgramId);
+      if (!song) await this.songIsOver(simulcast, now);
+      else if (song.playbackId === simulcast.cuedPlaybackId)
+        await this.songGoesOn(simulcast, song, now);
+      else if (song.heard) await this.songStarts(simulcast, song, now);
+    } catch (error) {
+      this.logger.warn(
+        `Simulcast of ${simulcast.radioProgramId} on ${simulcast.programId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      simulcast.busy = false;
+    }
+  }
+
+  private async songStarts(
+    simulcast: Attached,
+    song: SongOnAir,
+    now: number,
+  ): Promise<void> {
+    simulcast.cuedPlaybackId = song.playbackId;
+    simulcast.silentSince = null;
+    simulcast.slideshow = null;
+    simulcast.track = trackOf(song);
+    this.announce(simulcast.programId);
+    await this.prisma.programSimulcast.updateMany({
+      where: { programId: simulcast.programId },
+      data: { cuedPlaybackId: song.playbackId },
+    });
+    const { bumper, holdMs, slideshow } = await this.cues(simulcast, song);
+    // Set before the bumper is taken: a bumper that fails still leads to the slideshow.
+    simulcast.slideshow = {
+      cues: slideshow,
+      at: now + (bumper.length ? holdMs : 0),
+    };
+    await this.run(simulcast, bumper);
+    if (!bumper.length) await this.songGoesOn(simulcast, song, now);
+  }
+
+  private async songGoesOn(
+    simulcast: Attached,
+    song: SongOnAir,
+    now: number,
+  ): Promise<void> {
+    simulcast.silentSince = null;
+    if (!simulcast.track) {
+      // This process took over in the middle of the song: its bumper may be what is on.
+      simulcast.track = trackOf(song);
+      this.announce(simulcast.programId);
+      const { bumperSceneId, holdMs, slideshow } = await this.cues(
+        simulcast,
+        song,
+      );
+      if ((await this.sceneOnAir(simulcast.programId)) === bumperSceneId)
+        simulcast.slideshow = { cues: slideshow, at: now + holdMs };
+    }
+    const next = simulcast.slideshow;
+    if (!next || now < next.at) return;
+    simulcast.slideshow = null;
+    await this.run(simulcast, next.cues);
+  }
+
+  private async songIsOver(simulcast: Attached, now: number): Promise<void> {
+    if (simulcast.cuedPlaybackId === null) return;
+    simulcast.silentSince ??= now;
+    if (now - simulcast.silentSince < SONG_GAP_MS) return;
+    simulcast.cuedPlaybackId = null;
+    simulcast.silentSince = null;
+    simulcast.slideshow = null;
+    simulcast.track = null;
+    this.announce(simulcast.programId);
+    await this.leave(simulcast);
+  }
+
+  /** Takes the recipe's return scene, only over the simulcast's own pictures: a scene an operator took stays. */
+  private async leave(simulcast: Attached): Promise<void> {
+    if (simulcast.recipeId === null) return;
+    const recipe = await this.prisma.rundownRecipe.findUnique({
+      where: { id: simulcast.recipeId },
+    });
+    if (!recipe?.returnSceneId) return;
+    const onAir = await this.sceneOnAir(simulcast.programId);
+    if (
+      onAir === null ||
+      (onAir !== recipe.bumperSceneId && onAir !== recipe.slideshowSceneId)
+    )
+      return;
+    await this.run(simulcast, [
+      {
+        id: 'simulcast.back',
+        kind: 'scene',
+        sceneId: recipe.returnSceneId,
+        transitionId: recipe.transitionId,
+      },
+    ]);
+  }
+
+  /** The recipe's scene cues for a song, split at its hold: the bumper before it, the slideshow after it. */
+  private async cues(
+    simulcast: Attached,
+    song: SongOnAir,
+  ): Promise<{
+    bumper: FlightCue[];
+    holdMs: number;
+    slideshow: FlightCue[];
+    bumperSceneId: number | null;
+  }> {
+    if (simulcast.recipeId === null)
+      throw new Error('its recipe was deleted: no scene is cued');
+    const songId = song.songId ?? (await this.songIdOf(simulcast, song));
+    const { items } = await this.recipes.expand(
+      simulcast.programId,
+      simulcast.recipeId,
+      { params: songId !== null ? { songId } : { artist: song.artist } },
+    );
+    const step = (cue: FlightCue) =>
+      (cue as { recipeUse?: { step?: string } }).recipeUse?.step;
+    const only = (...steps: string[]) =>
+      items.filter((cue) => steps.includes(step(cue) ?? ''));
+    const bumper = only('bumperPoint', 'bumper');
+    return {
+      bumper,
+      holdMs: only('hold')[0]?.durationMs ?? 0,
+      slideshow: only('slideshowPoint', 'slideshow'),
+      bumperSceneId: only('bumper')[0]?.sceneId ?? null,
+    };
+  }
+
+  /** The catalog song of a playback Palazzo reported by its file alone. */
+  private async songIdOf(
+    simulcast: Attached,
+    song: SongOnAir,
+  ): Promise<number | null> {
+    if (!song.audioUrl) return null;
+    const db = await this.flights.programSongDb(
+      'recipe',
+      simulcast.radioProgramId,
+    );
+    const row = await db?.song.findFirst({
+      where: { audioUrl: song.audioUrl },
+      select: { id: true },
+    });
+    return row?.id ?? null;
+  }
+
+  private async run(simulcast: Attached, cues: FlightCue[]): Promise<void> {
+    for (const cue of cues)
+      await this.flights.runSceneCue(simulcast.programId, cue);
+  }
+
+  private async sceneOnAir(programId: string): Promise<number | null> {
+    const state = await this.prisma.programState.findUnique({
+      where: { programId },
+      select: { activeSceneId: true },
+    });
+    return state?.activeSceneId ?? null;
+  }
+
+  private announce(programId: string): void {
+    this.programs.broadcastUpdate(programId, {
+      type: 'simulcast_update',
+      programId,
+      simulcast: this.current(programId),
+    });
+  }
+}
+
+function trackOf(song: SongOnAir): SimulcastLive['track'] {
+  return { title: song.title, artist: song.artist, coverUrl: song.coverUrl };
+}
+
+function normalized(programId: string): string {
+  const id = validProgramId(programId);
+  if (!id) throw new BadRequestException('programId is not valid');
+  return id;
+}
+
+function parse(input: unknown): {
+  enabled: boolean;
+  radioProgramId: string;
+  recipeId: number | null;
+} {
+  const body = (
+    typeof input === 'object' && input !== null ? input : {}
+  ) as Record<string, unknown>;
+  const { enabled, radioProgramId, recipeId = null } = body;
+  if (typeof enabled !== 'boolean')
+    throw new BadRequestException('enabled must be true or false');
+  if (typeof radioProgramId !== 'string' || !radioProgramId.trim())
+    throw new BadRequestException('radioProgramId must be a radio program');
+  if (recipeId !== null && !Number.isInteger(recipeId))
+    throw new BadRequestException('recipeId must be a recipe id or null');
+  return {
+    enabled,
+    radioProgramId: radioProgramId.trim(),
+    recipeId: recipeId as number | null,
+  };
+}

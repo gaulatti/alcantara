@@ -4,6 +4,7 @@ import { ModoItalianoPodcastPlayer } from '@modoitaliano/giorgia/scenes';
 import { ProgramBrandProvider, programBrand, programWidgets } from '../program/sceneLibrary';
 import { useSSE } from '../hooks/useSSE';
 import { useTransparentDocument } from '../hooks/useTransparentDocument';
+import { useProgramSimulcast, useSimulcastAudio } from '../hooks/useProgramSimulcast';
 import { apiUrl } from '../utils/apiBaseUrl';
 import { pageRendererKey } from '../utils/rendererKey';
 import { applyRoutesChanged, externalShownOnProgram, guestHeardOnProgram, guestShownOnProgram, parseProgramRoutes, type ProgramRouteMap } from '../components/routes/programRoutes';
@@ -38,7 +39,7 @@ import {
 import RelojClone from '../components/RelojClone';
 import { CornerBug, FadeToBlack, FullScreen, LowerThird, SceneNotice } from '../components/ProgramChrome';
 import { normalizeSceneComponentTypes, normalizeSceneMetadata, resolveProgramRow } from '../utils/programRow';
-import { ModoItalianoProgramRow } from '../components/ModoItalianoProgramRow';
+import { ModoItalianoProgramRow, fakeSongSequence } from '../components/ModoItalianoProgramRow';
 import RelojLoopClock from '../components/RelojLoopClock';
 import RelojDigitalLoopClock from '../components/RelojDigitalLoopClock';
 import { SceneTransitionOverlay } from '../components/SceneTransitionOverlay';
@@ -196,6 +197,10 @@ export function isLiveStreamUrl(url: unknown): boolean {
 function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { programId: string; confidenceMode: 'preview' | 'program' | null; suppressGuestAudio: boolean }) {
   const [state, setState] = useState<ProgramState | null>(null);
   const streamSourceId = state?.activeScene?.externalSourceId;
+  // While the program simulcasts a radio, the radio's audio stands for the page's own songs, instants and scene clips.
+  const { live: simulcast, apply: applySimulcast } = useProgramSimulcast(programId);
+  const simulcasting = simulcast.radioProgramId !== null;
+  const simulcastSong = useMemo(() => fakeSongSequence({ fakeSong: simulcast.track }) ?? undefined, [simulcast.track]);
   // gaulatti/alcantara#899: what each routed source has on Program; a source with no route shows as before routing.
   const [programRoutes, setProgramRoutes] = useState<ProgramRouteMap>(() => new Map());
   // gaulatti/alcantara#902: each source's stereo position; read with the routes, kept current by `pans_changed`.
@@ -675,6 +680,15 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
         return;
       }
 
+      if (data.type === 'simulcast_update') {
+        if (data.programId === programId) applySimulcast(data.simulcast);
+        return;
+      }
+      // Dropped before its version is noted, so the poll starts it again once the simulcast is off.
+      if (simulcasting && ['instant_play', 'scene_instant_take', 'scene_instant_state', 'song_playback_update'].includes(data.type)) {
+        return;
+      }
+
       if (!shouldApplyProgramUpdatePayload(data)) {
         return;
       }
@@ -952,7 +966,9 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
       takeSceneInstantAudio,
       clearTransitionTimers,
       performProgramFullReload,
-      shouldApplyProgramUpdatePayload
+      shouldApplyProgramUpdatePayload,
+      simulcasting,
+      applySimulcast
     ]
   );
 
@@ -1210,6 +1226,16 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
   }, [programId, resolvedSongMasterVolume]);
 
   useEffect(() => {
+    if (!simulcasting) return;
+    stopProgramAudioBus(programId);
+    stopAllInstantAudio();
+    sceneInstantTakeSequenceRef.current += 1;
+    stopSceneInstantAudio();
+  }, [programId, simulcasting, stopSceneInstantAudio]);
+
+  useSimulcastAudio(programId, confidenceMode ? null : simulcast.radioProgramId, resolvedSongMasterVolume);
+
+  useEffect(() => {
     if (confidenceMode) {
       return;
     }
@@ -1235,7 +1261,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
   }, [confidenceMode, programId]);
 
   useEffect(() => {
-    if (confidenceMode || !audioBusSettings || normalizedSongSequence?.mode !== 'manual') {
+    if (confidenceMode || simulcasting || !audioBusSettings || normalizedSongSequence?.mode !== 'manual') {
       return;
     }
 
@@ -1269,6 +1295,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
   }, [
     programId,
     confidenceMode,
+    simulcasting,
     audioBusSettings,
     normalizedSongSequence?.mode,
     resolvedManualSong?.id,
@@ -1896,9 +1923,9 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                     widthPx={220}
                     showWorldClocks={toBoolean(props.showWorldClocks, true)}
                     showLogo={toBoolean(props.showLogo, true)}
-                    showPlaybackProgress={toBoolean(props.showPlaybackProgress, true)}
+                    showPlaybackProgress={!simulcasting && toBoolean(props.showPlaybackProgress, true)}
                     showBellIcon={false}
-                    songSequence={audioBusSettings?.songSequence}
+                    songSequence={simulcasting ? simulcastSong : audioBusSettings?.songSequence}
                     language='es'
                     keySafe={toBoolean(props.keySafe, false)}
                   />
@@ -2032,10 +2059,11 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
           <div data-program-song-output style={{ display: 'contents' }}>
             <ModoItalianoProgramRow
               plan={programRow}
-              metadata={metadata}
+              // The radio's song is shown as a fake play is: now playing, with no track of the page's own.
+              metadata={simulcasting ? { ...metadata, fakePlay: simulcast.track ?? {} } : metadata}
               programId={programId}
               timeOverride={globalTimeOverride}
-              songSequence={audioBusSettings?.songSequence}
+              songSequence={simulcasting ? undefined : audioBusSettings?.songSequence}
             />
           </div>
         )}

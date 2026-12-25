@@ -9,6 +9,8 @@ import { ProgramService } from '../program/program.service';
 import { PompeiiService } from '../auth/pompeii.service';
 import { PrismaService } from '../prisma.service';
 import { RadioService } from '../radio/radio.service';
+import { RadioMonitorService } from '../radio/radio-monitor.service';
+import { SongExecutionEngine } from '../radio/song-execution.engine';
 import { InstantsController } from './instants.controller';
 import { InstantsModule } from './instants.module';
 import { ManagedMetricsService } from '../observability/managed-metrics.service';
@@ -125,8 +127,10 @@ describe('InstantsController (coverage)', () => {
 // the instants module asks for its service.
 @Global()
 @Module({
-  providers: [{ provide: RadioService, useValue: {} }],
-  exports: [RadioService],
+  providers: [RadioService, RadioMonitorService, SongExecutionEngine].map(
+    (provide) => ({ provide, useValue: {} }),
+  ),
+  exports: [RadioService, RadioMonitorService, SongExecutionEngine],
 })
 class RadioStubModule {}
 
