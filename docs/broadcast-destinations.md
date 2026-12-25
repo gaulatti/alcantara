@@ -119,8 +119,9 @@ saved destination of the caller's team (not retired, and added by service and ke
   chain changes. MCP: `program_list_stream_targets` and `program_set_stream_target`.
 - While the program broadcasts (Broadcast on and a scene on air), the reconciler puts each
   external target in the DISTRIBUTE order within about 15 seconds. Croccante reads the key from
-  Secrets Manager itself and relays the same feed Copacabana gets. Switching a destination off
-  drops it from the next order; the others keep running.
+  Secrets Manager itself and relays the same feed Copacabana gets. Switching a destination on or
+  off while the program broadcasts restarts Croccante's other outputs for that program too: they
+  carry its test pattern for about 25 seconds, then the feed again (seen on `main`, 2026-12-25).
 - The reference names the secret, not a version, so a replaced key is used the next time
   Croccante starts that output.
 - IAM: Croccante runs on Helix as `onprem-server-user`, which macondo grants `GetSecretValue`
