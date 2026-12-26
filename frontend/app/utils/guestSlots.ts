@@ -15,6 +15,11 @@ export function guestSlotList(value: unknown): number[] {
   return slots.slice(0, SCENE_GUEST_SLOTS_MAX);
 }
 
+/** The guest given the large place, while they are one of those shown; null is everyone the same size. */
+export function sceneFeaturedSlot(props: { slotNumber?: unknown; slotNumbers?: unknown; featuredSlot?: unknown } | null | undefined): number | null {
+  return sceneGuestSlots(props).find((slot) => slot === props?.featuredSlot) ?? null;
+}
+
 /** The slots a guest component draws: the list when it has one, else its single slot (anything but 1 to 6 is 1). */
 export function sceneGuestSlots(props: { slotNumber?: unknown; slotNumbers?: unknown } | null | undefined): number[] {
   const together = guestSlotList(props?.slotNumbers);

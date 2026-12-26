@@ -185,3 +185,88 @@
   font-weight: 600;
   color: var(--app-accent-red);
 }
+
+/* What viewers see of the guests, above the desk: the live layout at 16:9 and one row per guest. */
+.on-screen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 20px;
+  margin-bottom: 20px;
+}
+.on-screen-map {
+  position: relative;
+  flex: none;
+  width: min(100%, 320px);
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-ui);
+  background: #000;
+}
+.on-screen-cell {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border: 1px solid #000;
+  background: #2b4a66;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.on-screen-cell > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.on-screen-cell[data-featured="true"] {
+  background: #2f6fb0;
+}
+.on-screen-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgb(255 255 255 / 0.7);
+  font-size: 12px;
+}
+.on-screen-side {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+.on-screen-guests {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 6px 20px;
+  margin-top: 8px;
+}
+.on-screen-guests li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.on-screen-name {
+  flex: 1 1 90px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.on-screen-error {
+  flex-basis: 100%;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--app-accent-red);
+}
+.on-screen-note {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--app-text-secondary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .on-screen-cell {
+    transition: left 300ms ease, top 300ms ease, width 300ms ease, height 300ms ease;
+  }
+}

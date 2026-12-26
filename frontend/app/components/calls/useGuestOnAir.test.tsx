@@ -67,6 +67,17 @@ it('sends one click, keeps the answer, and says why a click did nothing', async 
   expect(result.current.guests).toEqual([]);
 });
 
+it('features a guest and keeps the answer; an older backend leaves it unknown', async () => {
+  authFetch.mockImplementation(async () => answer([onAir]));
+  const { result } = renderHook(() => useGuestOnAir('tv', true));
+  await waitFor(() => expect(result.current.guests).toEqual([onAir]));
+  expect(result.current.featured).toBeUndefined();
+  authFetch.mockImplementation(async () => Response.json({ guests: [onAir], featured: 1 }));
+  await act(() => result.current.feature(1, true));
+  expect(authFetch).toHaveBeenCalledWith('/program/tv/guest-on-air/1/featured', expect.objectContaining({ method: 'PUT', body: '{"featured":true}' }));
+  expect(result.current.featured).toBe(1);
+});
+
 const participant: StripParticipant = {
   identity: 'guest:1',
   name: 'Ada',

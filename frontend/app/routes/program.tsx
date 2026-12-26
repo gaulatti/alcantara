@@ -66,7 +66,7 @@ import { getProgramAudioOutput, registerProgramAudioOutput, type ProgramAudioAtt
 import { createProgramOutputBus, type ProgramOutputBus } from '../utils/programOutputBus';
 import { createProgramLevelReporter, createProgramStreamTelemetry, type ProgramReportedLevel } from '../utils/programLevelReporter';
 import { streamWidgetAudioProps } from '../utils/streamWidgetAudioProps';
-import { sceneGuestSlots } from '../utils/guestSlots';
+import { sceneFeaturedSlot, sceneGuestSlots } from '../utils/guestSlots';
 
 import {
   VU_ATTACK_MS,
@@ -1812,6 +1812,8 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                   <GuestsTogether
                     key={componentType}
                     slots={sceneGuestSlots(props)}
+                    // Giorgia's own prop: Brokaw's component has no featured layout and ignores it.
+                    {...({ featured: sceneFeaturedSlot(props) } as object)}
                     hidden={(slotNumber) => Boolean(options?.routeGuests) && !guestShownOnProgram(programRoutes, slotNumber)}
                     renderGuest={(slotNumber) => {
                       const routedOff = Boolean(options?.routeGuests) && !guestShownOnProgram(programRoutes, slotNumber);

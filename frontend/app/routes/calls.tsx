@@ -19,6 +19,7 @@ import { HeadphonesToggle } from '../components/LocalAudioGuard';
 import { callFailureReason, roomIcePath, type CallFailure, type IcePath } from '../utils/callTelemetry';
 import { useGuestSolo } from '../components/calls/useGuestSolo';
 import { useGuestPan } from '../components/calls/useGuestPan';
+import { OnScreenPanel } from '../components/calls/OnScreenPanel';
 import { useGuestOnAir } from '../components/calls/useGuestOnAir';
 import { guestSourceKey, panOf } from '../models/pan';
 import { currentCue, deskSlots, emptySlotLabel, stripState, type Cue, type CueState } from '../utils/callerDesk';
@@ -525,6 +526,19 @@ function CallsDesk({ programId }: { programId: string }) {
               <Copy size={14} /> Copy invitation
             </Button>
           </Card>
+        ) : null}
+        {loadState === 'ready' && (programType === 'tv' || programType === 'both') ? (
+          <OnScreenPanel
+            programId={programId}
+            // Only guests let in: one still waiting is admitted from the Waiting list first.
+            guests={slots.flatMap(({ slot, invitation, participant }) =>
+              invitation && participant && !participant.screening
+                ? [{ slot, name: participant.name, connected: participant.connectionState === 'connected' }]
+                : []
+            )}
+            air={onProgram}
+            canOperate={canOperate}
+          />
         ) : null}
         <div className='caller-desk'>
           <aside className='caller-desk-queue' aria-label='Waiting and invitations'>

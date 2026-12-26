@@ -233,7 +233,8 @@ export function GuestStrip({
           </p>
         ) : null}
       </div>
-      {state === "cued-live" ? (
+      {/* On a television show the note says what is left to do, so it goes once they are on Program. */}
+      {state === "cued-live" && !(programType === "tv" && air?.on) ? (
         <p className="guest-strip-note">{cuedNote(programType)}</p>
       ) : null}
       {confirming ? (
