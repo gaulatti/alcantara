@@ -4,9 +4,11 @@ import {
   Get,
   Header,
   HttpCode,
+  Optional,
   Param,
   Post,
   Put,
+  Query,
   Req,
 } from '@nestjs/common';
 import { RequirePermission } from '../auth/require-permission.decorator';
@@ -14,6 +16,10 @@ import { ALCANTARA_PERMISSIONS } from '../auth/permissions';
 import { BroadcastDestinationsService } from './broadcast-destinations.service';
 import { BroadcastDestinationKeysService } from './broadcast-destination-keys.service';
 import { BroadcastIngestService } from './broadcast-ingest.service';
+import {
+  BroadcastTakeoverService,
+  isTakeoverId,
+} from './broadcast-takeover.service';
 import { DestinationTestService } from './destination-test.service';
 
 type AuthorizedRequest = { user: { sub: string } };
@@ -28,12 +34,21 @@ export class BroadcastDestinationsController {
     private readonly ingest: BroadcastIngestService,
     private readonly keys: BroadcastDestinationKeysService,
     private readonly testing: DestinationTestService,
+    // Optional so the many specs that build this controller by hand keep compiling; the module always provides it.
+    @Optional() private readonly takeover?: BroadcastTakeoverService,
   ) {}
 
   @Get('destinations')
   @RequirePermission(ALCANTARA_PERMISSIONS.broadcast.view)
-  listDestinations(@Req() request: TeamRequest) {
-    return this.service.listDestinations(request.user.authorization.teamId);
+  async listDestinations(
+    @Req() request: TeamRequest,
+    @Query('takeover') takeover?: string,
+  ) {
+    const team = request.user.authorization.teamId;
+    const destinations = await this.service.listDestinations(team);
+    // The desktop studio asks for the takeover destinations too (broadcast-takeover.service.ts).
+    if (takeover !== '1') return destinations;
+    return [...destinations, ...((await this.takeover?.list(team)) ?? [])];
   }
 
   @Get('destinations/catalog')
@@ -66,6 +81,12 @@ export class BroadcastDestinationsController {
     @Param('destinationId') destinationId: string,
     @Req() request: TeamRequest,
   ) {
+    if (this.takeover && isTakeoverId(destinationId))
+      return this.takeover.issue(
+        destinationId,
+        request.user.sub,
+        request.user.authorization.teamId,
+      );
     return this.ingest.issue(
       destinationId,
       request.user.sub,

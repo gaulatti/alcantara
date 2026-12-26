@@ -132,6 +132,8 @@ describe('BroadcastDestinationsController coverage', () => {
         Object,
         Object,
         Object,
+        // The takeover service is not one of the classes this test leaves undefined.
+        expect.any(Function),
       ]);
       expect(
         Reflect.getMetadata(

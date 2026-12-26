@@ -268,3 +268,22 @@ error bodies are deliberately absent from metric labels.
 
 Start also binds the program television filler when one is configured; see
 [`program-filler.md`](program-filler.md).
+
+## Taking a channel over from the desktop studio
+
+Owner, 2026-12-25. When the renderer (Alana) is gone, Croccante and Copacabana hold every output on the channel's
+standby card. The desktop studio (Carmencita) can put the program back: it renders the program itself, and its Go
+live lists one **Take over \<program\>** destination for every TV program switched to Broadcast. Going live to it
+publishes into that program's place in the chain (Croccante's ingest, with the chain's publish-only credential), and
+Croccante switches from the card to the studio's picture inside the connections it already holds, so no destination
+reconnects. When the studio stops, the card returns, and the renderer takes its place back when it reconnects.
+
+- Croccante admits the studio only while the program has no publisher. With the renderer connected, the studio is
+  refused; this is for an outage, not for pushing the renderer aside.
+- `GET /broadcast/destinations?takeover=1` lists them; without the parameter the list is unchanged, so the console's
+  own destination lists never show them. `POST /broadcast/destinations/takeover--<stream id>/ingest` issues the
+  address and the publish name (`<stream id>?key=<credential>`), under the same permission and audit row as any
+  other destination.
+- `CONDELL_TAKEOVER_INGEST_URL` is the address of Croccante's ingest that a studio can reach. Today it is Helix's
+  LAN address, so a takeover works only from the home network and only while Helix is up. It becomes the outage
+  path once Croccante runs away from Helix; change the variable then. Unset, no takeover destination exists.

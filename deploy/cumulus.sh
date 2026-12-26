@@ -178,6 +178,7 @@ start_backend() {
     -e CONDELL_DEFAULT_RENDER_URL=https://alana.gaulatti.com \
     -e CONDELL_DEFAULT_DISTRIBUTE_URL=https://croccante.gaulatti.com \
     -e CONDELL_DEFAULT_DELIVER_URL=https://copacabana.gaulatti.com \
+    -e CONDELL_TAKEOVER_INGEST_URL=rtmp://192.168.0.99:31935/ingest \
     --restart=always \
     --log-driver=local \
     --log-opt max-size=10m \

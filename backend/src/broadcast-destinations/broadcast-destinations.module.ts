@@ -6,6 +6,7 @@ import { BroadcastDestinationsController } from './broadcast-destinations.contro
 import { BroadcastDestinationsService } from './broadcast-destinations.service';
 import { BroadcastDestinationKeysService } from './broadcast-destination-keys.service';
 import { BroadcastIngestService } from './broadcast-ingest.service';
+import { BroadcastTakeoverService } from './broadcast-takeover.service';
 import { DestinationSecretsService } from './destination-secrets.service';
 import { DestinationTestService } from './destination-test.service';
 import { FillerBindingService } from '../filler/filler-binding.service';
@@ -25,6 +26,7 @@ import { MediaChainModule } from '../program/media-chain.module';
     BroadcastDestinationsMcpTools,
     BroadcastDestinationsService,
     BroadcastIngestService,
+    BroadcastTakeoverService,
     BroadcastDestinationKeysService,
     DestinationSecretsService,
     DestinationTestService,
