@@ -26,6 +26,7 @@ import { apiUrl } from "../utils/apiBaseUrl";
 import { authFetch } from "../services/api";
 import { runSceneSaveDrain } from "../utils/sceneSaveDrain";
 import { guestSlotShownButUnsaved } from "../utils/sceneGuestSlot";
+import { writeMeter, writeMeters } from "../utils/meterStore";
 import { activateScene as requestSceneTake } from "../services/program";
 import { fetchAllMediaLabels } from "../services/mediaLabels";
 import { normalizeProgramSongQueue } from "../utils/songQueue";
@@ -104,7 +105,6 @@ import {
   getInstantShortcutIndex,
   getInstantShortcutLetter,
   isEditableTarget,
-  meterLevelToFill,
   normalizeBroadcastSettingsPayload,
   normalizeMasterVolume,
   normalizeProgramAudioMeter,
@@ -150,6 +150,16 @@ function normalizeProgramSongPlaylist(
         ? sequence.activeItemId
         : (playlistItems[0]?.id ?? null);
   return { ...sequence, items: playlistItems, activeItemId };
+}
+
+/** How long an on-air request may go unanswered before the desk gives the control back and says so. */
+const ON_AIR_REQUEST_TIMEOUT_MS = 8000;
+/** How long a take waits for a pending scene edit to save before going ahead without it. */
+const TAKE_SAVE_WAIT_MS = 1500;
+
+function onAirFailureReason(error: unknown): string {
+  if (error instanceof Error && error.name === "TimeoutError") return "the server did not answer. Try again.";
+  return error instanceof Error ? error.message : "unknown error";
 }
 
 export function meta({}: Route.MetaArgs) {
@@ -328,24 +338,34 @@ export default function Control() {
   const [takePresetFadeMs, setTakePresetFadeMs] = useState<number>(5000);
   const [isApplyingTakePresetByChannel, setIsApplyingTakePresetByChannel] =
     useState<MixerTakeApplyingMap>({ ...DEFAULT_MIXER_TAKE_APPLYING });
-  const [programAudioMeterLevels, setProgramAudioMeterLevels] =
-    useState<ProgramAudioMeterLevels & { stream: ReturnType<typeof createEmptyMeterChannel> }>({
-      song: createEmptyMeterChannel(),
-      instants: createEmptyMeterChannel(),
-      sceneInstant: createEmptyMeterChannel(),
-      stream: createEmptyMeterChannel(),
-      main: createEmptyMeterChannel(),
-      updatedAt: new Date(0).toISOString(),
-    });
-  const streamTargetRef = useRef(programAudioMeterLevels.stream);
-  streamTargetRef.current = programAudioMeterLevels.stream;
-  const [displayStream, setDisplayStream] = useState(createEmptyMeterChannel);
+  // Live levels are kept out of this route's state (see utils/meterStore): held here they redrew the whole
+  // console, playlist and scene editor included, about 25 times a second while a show was on air. Each meter
+  // now subscribes to its own channel.
+  type ProgramAudioMeterWithStream = ProgramAudioMeterLevels & { stream: ReturnType<typeof createEmptyMeterChannel> };
+  const programAudioMeterRef = useRef<ProgramAudioMeterWithStream>({
+    song: createEmptyMeterChannel(),
+    instants: createEmptyMeterChannel(),
+    sceneInstant: createEmptyMeterChannel(),
+    stream: createEmptyMeterChannel(),
+    main: createEmptyMeterChannel(),
+    updatedAt: new Date(0).toISOString(),
+  });
+  const streamTargetRef = useRef(programAudioMeterRef.current.stream);
+  const setProgramAudioMeterLevels = useCallback(
+    (next: ProgramAudioMeterWithStream | ((previous: ProgramAudioMeterWithStream) => ProgramAudioMeterWithStream)) => {
+      const levels = typeof next === "function" ? next(programAudioMeterRef.current) : next;
+      programAudioMeterRef.current = levels;
+      streamTargetRef.current = levels.stream;
+      writeMeters({ song: levels.song, instants: levels.instants, sceneInstant: levels.sceneInstant, main: levels.main });
+    },
+    [],
+  );
   useEffect(() => {
     const state = createMeterChannelBallistics();
     let last = Date.now();
     const timer = window.setInterval(() => {
       const now = Date.now();
-      setDisplayStream(advanceStreamMeter(state, streamTargetRef.current, Math.max(0, now - last), now));
+      writeMeter("stream", advanceStreamMeter(state, streamTargetRef.current, Math.max(0, now - last), now));
       last = now;
     }, 60);
     return () => window.clearInterval(timer);
@@ -2094,11 +2114,21 @@ export default function Control() {
     }
   };
 
+  const stagePickRef = useRef(0);
   const stageSceneForProgram = async (sceneId: number | null) => {
     // A Preview answer belongs to the program it was asked for: one that arrives after the operator
     // switched program changes nothing on the program now on screen (gaulatti/alcantara#669).
     const targetProgramId = activeProgramId;
     setTakeError(null);
+    // The pick shows at once: the source highlights and the editor opens while the server stages it. A refusal
+    // puts the earlier pick back.
+    const pickedBefore = selectedSceneRef.current;
+    const pick = ++stagePickRef.current;
+    // Only the latest pick is put back: an older answer must not undo a newer click.
+    const undoPick = () => {
+      if (sceneId !== null && stagePickRef.current === pick) setSelectedScene(pickedBefore);
+    };
+    if (sceneId !== null) setSelectedScene(sceneId);
     try {
       const response = await fetch(
         apiUrl(`/program/${encodeURIComponent(targetProgramId)}/stage`),
@@ -2106,6 +2136,8 @@ export default function Control() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ sceneId }),
+          // A request that never answers must not leave Preview pending for ever.
+          signal: AbortSignal.timeout(ON_AIR_REQUEST_TIMEOUT_MS),
         },
       );
       if (!response.ok) {
@@ -2119,6 +2151,8 @@ export default function Control() {
         shouldApplyControlUpdatePayload,
       );
       if (!acceptedResult) {
+        // An answer the console has already moved past stages nothing, so the pick is not kept either.
+        undoPick();
         return;
       }
       const { stagedSceneId, stagedScene } = acceptedResult;
@@ -2140,7 +2174,8 @@ export default function Control() {
       }
     } catch (err) {
       if (targetProgramId !== activeProgramIdRef.current) return;
-      setTakeError(err instanceof Error ? `Could not prepare Preview: ${err.message}` : "Could not prepare Preview.");
+      undoPick();
+      setTakeError(err instanceof Error ? `Could not prepare Preview: ${onAirFailureReason(err)}` : "Could not prepare Preview.");
       return false;
     }
   };
@@ -2153,7 +2188,12 @@ export default function Control() {
     setTakeBusy(true);
     setTakeError(null);
     try {
-      await flushSceneAttributeAutosaveForScene(sceneId);
+      // A pending edit is saved before the take, but a slow save does not hold the take: it finishes on its own
+      // and the renderer picks the edit up when it lands. A save that fails in time still stops the take.
+      await Promise.race([
+        flushSceneAttributeAutosaveForScene(sceneId),
+        new Promise<void>((resolve) => window.setTimeout(resolve, TAKE_SAVE_WAIT_MS)),
+      ]);
       if (!isSceneAssigned(sceneId)) await assignSceneToProgram(sceneId);
       const result = await requestSceneTake(programId, sceneId, transitionIdOverride ?? selectedTransitionId);
       if (programId === activeProgramIdRef.current && shouldApplyControlUpdatePayload(result, "state")) {
@@ -2161,7 +2201,7 @@ export default function Control() {
       }
     } catch (error) {
       if (programId === activeProgramIdRef.current) {
-        setTakeError(error instanceof Error ? error.message : "The scene was not taken to Program.");
+        setTakeError(!(error instanceof Error) ? "The scene was not taken to Program." : error.name === "TimeoutError" ? `The scene was not taken to Program: ${onAirFailureReason(error)}` : error.message);
       }
     } finally {
       takeInFlightRef.current = false;
@@ -2179,6 +2219,7 @@ export default function Control() {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ active }),
+          signal: AbortSignal.timeout(ON_AIR_REQUEST_TIMEOUT_MS),
         },
       );
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -2187,6 +2228,8 @@ export default function Control() {
       if (nextState) syncProgramStateAndStagedScene(nextState);
     } catch (err) {
       console.error("Failed to change fade-to-black state:", err);
+      // A fade that did not happen is said on the desk, not only in the browser's log.
+      if (targetProgramId === activeProgramIdRef.current) setTakeError(`Fade to black did not change: ${onAirFailureReason(err)}`);
     }
   };
 
@@ -3298,37 +3341,6 @@ export default function Control() {
   const shouldShowStreamStrip =
     activeSceneComponentTypes.includes("video-stream") ||
     stagedSceneComponentTypes.includes("video-stream");
-  const songMeterFill = meterLevelToFill(programAudioMeterLevels.song.vu);
-  const songPeakFill = meterLevelToFill(programAudioMeterLevels.song.peak);
-  const songPeakHoldFill = meterLevelToFill(
-    programAudioMeterLevels.song.peakHold,
-  );
-  const instantsMeterFill = meterLevelToFill(
-    programAudioMeterLevels.instants.vu,
-  );
-  const instantsPeakFill = meterLevelToFill(
-    programAudioMeterLevels.instants.peak,
-  );
-  const instantsPeakHoldFill = meterLevelToFill(
-    programAudioMeterLevels.instants.peakHold,
-  );
-  const sceneInstantMeterFill = meterLevelToFill(
-    programAudioMeterLevels.sceneInstant.vu,
-  );
-  const sceneInstantPeakFill = meterLevelToFill(
-    programAudioMeterLevels.sceneInstant.peak,
-  );
-  const sceneInstantPeakHoldFill = meterLevelToFill(
-    programAudioMeterLevels.sceneInstant.peakHold,
-  );
-  const mainMixMeterFill = meterLevelToFill(programAudioMeterLevels.main.vu);
-  const mainMixPeakFill = meterLevelToFill(programAudioMeterLevels.main.peak);
-  const mainMixPeakHoldFill = meterLevelToFill(
-    programAudioMeterLevels.main.peakHold,
-  );
-  const streamMeterFill = meterLevelToFill(displayStream.vu);
-  const streamPeakFill = meterLevelToFill(displayStream.peak);
-  const streamPeakHoldFill = meterLevelToFill(displayStream.peakHold);
   const tvAudioInputs: TvAudioChannel[] = [
     {
       id: "song",
@@ -3339,7 +3351,7 @@ export default function Control() {
       onVolumeChange: setSongMasterVolume,
       onToggleMuted: toggleSongMuted,
       onToggleSolo: toggleSongSolo,
-      meter: { fill: songMeterFill, peak: songPeakFill, hold: songPeakHoldFill },
+      meterChannel: "song" as const,
     },
     ...(shouldShowStreamStrip
       ? [
@@ -3352,7 +3364,7 @@ export default function Control() {
             onVolumeChange: setStreamMasterVolume,
             onToggleMuted: toggleStreamMuted,
             onToggleSolo: toggleStreamSolo,
-            meter: { fill: streamMeterFill, peak: streamPeakFill, hold: streamPeakHoldFill },
+            meterChannel: "stream" as const,
           },
         ]
       : []),
@@ -3365,11 +3377,7 @@ export default function Control() {
       onVolumeChange: setInstantMasterVolume,
       onToggleMuted: toggleInstantMuted,
       onToggleSolo: toggleInstantSolo,
-      meter: {
-        fill: instantsMeterFill,
-        peak: instantsPeakFill,
-        hold: instantsPeakHoldFill,
-      },
+      meterChannel: "instants" as const,
     },
     {
       id: "sceneInstant",
@@ -3380,22 +3388,14 @@ export default function Control() {
       onVolumeChange: setSceneInstantMasterVolume,
       onToggleMuted: toggleSceneInstantMuted,
       onToggleSolo: toggleSceneInstantSolo,
-      meter: {
-        fill: sceneInstantMeterFill,
-        peak: sceneInstantPeakFill,
-        hold: sceneInstantPeakHoldFill,
-      },
+      meterChannel: "sceneInstant" as const,
     },
     {
       id: "main",
       label: "Main mix",
       volume: mixerLevels.mainMasterVolume,
       onVolumeChange: setMainMasterVolume,
-      meter: {
-        fill: mainMixMeterFill,
-        peak: mainMixPeakFill,
-        hold: mainMixPeakHoldFill,
-      },
+      meterChannel: "main" as const,
     },
   ];
   const tvAudioChannels = tvAudioInputs.map((channel) =>
@@ -3466,22 +3466,19 @@ export default function Control() {
           song: {
             volume: mixerLevels.songMasterVolume,
             muted: mixerLevels.songMuted,
-            peak: programAudioMeterLevels.song.peak,
-            vu: programAudioMeterLevels.song.vu,
-            peakHold: programAudioMeterLevels.song.peakHold,
+            peak: 0,
+            meterChannel: "song" as const,
           },
           instants: {
             volume: mixerLevels.instantMasterVolume,
             muted: mixerLevels.instantMuted,
-            peak: programAudioMeterLevels.instants.peak,
-            vu: programAudioMeterLevels.instants.vu,
-            peakHold: programAudioMeterLevels.instants.peakHold,
+            peak: 0,
+            meterChannel: "instants" as const,
           },
           main: {
             volume: mixerLevels.mainMasterVolume,
-            peak: programAudioMeterLevels.main.peak,
-            vu: programAudioMeterLevels.main.vu,
-            peakHold: programAudioMeterLevels.main.peakHold,
+            peak: 0,
+            meterChannel: "main" as const,
           },
           saving: isSavingMixerLevels,
           error: mixerSaveError,

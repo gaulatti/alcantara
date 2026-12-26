@@ -1,6 +1,8 @@
 import { TooltipButton } from "./BleeckerButtons";
 import { Button, Fader, formatFaderValue, Input } from "@gaulatti/bleecker";
 import type { ComponentProps, ReactNode } from "react";
+import { meterLevelToFill } from "../utils/broadcast";
+import { useMeter, type MeterChannelId } from "../utils/meterStore";
 import type {
   MixerTakeChannelKey,
   MixerTakePresetSide,
@@ -22,6 +24,8 @@ export interface TvAudioChannel {
   muted?: boolean;
   solo?: boolean;
   meter?: { fill: number; peak: number; hold: number };
+  /** The live channel this strip's meter follows; the meter then redraws on its own, without its parent. */
+  meterChannel?: MeterChannelId;
   presets?: { aDb: number; bDb: number };
   taking?: boolean;
   onVolumeChange: (value: number) => void;
@@ -109,28 +113,10 @@ function AudioChannel({
             channel.onVolumeChange(db <= CONSOLE_SILENCE_DB ? 0 : dbToFader(db))
           }
         />
-        {channel.meter ? (
-          <div
-            className="tv-audio-meter"
-            role="meter"
-            aria-label={`${channel.label} live level`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={channel.meter.fill * 100}
-          >
-            <span
-              className="tv-audio-meter-fill"
-              style={{ height: `${channel.meter.fill * 100}%` }}
-            />
-            <span
-              className="tv-audio-meter-peak"
-              style={{ bottom: `${channel.meter.peak * 100}%` }}
-            />
-            <span
-              className="tv-audio-meter-hold"
-              style={{ bottom: `${channel.meter.hold * 100}%` }}
-            />
-          </div>
+        {channel.meterChannel ? (
+          <LiveChannelMeter label={channel.label} channel={channel.meterChannel} />
+        ) : channel.meter ? (
+          <ChannelMeter label={channel.label} meter={channel.meter} />
         ) : (
           <span
             className="tv-audio-meter-unavailable"
@@ -331,5 +317,33 @@ export function TvAudioWorkspace({
         </section>
       </aside>
     </div>
+  );
+}
+
+function ChannelMeter({ label, meter }: { label: string; meter: { fill: number; peak: number; hold: number } }) {
+  return (
+    <div
+      className="tv-audio-meter"
+      role="meter"
+      aria-label={`${label} live level`}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={meter.fill * 100}
+    >
+      <span className="tv-audio-meter-fill" style={{ height: `${meter.fill * 100}%` }} />
+      <span className="tv-audio-meter-peak" style={{ bottom: `${meter.peak * 100}%` }} />
+      <span className="tv-audio-meter-hold" style={{ bottom: `${meter.hold * 100}%` }} />
+    </div>
+  );
+}
+
+/** A strip's meter fed by the live level store: a level change redraws this element and nothing around it. */
+function LiveChannelMeter({ label, channel }: { label: string; channel: MeterChannelId }) {
+  const reading = useMeter(channel);
+  return (
+    <ChannelMeter
+      label={label}
+      meter={{ fill: meterLevelToFill(reading.vu), peak: meterLevelToFill(reading.peak), hold: meterLevelToFill(reading.peakHold) }}
+    />
   );
 }

@@ -66,6 +66,7 @@ import {
 import type { FlightSequence } from "../models/broadcast";
 import { RadioFillerLines, RadioFillerStatus } from "./radio-desk/RadioFillerStatus";
 import type { FillerLegState } from "../models/filler";
+import { useMeter, type MeterChannelId } from "../utils/meterStore";
 
 interface RadioMixerChannelState {
   volume: number;
@@ -74,6 +75,8 @@ interface RadioMixerChannelState {
   /** The live level and its held peak from ProgramAudioMeterLevels (#298); the meter shows them when given. */
   vu?: number;
   peakHold?: number;
+  /** The live channel this strip's meter follows; the meter then redraws on its own, without the desk. */
+  meterChannel?: MeterChannelId;
 }
 
 export interface RadioMixerState {
@@ -1665,19 +1668,11 @@ function RadioMixerChannel({
           disabled={viewOnlyHelp !== undefined}
         />
       </DisabledHelp>
-      <Meter
-        label={`${label} live peak`}
-        value={Math.max(0, Math.min(100, (channel.vu ?? channel.peak) * 100))}
-        peak={channel.vu !== undefined ? Math.min(100, channel.peak * 100) : null}
-        hold={
-          channel.peakHold !== undefined
-            ? Math.min(100, channel.peakHold * 100)
-            : null
-        }
-        min={0}
-        max={100}
-        warnFrom={90}
-      />
+      {channel.meterChannel ? (
+        <LiveChannelLevel label={label} channel={channel.meterChannel} />
+      ) : (
+        <ChannelLevel label={label} peak={channel.peak} vu={channel.vu} peakHold={channel.peakHold} />
+      )}
       {onToggleMuted ? (
         <TooltipButton
           type="button"
@@ -1711,4 +1706,24 @@ function formatUptime(ms: number): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h ${minutes % 60}m`;
   return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+}
+
+function ChannelLevel({ label, peak, vu, peakHold }: { label: string; peak: number; vu?: number; peakHold?: number }) {
+  return (
+    <Meter
+      label={`${label} live peak`}
+      value={Math.max(0, Math.min(100, (vu ?? peak) * 100))}
+      peak={vu !== undefined ? Math.min(100, peak * 100) : null}
+      hold={peakHold !== undefined ? Math.min(100, peakHold * 100) : null}
+      min={0}
+      max={100}
+      warnFrom={90}
+    />
+  );
+}
+
+/** A strip's level fed by the live level store: a level change redraws this meter and nothing around it. */
+function LiveChannelLevel({ label, channel }: { label: string; channel: MeterChannelId }) {
+  const reading = useMeter(channel);
+  return <ChannelLevel label={label} peak={reading.peak} vu={reading.vu} peakHold={reading.peakHold} />;
 }

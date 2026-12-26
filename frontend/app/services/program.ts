@@ -115,7 +115,9 @@ export async function activateScene(
   const res = await fetch(apiUrl(`/program/${encodeURIComponent(targetProgramId)}/activate`), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sceneId, transitionId })
+    body: JSON.stringify({ sceneId, transitionId }),
+    // A take that never answers must not leave TAKE and CUT disabled until the browser gives up.
+    signal: AbortSignal.timeout(8000)
   });
   if (!res.ok) {
     const payload = await res.json().catch(() => null);

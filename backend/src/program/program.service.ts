@@ -1418,6 +1418,8 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private readonly sceneBackgroundSettleTokens = new Map<string, number>();
+
   private async getProgramStateRecord(programId: string) {
     const normalizedProgramId = this.normalizeProgramId(programId);
     let state = await this.prisma.programState.findUnique({
@@ -3791,36 +3793,53 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
       currentSceneInstantPlayback?.isPlaying &&
       currentSceneInstantPlayback.sceneId !== sceneId;
 
-    if (sceneBackground !== null) {
-      try {
-        if (shouldFadeOutPreviousSceneInstant) {
-          await this.stopProgramSceneInstant(normalizedProgramId, 1500);
-          await new Promise<void>((resolve) => {
-            setTimeout(() => resolve(), 1500);
-          });
-        }
-        await this.takeProgramSceneInstant(sceneId, normalizedProgramId);
-      } catch (err) {
-        console.warn(
-          `Could not play background instant for scene ${sceneId}:`,
-          err instanceof Error ? err.message : err,
-        );
-      }
-    } else {
-      const sceneInstantPlayback =
-        this.programSceneInstantPlaybackByProgramId.get(normalizedProgramId);
-      if (
-        sceneInstantPlayback?.isPlaying &&
-        sceneInstantPlayback.sceneId !== sceneId
-      ) {
-        await this.stopProgramSceneInstant(normalizedProgramId, 1500);
-      }
-    }
-
+    // The cut is announced first. The background audio follows on its own: fading the previous scene's audio
+    // takes 1.5 s, and the picture used to wait for it, so a take between two scenes with background audio
+    // reached the renderer and the consoles a second and a half late.
     const broadcastPayload = this.broadcastUpdate(normalizedProgramId, {
       type: 'scene_change',
       transitionId: normalizedTransitionId,
       state: updatedState,
+    });
+
+    // A later take supersedes this one: its audio must not start after the fade if the program has moved on.
+    const settleToken = (this.sceneBackgroundSettleTokens.get(normalizedProgramId) ?? 0) + 1;
+    this.sceneBackgroundSettleTokens.set(normalizedProgramId, settleToken);
+    const superseded = () =>
+      this.sceneBackgroundSettleTokens.get(normalizedProgramId) !== settleToken;
+    const settleSceneBackground = async () => {
+      if (sceneBackground !== null) {
+        try {
+          if (shouldFadeOutPreviousSceneInstant) {
+            await this.stopProgramSceneInstant(normalizedProgramId, 1500);
+            await new Promise<void>((resolve) => {
+              setTimeout(() => resolve(), 1500);
+            });
+          }
+          if (superseded()) return;
+          await this.takeProgramSceneInstant(sceneId, normalizedProgramId);
+        } catch (err) {
+          console.warn(
+            `Could not play background instant for scene ${sceneId}:`,
+            err instanceof Error ? err.message : err,
+          );
+        }
+      } else {
+        const sceneInstantPlayback =
+          this.programSceneInstantPlaybackByProgramId.get(normalizedProgramId);
+        if (
+          sceneInstantPlayback?.isPlaying &&
+          sceneInstantPlayback.sceneId !== sceneId
+        ) {
+          await this.stopProgramSceneInstant(normalizedProgramId, 1500);
+        }
+      }
+    };
+    void settleSceneBackground().catch((err) => {
+      console.warn(
+        `Could not settle background audio for scene ${sceneId}:`,
+        err instanceof Error ? err.message : err,
+      );
     });
 
     return {
