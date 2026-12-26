@@ -181,8 +181,12 @@ A source's Preview and Program route lives outside scenes ([#899](https://github
 Each guest card on a television show has one control, **Put on air**. One click puts that guest on Program, full frame;
 **Take off air** removes them. No scene or layout has to be built first.
 
-Up to six guests go on together. Put on air on a second card adds that guest beside the first, on a third and fourth
-makes a 2 x 2, on a fifth and sixth a 3 x 2; Take off air on any card removes that guest alone and the others close up.
+Up to six guests go on together, and in ModoItaliano they always fill the picture: two or three stand side by side,
+four are 2 x 2, five are two over three, six are 3 x 2. Take off air on any card removes that guest alone and the others
+close up. **Feature** (on the On screen panel) gives one guest the left half at full height when three or five are on, the
+others stacked beside them; with any other count everyone is the same size and the mark is kept for when it applies. It
+ends when that guest leaves. It is stored in the built-in scene as `featuredSlot`. FifthBell's package has no featured
+layout, so its desk does not offer it.
 Start with one and add, or take them off one by one down to one alone. Every change is animated (the guest who joins
 fades in, the one who leaves fades out, the others glide to their places) and nobody who stays is reconnected. The
 layout and its motion belong to the brand package (`WebrtcGuestsTogether` in Giorgia and in Brokaw).

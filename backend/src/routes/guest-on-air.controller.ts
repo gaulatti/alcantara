@@ -23,4 +23,14 @@ export class GuestOnAirController {
   ) {
     return this.guests.set(programId, slot, body);
   }
+
+  @Put(':programId/guest-on-air/:slot/featured')
+  @RequirePermission(ALCANTARA_PERMISSIONS.program.operate)
+  setGuestFeatured(
+    @Param('programId') programId: string,
+    @Param('slot') slot: string,
+    @Body() body: unknown,
+  ) {
+    return this.guests.feature(programId, slot, body);
+  }
 }

@@ -45,6 +45,8 @@ export interface GuestOnAir {
 export interface GuestOnAirState {
   programId: string;
   guests: GuestOnAir[];
+  /** The slot of the guest on air given the large place; null when all are the same size. */
+  featured: number | null;
 }
 
 interface SceneRow {
@@ -94,6 +96,14 @@ function builtInOf(scene: { metadata: string | null }): BuiltInGuest | null {
     : null;
 }
 
+/** The featured slot a scene stores, while that guest is one of those it shows. */
+function featuredOf(scene: { metadata: string | null }, slots: number[]) {
+  const props = metadataOf(scene)[GUEST_COMPONENT] as
+    | { featuredSlot?: unknown }
+    | undefined;
+  return slots.find((slot) => slot === props?.featuredSlot) ?? null;
+}
+
 /** The TAKE gate's refusal names the sources it checked. */
 function isNotReady(error: ConflictException): boolean {
   const response = error.getResponse();
@@ -129,17 +139,67 @@ export class GuestOnAirService implements OnModuleInit {
   /** Which guest slots the scene on air carries, if any. */
   async get(programIdValue: unknown): Promise<GuestOnAirState> {
     const { programId, active } = await this.read(programIdValue);
+    const slots = active ? sceneGuestSlots(active) : [];
     return {
       programId,
       guests: active
-        ? sceneGuestSlots(active).map((slot) => ({
+        ? slots.map((slot) => ({
             slot,
             builtIn: builtInOf(active)?.programId === programId,
             sceneId: active.id,
             sceneName: active.name,
           }))
         : [],
+      featured: active ? featuredOf(active, slots) : null,
     };
+  }
+
+  /**
+   * Gives a guest on air the large place, or makes everyone the same size again. It moves boxes on the scene on air
+   * and nothing else: no TAKE, no route. The mark lasts while that guest stays on; the brand package decides for
+   * which counts it shows (three and five in Giorgia).
+   */
+  async feature(
+    programIdValue: unknown,
+    slotValue: unknown,
+    body: unknown,
+  ): Promise<GuestOnAirState> {
+    const slot = Number(slotValue);
+    if (!Number.isInteger(slot) || slot < 1 || slot > 6)
+      throw new BadRequestException('slot is a guest slot from 1 to 6');
+    const featured = (body as { featured?: unknown } | null)?.featured;
+    if (typeof featured !== 'boolean')
+      throw new BadRequestException('featured is true or false');
+    const { programId, active } = await this.read(programIdValue);
+    const slots = active ? sceneGuestSlots(active) : [];
+    if (!active || !slots.includes(slot))
+      throw new ConflictException({
+        message: 'This guest is not on Program. Put them on air first.',
+      });
+    const built = builtInOf(active);
+    if (built?.programId !== programId)
+      throw new ConflictException({
+        message: `The guests are on air through the scene "${active.name}", which sets its own layout.`,
+      });
+    const now = featuredOf(active, slots);
+    // Unfeaturing someone else's place is not this guest's to undo.
+    const next = featured ? slot : now === slot ? null : now;
+    if (next !== now) {
+      await this.assertStillOnAir(programId, active.id);
+      const scene = await this.writeSlots(
+        programId,
+        active,
+        slots,
+        built.addedRoutes,
+        next,
+      );
+      this.programs.broadcastUpdate(programId, {
+        type: 'scene_update',
+        programId,
+        scene,
+      });
+    }
+    return this.get(programId);
   }
 
   async set(
@@ -194,7 +254,7 @@ export class GuestOnAirService implements OnModuleInit {
         return built?.programId === programId && built.slot === slot;
       }) ?? (await this.create(programId, slot));
     // It goes on air with this guest alone, whoever shared it the last time.
-    const scene = await this.writeSlots(programId, found, [slot], {});
+    const scene = await this.writeSlots(programId, found, [slot], {}, null);
     // The route first, so the scene never reaches air with its guest hidden. It shows nowhere until the TAKE.
     const held = await this.routes.showPicture(programId, sourceKey);
     try {
@@ -292,12 +352,16 @@ export class GuestOnAirService implements OnModuleInit {
       });
   }
 
-  /** Stores the guests a built-in scene shows, in order, and the routes Put on air turned on for those who joined. */
+  /**
+   * Stores the guests a built-in scene shows, in order, and the routes Put on air turned on for those who joined.
+   * The featured guest is kept while they are among them, unless `featured` says otherwise.
+   */
   private async writeSlots(
     programId: string,
     scene: SceneRow,
     slots: number[],
     addedRoutes: Record<string, ProgramFlags>,
+    featured: number | null = featuredOf(scene, slots),
   ): Promise<SceneRow> {
     const metadata = metadataOf(scene);
     const library = await this.library(programId);
@@ -310,6 +374,8 @@ export class GuestOnAirService implements OnModuleInit {
             ...(metadata[GUEST_COMPONENT] as object),
             slotNumber: slots[0],
             slotNumbers: slots,
+            // Absent, not null, when no one is featured.
+            featuredSlot: featured ?? undefined,
           },
           [BUILT_IN]: { ...builtInOf(scene), addedRoutes },
         }),

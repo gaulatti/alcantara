@@ -216,6 +216,7 @@ describe('a guest card: put on air and take off air', () => {
       guests: [
         { slot: 2, builtIn: true, sceneId: built.id, sceneName: built.name },
       ],
+      featured: null,
     });
     expect(h.metrics.recordGuestOnAir).toHaveBeenCalledWith(
       'put_on',
@@ -338,6 +339,58 @@ describe('a guest card: put on air and take off air', () => {
       held,
     );
     expect(h.routes.announceRoute).toHaveBeenCalledWith('main', 'guest:2');
+  });
+
+  it('features one guest at a time, and only moves the scene on air', async () => {
+    const h = harness({ scenes: [row(1)], active: 1 });
+    for (const slot of [1, 2, 3]) await h.service.set('main', slot, on);
+    const told = h.programs.broadcastUpdate.mock.calls.length;
+    const first = await h.service.feature('main', '1', { featured: true });
+    expect(first.featured).toBe(1);
+    const moved = await h.service.feature('main', 3, { featured: true });
+    expect(moved.featured).toBe(3);
+    expect(moved.guests.map((guest) => guest.slot)).toEqual([1, 2, 3]);
+    expect(h.programs.activateScene).toHaveBeenCalledTimes(1);
+    expect(h.programs.broadcastUpdate).toHaveBeenCalledTimes(told + 2);
+    // Turning off a guest who is not the featured one, or repeating a click, changes nothing.
+    await h.service.feature('main', 1, { featured: false });
+    await h.service.feature('main', 3, { featured: true });
+    expect(h.programs.broadcastUpdate).toHaveBeenCalledTimes(told + 2);
+    const equal = await h.service.feature('main', 3, { featured: false });
+    expect(equal.featured).toBeNull();
+  });
+
+  it('keeps the featured guest as others come and go, and forgets them when they leave', async () => {
+    const h = harness({ scenes: [row(1)], active: 1 });
+    await h.service.set('main', 1, on);
+    await h.service.feature('main', 1, { featured: true });
+    await h.service.set('main', 2, on);
+    expect((await h.service.set('main', 3, on)).featured).toBe(1);
+    expect((await h.service.set('main', 3, off)).featured).toBe(1);
+    expect((await h.service.set('main', 1, off)).featured).toBeNull();
+    expect((await h.service.set('main', 1, on)).featured).toBeNull();
+    // A later call that reuses the scene starts with no one featured.
+    await h.service.feature('main', 1, { featured: true });
+    h.setActive(1);
+    expect((await h.service.set('main', 1, on)).featured).toBeNull();
+  });
+
+  it('refuses to feature a guest who is not on, a composed scene, and malformed requests', async () => {
+    const h = harness({ scenes: [row(1), composedGuest(5, 3)], active: 1 });
+    await expect(
+      h.service.feature('main', 1, { featured: true }),
+    ).rejects.toThrow('not on Program');
+    h.setActive(5);
+    await expect(
+      h.service.feature('main', 3, { featured: true }),
+    ).rejects.toThrow('sets its own layout');
+    await expect(
+      h.service.feature('main', 7, { featured: true }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(h.service.feature('main', 1, null)).rejects.toThrow(
+      BadRequestException,
+    );
+    expect(h.programs.broadcastUpdate).not.toHaveBeenCalled();
   });
 
   it('puts a guest on alone again after they shared the picture', async () => {
@@ -504,6 +557,7 @@ describe('a guest card: put on air and take off air', () => {
     expect(specs.map((spec) => spec.name)).toEqual([
       'program_get_guest_on_air',
       'program_set_guest_on_air',
+      'program_set_guest_featured',
     ]);
     const args = { program_id: 'main', slot: 1, on_air: false };
     const ctx = {};

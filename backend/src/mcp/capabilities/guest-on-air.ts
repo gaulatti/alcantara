@@ -19,7 +19,7 @@ export class GuestOnAirMcpTools {
         name: 'program_get_guest_on_air',
         title: 'Read which guest is on Program',
         description:
-          'The guest slot the scene on air carries, if any: its slot, the scene, and whether it is the built-in full-frame guest scene.',
+          'The guest slot the scene on air carries, if any: its slot, the scene, whether it is the built-in full-frame guest scene, and the featured slot.',
         permission: permissions.read,
         shape: { program_id: programIdArg },
         run: (args) => this.guests.get(args.program_id),
@@ -70,6 +70,37 @@ export class GuestOnAirMcpTools {
         },
         run: (args) =>
           this.guests.set(args.program_id, args.slot, { onAir: args.on_air }),
+      }),
+      actionSpec({
+        name: 'program_set_guest_featured',
+        title: 'Feature a guest on Program, or make all the same size',
+        description:
+          'featured true gives a guest already on Program the large place while three or five guests are on (any other count shows everyone the same size, and the mark is kept); false makes everyone the same size again. Only one guest is featured at a time. Refused with conflict when the guest is not on Program, or is there through a composed scene. Television programs only.',
+        permission: permissions.operate,
+        tier: 'A',
+        shape: {
+          program_id: programIdArg,
+          slot: z.number().int().min(1).max(6),
+          featured: z.boolean(),
+        },
+        load: (args) => this.guests.get(args.program_id),
+        id: (args) => `${args.program_id}/guest:${args.slot}`,
+        label: (args) => `guest ${args.slot} on ${args.program_id}`,
+        plan: (args, state) => ({
+          summary: `${args.featured ? 'Features' : 'Stops featuring'} guest ${args.slot} on ${args.program_id}. It moves the guests on air at once.`,
+          affects: state.guests
+            .filter((guest) => guest.slot === args.slot)
+            .map((guest) => ({
+              kind: 'scene' as const,
+              id: String(guest.sceneId),
+              name: guest.sceneName,
+            })),
+          recoverable: true,
+        }),
+        run: (args) =>
+          this.guests.feature(args.program_id, args.slot, {
+            featured: args.featured,
+          }),
       }),
     ];
   }

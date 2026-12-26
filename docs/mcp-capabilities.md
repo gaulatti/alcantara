@@ -970,6 +970,7 @@ See `docs/calls.md`.
 |---|---|---|---|
 | `program_get_guest_on_air` | `alcantara:program:read` | R | The guest slot the scene on air carries, if any, and whether it is the built-in full-frame scene. |
 | `program_set_guest_on_air` | `alcantara:program:operate` | A | Puts a guest on Program (the scene is created if missing, and the TAKE gate applies), or takes them off. The first guest is full frame; each further one, up to six, joins beside those on air, and taking one off leaves the others. |
+| `program_set_guest_featured` | `alcantara:program:operate` | A | Gives a guest on Program the large place while three or five are on, or makes everyone the same size again. `PUT /program/:programId/guest-on-air/:slot/featured` with `{"featured": true|false}`. |
 
 ## What Program renders (#908)
 
