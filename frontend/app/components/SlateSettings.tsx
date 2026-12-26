@@ -82,13 +82,13 @@ export function SlateSettings({ programId }: { programId: string }) {
             <Input
               id='slate-image'
               value={slate?.image ?? ''}
-              placeholder='https://… (a 16:9 still)'
+              placeholder='https://… (a 16:9 still or looping video)'
               maxLength={500}
               disabled={!slate || saving}
               onChange={(event) => slate && setSlate({ ...slate, image: event.target.value })}
             />
             <p className='mt-1 text-xs text-text-secondary'>
-              Shown to viewers whenever the program is switched on and no feed reaches the public stream. Empty: colour bars.
+              Shown to viewers, silent, whenever the program is switched on and has no picture. Empty: the bars and texts above.
             </p>
           </div>
           <label className='inline-flex cursor-pointer items-center gap-2 text-sm text-text-primary'>

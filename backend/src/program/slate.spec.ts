@@ -38,7 +38,9 @@ describe('the standby image', () => {
     expect(parseSlate({ image: 'ftp://x/y.png' }, false).image).toBe('');
   });
 
-  it('is not a Croccante label', () => {
-    expect(slateLabels(parseSlate({ image: 'https://cdn.example/standby.png' }))).toEqual({});
+  it('goes to Croccante too, so both show the same card', () => {
+    expect(slateLabels(parseSlate({ image: 'https://cdn.example/standby.png' }))).toEqual({
+      'slate.image': 'https://cdn.example/standby.png',
+    });
   });
 });

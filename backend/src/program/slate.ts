@@ -97,5 +97,7 @@ export function slateLabels(slate: ProgramSlate): Record<string, string> {
   for (const field of TEXT_FIELDS)
     if (slate[field]) labels[`slate.${field}`] = slate[field];
   if (!slate.tone) labels['slate.tone'] = 'off';
+  // Owner, 2026-12-25: with no source Croccante shows the same card Copacabana holds, not bars.
+  if (slate.image) labels['slate.image'] = slate.image;
   return labels;
 }
