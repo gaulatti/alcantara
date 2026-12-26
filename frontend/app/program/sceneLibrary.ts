@@ -14,12 +14,9 @@ import * as brokaw from '@fifthbell/brokaw/program-widgets';
  * scene renders the same way on either brand; `moved-widgets.guard.test.ts` keeps Bleecker out. They live in this
  * module with the scene library so each package name stays in one place.
  */
-export type ProgramBrand = 'modoitaliano' | 'fifthbell';
+import { programBrand, type ProgramBrand } from './programBrand';
+export { programBrand, type ProgramBrand };
 
-/** The FifthBell program's id starts with `fifthbell`; every other program airs ModoItaliano. */
-export function programBrand(programId: string | null | undefined): ProgramBrand {
-  return typeof programId === 'string' && programId.startsWith('fifthbell') ? 'fifthbell' : 'modoitaliano';
-}
 
 export type ProgramWidgets = typeof brokaw;
 

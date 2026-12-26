@@ -1,3 +1,4 @@
+import type { GuestScreen } from '../../utils/guestSlots';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { authFetch } from '../../services/api';
 
@@ -15,6 +16,8 @@ export interface GuestOnAirApi {
   guests: readonly GuestOnAir[];
   /** The guest given the large place, null when all are equal; undefined from a backend that cannot feature one. */
   featured: number | null | undefined;
+  /** The shared screen on air; undefined from a backend that cannot put one on. */
+  screen: GuestScreen | null | undefined;
   /** The slot a click is being sent for. */
   pending: number | null;
   /** Why the last click did nothing, by slot. */
@@ -22,11 +25,13 @@ export interface GuestOnAirApi {
   refresh(): Promise<void>;
   set(slot: number, onAir: boolean): Promise<void>;
   feature(slot: number, featured: boolean): Promise<void>;
+  setScreen(slot: number, onAir: boolean, sound?: boolean): Promise<void>;
 }
 
 interface Answer {
   guests?: GuestOnAir[];
   featured?: number | null;
+  screen?: GuestScreen | null;
 }
 
 const FAILED = 'That did not work. Try again.';
@@ -42,6 +47,7 @@ async function refusal(response: Response): Promise<string> {
 export function useGuestOnAir(programId: string, enabled: boolean): GuestOnAirApi {
   const [guests, setGuests] = useState<readonly GuestOnAir[]>([]);
   const [featured, setFeatured] = useState<number | null | undefined>(undefined);
+  const [screen, setScreenOnAir] = useState<GuestScreen | null | undefined>(undefined);
   const [pending, setPending] = useState<number | null>(null);
   const [errors, setErrors] = useState<ReadonlyMap<number, string>>(new Map());
   const base = `/program/${encodeURIComponent(programId)}/guest-on-air`;
@@ -57,12 +63,14 @@ export function useGuestOnAir(programId: string, enabled: boolean): GuestOnAirAp
     if (started !== generation.current) return;
     setGuests(body.guests ?? []);
     setFeatured(body.featured);
+    setScreenOnAir(body.screen);
   }, [base, enabled]);
 
   useEffect(() => {
     generation.current += 1;
     setGuests([]);
     setFeatured(undefined);
+    setScreenOnAir(undefined);
     setErrors(new Map());
     void refresh();
     if (!enabled) return;
@@ -72,7 +80,7 @@ export function useGuestOnAir(programId: string, enabled: boolean): GuestOnAirAp
   }, [enabled, refresh]);
 
   const send = useCallback(
-    async (slot: number, path: string, change: { onAir: boolean } | { featured: boolean }) => {
+    async (slot: number, path: string, change: { onAir: boolean; sound?: boolean } | { featured: boolean }) => {
       generation.current += 1;
       setPending(slot);
       setErrors((current) => new Map([...current].filter(([key]) => key !== slot)));
@@ -89,6 +97,7 @@ export function useGuestOnAir(programId: string, enabled: boolean): GuestOnAirAp
           generation.current += 1;
           setGuests(body.guests ?? []);
           setFeatured(body.featured);
+          setScreenOnAir(body.screen);
         }
       } catch {
         fail(FAILED);
@@ -102,5 +111,7 @@ export function useGuestOnAir(programId: string, enabled: boolean): GuestOnAirAp
   const set = useCallback((slot: number, onAir: boolean) => send(slot, `${slot}`, { onAir }), [send]);
   const feature = useCallback((slot: number, on: boolean) => send(slot, `${slot}/featured`, { featured: on }), [send]);
 
-  return { guests, featured, pending, errors, refresh, set, feature };
+  const setScreen = useCallback((slot: number, onAir: boolean, sound = false) => send(slot, `${slot}/screen`, { onAir, sound }), [send]);
+
+  return { guests, featured, screen, pending, errors, refresh, set, feature, setScreen };
 }

@@ -68,7 +68,7 @@ import { getProgramAudioOutput, registerProgramAudioOutput, type ProgramAudioAtt
 import { createProgramOutputBus, type ProgramOutputBus } from '../utils/programOutputBus';
 import { createProgramLevelReporter, createProgramStreamTelemetry, type ProgramReportedLevel } from '../utils/programLevelReporter';
 import { streamWidgetAudioProps } from '../utils/streamWidgetAudioProps';
-import { sceneFeaturedSlot, sceneGuestSlots } from '../utils/guestSlots';
+import { sceneFeaturedSlot, sceneGuestScreen, sceneGuestSlots } from '../utils/guestSlots';
 
 import {
   VU_ATTACK_MS,
@@ -1818,34 +1818,44 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                 // One guest fills the component; several share it, and every change of who is on is animated.
                 // The layout and its motion are the brand package's (Giorgia, or Brokaw on Fifth Bell).
                 const { WebrtcGuestsTogether: GuestsTogether } = programWidgets(programBrand(programId));
+                const shownOnProgram = (slotNumber: number) => !options?.routeGuests || guestShownOnProgram(programRoutes, slotNumber);
+                const guestSource = (slotNumber: number, screen?: { track: string; sound: boolean; onLive: (live: boolean) => void }) => {
+                  const routedOff = !shownOnProgram(slotNumber);
+                  const silenced = Boolean(options?.routeGuests) && !guestHeardOnProgram(programRoutes, slotNumber);
+                  return (
+                    <WebrtcGuestSource
+                      programId={programId}
+                      slotNumber={slotNumber}
+                      objectFit={props.objectFit}
+                      showStatus={props.showStatus}
+                      suppressAudio={suppressGuestAudio || screen?.sound === false}
+                      pan={screen ? 0 : programPan(programPans, 'guest', slotNumber)}
+                      screenTrack={screen?.track}
+                      onScreenLive={screen?.onLive}
+                      {...streamWidgetAudioProps({
+                        audioOutput: getProgramAudioOutput(programId),
+                        packageMarker: (programWidgets(programBrand(programId)) as { programAudioOutputPort?: unknown }).programAudioOutputPort,
+                        muted: Boolean(options?.forceStreamMuted) || silenced,
+                        busMuted: routedOff,
+                        channelGain: resolvedStreamMasterVolume
+                      })}
+                    />
+                  );
+                };
+                const shared = sceneGuestScreen(props);
+                const screen = shared && shownOnProgram(shared.slot) ? shared : null;
                 return (
                   <GuestsTogether
                     key={componentType}
                     slots={sceneGuestSlots(props)}
-                    // Giorgia's own prop: Brokaw's component has no featured layout and ignores it.
-                    {...({ featured: sceneFeaturedSlot(props) } as object)}
-                    hidden={(slotNumber) => Boolean(options?.routeGuests) && !guestShownOnProgram(programRoutes, slotNumber)}
-                    renderGuest={(slotNumber) => {
-                      const routedOff = Boolean(options?.routeGuests) && !guestShownOnProgram(programRoutes, slotNumber);
-                      const silenced = Boolean(options?.routeGuests) && !guestHeardOnProgram(programRoutes, slotNumber);
-                      return (
-                        <WebrtcGuestSource
-                          programId={programId}
-                          slotNumber={slotNumber}
-                          objectFit={props.objectFit}
-                          showStatus={props.showStatus}
-                          suppressAudio={suppressGuestAudio}
-                          pan={programPan(programPans, 'guest', slotNumber)}
-                          {...streamWidgetAudioProps({
-                            audioOutput: getProgramAudioOutput(programId),
-                            packageMarker: (programWidgets(programBrand(programId)) as { programAudioOutputPort?: unknown }).programAudioOutputPort,
-                            muted: Boolean(options?.forceStreamMuted) || silenced,
-                            busMuted: routedOff,
-                            channelGain: resolvedStreamMasterVolume
-                          })}
-                        />
-                      );
-                    }}
+                    // Giorgia's own props: Brokaw's component has no featured layout and no screens, and ignores them.
+                    {...({
+                      featured: sceneFeaturedSlot(props),
+                      screen: screen?.track ?? null,
+                      renderScreen: screen ? (onLive: (live: boolean) => void) => guestSource(screen.slot, { ...screen, onLive }) : undefined
+                    } as object)}
+                    hidden={(slotNumber) => !shownOnProgram(slotNumber)}
+                    renderGuest={(slotNumber) => guestSource(slotNumber)}
                   />
                 );
               }

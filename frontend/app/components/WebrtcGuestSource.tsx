@@ -36,6 +36,9 @@ export function WebrtcGuestSource({
   pan?: unknown;
   showStatus?: unknown;
   suppressAudio?: boolean;
+  /** Shows this one share of the slot's guest instead of the guest. Giorgia's own; Brokaw shows no screens. */
+  screenTrack?: string;
+  onScreenLive?: (live: boolean) => void;
 }) {
   const { WebrtcGuestSource: BrandWebrtcGuestSource } = useProgramWidgets();
   const getCredentials = useCallback(() => requestRoomCredentials(programId), [programId]);

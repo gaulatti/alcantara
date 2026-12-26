@@ -20,6 +20,21 @@ export function sceneFeaturedSlot(props: { slotNumber?: unknown; slotNumbers?: u
   return sceneGuestSlots(props).find((slot) => slot === props?.featuredSlot) ?? null;
 }
 
+/** A guest's shared screen on air: one share, named by its track, so the guest's next one is not on air with it. */
+export interface GuestScreen {
+  slot: number;
+  track: string;
+  /** Whether the shared computer's sound is on air too. */
+  sound: boolean;
+}
+
+/** The shared screen a scene shows, while its guest is one of those shown. */
+export function sceneGuestScreen(props: { slotNumber?: unknown; slotNumbers?: unknown; screen?: unknown } | null | undefined): GuestScreen | null {
+  const stored = props?.screen as Partial<GuestScreen> | null | undefined;
+  const slot = sceneGuestSlots(props).find((shown) => shown === stored?.slot);
+  return slot !== undefined && typeof stored?.track === 'string' && stored.track ? { slot, track: stored.track, sound: stored.sound === true } : null;
+}
+
 /** The slots a guest component draws: the list when it has one, else its single slot (anything but 1 to 6 is 1). */
 export function sceneGuestSlots(props: { slotNumber?: unknown; slotNumbers?: unknown } | null | undefined): number[] {
   const together = guestSlotList(props?.slotNumbers);

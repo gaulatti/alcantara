@@ -1460,3 +1460,61 @@ describe("the guest page when the studio cannot be reached", () => {
     expect(fetchCalls.filter((call) => call.url.includes("/webrtc/"))).toEqual([]);
   });
 });
+
+describe("sharing a screen", () => {
+  const shareable = (overrides: object = {}) => {
+    Object.assign(navigator.mediaDevices, { getDisplayMedia: vi.fn() });
+    joinAnswer = () => Response.json({ serverUrl: "wss://livekit.example", token: "t", sessionToken: "s", displayName: "Ada", programId: "main", participantIdentity: "guest-ada", returnVideo: "program", returnAudioBus: "aux-2", canShareScreen: true, ...overrides });
+  };
+  const shareButton = () => screen.queryByRole("button", { name: /Share screen/ });
+  const onShare = (result: () => Promise<unknown>) => {
+    const asked = vi.fn((_on: boolean, _options: unknown) => result());
+    Object.assign(room().localParticipant, { setScreenShareEnabled: asked });
+    return asked;
+  };
+
+  it("shares from a button, says who decides, and follows the browser's own stop", async () => {
+    shareable();
+    await joined();
+    const asked = onShare(async () => undefined);
+    fireEvent.click(shareButton()!);
+    expect(await screen.findByText(/They decide when viewers see it/)).toBeVisible();
+    expect(asked).toHaveBeenCalledWith(true, expect.objectContaining({ systemAudio: "exclude", surfaceSwitching: "exclude" }));
+    expect(screen.getByRole("button", { name: /Stop sharing/ })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Stop sharing/ }));
+    await waitFor(() => expect(asked).toHaveBeenLastCalledWith(false, expect.anything()));
+    expect(await screen.findByRole("button", { name: /Share screen/ })).toBeVisible();
+  });
+
+  it("says nothing when the guest closes the picker, and helps when the computer refuses", async () => {
+    shareable();
+    await joined();
+    onShare(async () => { throw new DOMException("Permission denied", "NotAllowedError"); });
+    await act(async () => fireEvent.click(shareButton()!));
+    expect(screen.queryByRole("alert")).toBeNull();
+    onShare(async () => { throw new DOMException("Permission denied by system", "NotAllowedError"); });
+    fireEvent.click(shareButton()!);
+    expect(await screen.findByRole("alert")).toHaveTextContent("privacy settings");
+    onShare(async () => { throw new Error("no"); });
+    fireEvent.click(shareButton()!);
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("could not be shared"));
+  });
+
+  it("is not offered on FifthBell, on a phone, or by a studio that does not take it", async () => {
+    shareable({ canShareScreen: undefined });
+    await joined();
+    expect(shareButton()).toBeNull();
+    cleanup();
+    shareable({ programId: "fifthbell" });
+    openPage();
+    await preflight();
+    fireEvent.click(joinButton());
+    await screen.findByText(/Ada · fifthbell/);
+    expect(shareButton()).toBeNull();
+    cleanup();
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 16) Mobile");
+    shareable();
+    await joined();
+    expect(shareButton()).toBeNull();
+  });
+});

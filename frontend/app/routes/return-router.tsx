@@ -4,6 +4,7 @@ import { useParams } from 'react-router';
 import { apiUrl } from '../utils/apiBaseUrl';
 import { isProgramFeed, preferredProgramFeed } from '../utils/programFeed';
 import { startPublicForwarder } from '../utils/publicForwarder';
+import type { GuestScreen } from '../utils/guestSlots';
 import { AUDIO_BUSES, BUS_TRACK_NAMES, busLevel, busRoutesOf, type AudioBus, type BusRoute } from '../components/routes/audioBuses';
 
 type RouteState = {
@@ -22,6 +23,8 @@ type InputTrack = {
   key: string;
   participantIdentity: string;
   trackName: string;
+  /** The sound of a guest's shared screen, not their microphone. */
+  screenSound: boolean;
   source: MediaStreamAudioSourceNode;
   /** Chromium leaves a remote WebRTC track silent in Web Audio unless a media element also plays it (muted is enough). */
   keepAlive: HTMLAudioElement;
@@ -116,6 +119,7 @@ export default function ReturnRouterRoute() {
     // `bus:preview`), heard by the operator's monitor. Never part of a guest's return.
     const buses = new Map<AudioBus, PublishedMix>();
     let routes: RouteState[] = [];
+    let screenOnAir: GuestScreen | null = null;
     let busRoutes: Map<string, BusRoute> = new Map();
     let programRoutesJson = '[]';
     let events: EventSource | null = null;
@@ -198,6 +202,13 @@ export default function ReturnRouterRoute() {
         mix.stages.forEach((stage) => stage.disconnect());
         mix.stages = [];
       }
+      // A shared computer is heard only while that very share is on air with its sound; otherwise by nobody.
+      const heard = Array.from(inputs.values()).filter((input) => {
+        if (!input.screenSound) return true;
+        const sharer = routes.find((route) => route.slotNumber === screenOnAir?.slot)?.participantIdentity;
+        const publications = room.remoteParticipants.get(input.participantIdentity)?.trackPublications;
+        return screenOnAir?.sound === true && sharer === input.participantIdentity && Boolean(publications?.has(screenOnAir.track));
+      });
       const connectedGuests = new Set(
         Array.from(room.remoteParticipants.values())
           .filter((participant) => participant.identity.startsWith('guest-'))
@@ -228,7 +239,7 @@ export default function ReturnRouterRoute() {
           mixes.set(route.participantIdentity, mix);
         }
         const { destination } = mix;
-        for (const input of inputs.values()) {
+        for (const input of heard) {
           const isOwnGuest = input.participantIdentity === route.participantIdentity;
           const isOtherGuest = input.participantIdentity.startsWith('guest-') && !isOwnGuest;
           // The program bus comes from one feed only: the desktop's when it is in the
@@ -265,7 +276,7 @@ export default function ReturnRouterRoute() {
           bus = await publishMix(BUS_TRACK_NAMES[name]);
           buses.set(name, bus);
         }
-        for (const input of inputs.values()) {
+        for (const input of heard) {
           const level = busLevel(name, input, routes, busRoutes);
           if (level === null) continue;
           const gain = context.createGain();
@@ -301,6 +312,7 @@ export default function ReturnRouterRoute() {
         key,
         participantIdentity: participant.identity,
         trackName: publication.trackName,
+        screenSound: String(publication.source ?? '') === 'screen_share_audio',
         source,
         keepAlive
       });
@@ -391,10 +403,12 @@ export default function ReturnRouterRoute() {
         body: JSON.stringify({ programId })
       });
       if (!response.ok) throw new Error(`Return routing state failed (${response.status}).`);
-      const payload = (await response.json()) as { routes: RouteState[]; programRoutes?: unknown };
+      const payload = (await response.json()) as { routes: RouteState[]; programRoutes?: unknown; screen?: GuestScreen | null };
       const nextProgramRoutes = JSON.stringify(payload.programRoutes ?? []);
-      const changed = JSON.stringify(routes) !== JSON.stringify(payload.routes) || nextProgramRoutes !== programRoutesJson;
+      const changed =
+        JSON.stringify(routes) !== JSON.stringify(payload.routes) || JSON.stringify(screenOnAir) !== JSON.stringify(payload.screen ?? null) || nextProgramRoutes !== programRoutesJson;
       routes = payload.routes;
+      screenOnAir = payload.screen ?? null;
       programRoutesJson = nextProgramRoutes;
       busRoutes = busRoutesOf(payload.programRoutes);
       if (changed) scheduleRebuild();
@@ -462,7 +476,7 @@ export default function ReturnRouterRoute() {
           } catch {
             return;
           }
-          if (type === 'routes_changed') void loadRoutes().catch(() => setProblem(boundedProblem('route_refresh', 'Route refresh failed; the last routes still apply.')));
+          if (type === 'routes_changed' || type === 'scene_update') void loadRoutes().catch(() => setProblem(boundedProblem('route_refresh', 'Route refresh failed; the last routes still apply.')));
         };
       }
       scheduleRebuild();

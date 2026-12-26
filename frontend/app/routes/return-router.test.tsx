@@ -242,6 +242,7 @@ const guestRoute = (
 
 let routes: RouteState[] = [];
 let programRoutes: unknown[] = [];
+let screenOnAir: unknown = null;
 let tokenStatus = 200;
 let stateStatus = 200;
 let fetchCalls: { url: string; init: RequestInit }[] = [];
@@ -257,6 +258,7 @@ beforeEach(() => {
   lk.FakeRoom.last = null;
   routes = [];
   programRoutes = [];
+  screenOnAir = null;
   tokenStatus = 200;
   stateStatus = 200;
   fetchCalls = [];
@@ -283,7 +285,7 @@ beforeEach(() => {
       if (url.endsWith("/webrtc/return-audio-ticket")) return audioTicket();
       if (url.endsWith("/webrtc/renderer-state"))
         return stateStatus === 200
-          ? Response.json({ routes, programRoutes })
+          ? Response.json({ routes, programRoutes, screen: screenOnAir })
           : new Response(null, { status: stateStatus });
       throw new Error(`unexpected ${url}`);
     }),
@@ -1303,4 +1305,33 @@ describe("the Program and Preview buses (gaulatti/alcantara#903)", () => {
     });
     for (const track of buses) expect(room().unpublished).toContain(track);
   });
+});
+
+it("lets nobody hear a shared computer until that share is on air with its sound, and never its own guest", async () => {
+  routes = [guestRoute("guest-anna", { onAir: true }), guestRoute("guest-bo", { slotNumber: 2, onAir: true })];
+  await openRouter();
+  await settle();
+  const anna = { identity: "guest-anna", trackPublications: new Map([["TR_screen", {}]]) };
+  room().remoteParticipants.set("guest-anna", anna);
+  room().remoteParticipants.set("guest-bo", { identity: "guest-bo" });
+  emit("trackSubscribed", ...audioTrack("anna-mic", "t1", "mic", "guest-anna"));
+  const [track, publication, participant] = audioTrack("anna-tab", "t2", "", "guest-anna");
+  emit("trackSubscribed", track, { ...publication, source: "screen_share_audio" }, participant);
+  const poll = () => act(async () => void (await vi.advanceTimersByTimeAsync(3_200)));
+  await poll();
+  expect(sourceOf("anna-mic").feeds.length).toBeGreaterThan(0);
+  expect(sourceOf("anna-tab").feeds).toEqual([]);
+  screenOnAir = { slot: 1, track: "TR_screen", sound: false };
+  await poll();
+  expect(sourceOf("anna-tab").feeds).toEqual([]);
+  screenOnAir = { slot: 1, track: "TR_screen", sound: true };
+  await poll();
+  // Bo's return and the Program bus, as Anna's own voice; not Anna's return.
+  expect(sourceOf("anna-tab").feeds).toHaveLength(sourceOf("anna-mic").feeds.length);
+  expect(sourceOf("anna-tab").feeds).not.toContain(mixFor("guest-anna")!);
+  // She stops that share and starts another: silent again.
+  anna.trackPublications = new Map([["TR_next", {}]]);
+  emit("participantConnected");
+  await settle();
+  expect(sourceOf("anna-tab").feeds).toEqual([]);
 });

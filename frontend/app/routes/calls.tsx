@@ -81,6 +81,12 @@ function airOf(guests: ReadonlyArray<{ slot: number; builtIn: boolean; sceneName
   return found ? { scene: found.builtIn ? null : found.sceneName } : null;
 }
 
+/** What a guest is sharing of their computer, as the room lists it. */
+function sharedScreen(tracks: Participant['tracks']) {
+  const video = tracks.find((track) => track.source === 'screen_share' && !track.muted);
+  return video ? { track: video.sid, hasSound: tracks.some((track) => track.source === 'screen_share_audio') } : null;
+}
+
 export function meta({}: Route.MetaArgs) {
   return [{ title: 'Guest Calls - Alcántara' }];
 }
@@ -533,7 +539,7 @@ function CallsDesk({ programId }: { programId: string }) {
             // Only guests let in: one still waiting is admitted from the Waiting list first.
             guests={slots.flatMap(({ slot, invitation, participant }) =>
               invitation && participant && !participant.screening
-                ? [{ slot, name: participant.name, connected: participant.connectionState === 'connected' }]
+                ? [{ slot, name: participant.name, connected: participant.connectionState === 'connected', screen: sharedScreen(participant.tracks) }]
                 : []
             )}
             air={onProgram}

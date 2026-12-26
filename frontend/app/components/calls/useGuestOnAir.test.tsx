@@ -78,6 +78,15 @@ it('features a guest and keeps the answer; an older backend leaves it unknown', 
   expect(result.current.featured).toBe(1);
 });
 
+it('puts a shared screen on air, silent unless asked', async () => {
+  const screen = { slot: 1, track: 'TR_a', sound: false };
+  authFetch.mockImplementation(async () => Response.json({ guests: [onAir], featured: null, screen }));
+  const { result } = renderHook(() => useGuestOnAir('tv', true));
+  await act(() => result.current.setScreen(1, true));
+  expect(authFetch).toHaveBeenCalledWith('/program/tv/guest-on-air/1/screen', expect.objectContaining({ body: '{"onAir":true,"sound":false}' }));
+  expect(result.current.screen).toEqual(screen);
+});
+
 const participant: StripParticipant = {
   identity: 'guest:1',
   name: 'Ada',

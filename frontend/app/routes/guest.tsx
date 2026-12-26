@@ -1,10 +1,11 @@
 import { TooltipButton } from "../components/BleeckerButtons";
 import { Button, Checkbox, Field, Select, StatusBadge } from '@gaulatti/bleecker';
-import { Camera, CameraOff, CheckCircle2, Headphones, Mic, MicOff, PhoneOff, Radio, Volume2 } from 'lucide-react';
+import { Camera, CameraOff, CheckCircle2, Headphones, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Radio, Volume2 } from 'lucide-react';
 import { ConnectionState, DisconnectReason, Room, RoomEvent, Track, type RemoteParticipant, type RemoteTrack, type RemoteTrackPublication } from 'livekit-client';
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { isDrop, reportJoinFailure, roomIcePath } from '../utils/callTelemetry';
+import { programBrand } from '../program/programBrand';
 import { isProgramFeed, preferredProgramFeed } from '../utils/programFeed';
 import { apiUrl } from '../utils/apiBaseUrl';
 import { GuestChat } from '../components/call-chat/GuestChat';
@@ -26,6 +27,11 @@ type DirectorCommand = {
   returnVideo?: string;
   returnAudioBus?: string;
 };
+
+/** A computer's browser with a screen picker. Phones have none, or one that always refuses. */
+function screenShareSupported() {
+  return typeof navigator.mediaDevices?.getDisplayMedia === 'function' && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+}
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: 'Guest Call - Alcántara' }];
@@ -96,6 +102,9 @@ export default function GuestRoute() {
   const [network, setNetwork] = useState('Checking network…');
   const [quality, setQuality] = useState('unknown');
   const [returnFeed, setReturnFeed] = useState(false);
+  const [canShare, setCanShare] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [shareHelp, setShareHelp] = useState('');
   // LiveKit says whether a recorder is in the room the guest is in (gaulatti/alcantara#897).
   const [recording, setRecording] = useState(false);
   // Whether the guest has heard the studio's return on this call: it tells "connecting" from "dropped".
@@ -372,6 +381,8 @@ export default function GuestRoute() {
         serverUrl: string;
         token: string;
         sessionToken: string;
+        /** Whether the studio takes a shared screen from this guest; absent from an older backend. */
+        canShareScreen?: boolean;
         reconnectWindowSeconds?: number;
         displayName: string;
         programId: string;
@@ -410,6 +421,10 @@ export default function GuestRoute() {
       // A new room has no return feed and no quality reading yet: a rejoin does not report the last room's.
       setReturnFeed(false);
       setReturnEverPlayed(false);
+      setSharing(false);
+      setShareHelp('');
+      // FifthBell's scenes have no place for a screen, and phones cannot share one.
+      setCanShare(Boolean(credentials.canShareScreen) && programBrand(credentials.programId) === 'modoitaliano' && screenShareSupported());
       setQuality('unknown');
       telemetryRef.current = { ...telemetryRef.current, returnFeed: false, quality: 'unknown' };
       const programReturn = credentials.returnVideo === 'program';
@@ -469,6 +484,10 @@ export default function GuestRoute() {
         setReturnFeed(true);
       };
       room.on(RoomEvent.TrackPublished, subscribe);
+      // The browser's own "Stop sharing" bar ends the share without a click here.
+      const shareChanged = () => setSharing(room.localParticipant.isScreenShareEnabled);
+      room.on(RoomEvent.LocalTrackPublished, shareChanged);
+      room.on(RoomEvent.LocalTrackUnpublished, shareChanged);
       room.on(RoomEvent.RecordingStatusChanged, (recorded: boolean) => setRecording(recorded));
       room.on(RoomEvent.TrackSubscribed, attach);
       room.on(RoomEvent.TrackUnsubscribed, (track, _publication, participant) => {
@@ -669,6 +688,36 @@ export default function GuestRoute() {
     }
   };
 
+  const toggleShare = async () => {
+    const room = roomRef.current;
+    if (!room) return;
+    setShareHelp('');
+    try {
+      await room.localParticipant.setScreenShareEnabled(!sharing, {
+        // A tab can bring its own sound. The whole computer's would carry the studio's return back as an echo.
+        audio: true,
+        systemAudio: 'exclude',
+        // This page would show itself inside itself.
+        selfBrowserSurface: 'exclude',
+        // Changing what is shared starts a new share, which the studio sees before viewers do.
+        surfaceSwitching: 'exclude',
+        // Text stays sharp when the line is slow.
+        contentHint: 'detail',
+        resolution: { width: 1920, height: 1080, frameRate: 15 }
+      });
+      setSharing(!sharing);
+    } catch (reason) {
+      const { name, message } = (reason ?? {}) as { name?: string; message?: string };
+      // Closing the browser's picker is a change of mind, not a failure.
+      if (name === 'NotAllowedError' && !/system/i.test(message ?? '')) return;
+      setShareHelp(
+        name === 'NotAllowedError'
+          ? 'Your computer does not let this browser record the screen. Allow it in the privacy settings, then reopen the browser and this link.'
+          : 'Your screen could not be shared. Try again, or share a browser tab instead of a window.'
+      );
+    }
+  };
+
   const leave = () => {
     waitingRef.current = false;
     sayLeft();
@@ -716,7 +765,7 @@ export default function GuestRoute() {
         {guestOnAirBannerVisible(status, cue) ? <GuestOnAirState cue={cue} /> : null}
         {recording && (status === 'live' || status === 'reconnecting') ? (
           <p role='status' data-testid='guest-recording' className='mb-3 border-l-4 border-red-500 bg-red-500/10 px-3 py-2 text-sm'>
-            <strong className='font-semibold'>This call is being recorded:</strong> your camera and microphone are saved while you are in the studio.
+            <strong className='font-semibold'>This call is being recorded:</strong> {canShare ? 'your camera, your microphone and any screen you share' : 'your camera and microphone'} are saved while you are in the studio.
           </p>
         ) : null}
         <div className='relative aspect-video overflow-hidden rounded-2xl border border-white/10 bg-black [@media(max-height:500px)]:aspect-auto [@media(max-height:500px)]:h-[calc(100dvh-11.5rem)] [@media(max-height:500px)]:min-h-40'>
@@ -812,6 +861,11 @@ export default function GuestRoute() {
             {error}
           </div>
         ) : null}
+        {status === 'live' && (sharing || shareHelp) ? (
+          <p role={shareHelp ? 'alert' : 'status'} className={`mt-4 text-center text-sm ${shareHelp ? 'text-amber-200' : 'text-white/70'}`}>
+            {shareHelp || 'The studio can see your screen. They decide when viewers see it, so open only what you want shown.'}
+          </p>
+        ) : null}
         {/* Phones get two equal columns the thumb can reach; the join and leave controls take a full row. */}
         <div className='mt-6 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-center [@media(max-height:500px)]:mt-3'>
           <Button variant='secondary' onClick={() => void toggleMedia('camera')}>
@@ -836,6 +890,11 @@ export default function GuestRoute() {
                 </p>
               ) : null}
             </div>
+          ) : null}
+          {status === 'live' && canShare ? (
+            <Button className='col-span-2 sm:col-span-1' variant={sharing ? 'primary' : 'secondary'} onClick={() => void toggleShare()}>
+              {sharing ? <MonitorX size={18} /> : <MonitorUp size={18} />} {sharing ? 'Stop sharing' : 'Share screen'}
+            </Button>
           ) : null}
           {status === 'joining' ? <Button loading>Joining</Button> : null}
           {status === 'waiting' || status === 'live' || status === 'reconnecting' ? (
