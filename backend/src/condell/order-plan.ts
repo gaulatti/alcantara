@@ -1,4 +1,4 @@
-import type { MediaChainConfig } from '../program/media-chain';
+import { wireTargetId, type MediaChainConfig } from '../program/media-chain';
 import { MCP_PUBLIC_ORIGIN } from '../mcp/mcp.constants';
 import { condellStreamId } from './stream-id';
 import type {
@@ -170,7 +170,7 @@ export function planOrders(input: PlanInput): OrderPlan {
         });
       for (const target of chain.externalTargets)
         outputs.push({
-          id: target.id,
+          id: wireTargetId(target),
           url: target.url,
           key_ref: {
             provider: 'aws-secretsmanager',

@@ -198,6 +198,33 @@ export class MediaChainService {
     return this.listStreamTargets(normalized, callerTeam);
   }
 
+  /**
+   * Reconnects this program's output to one destination it streams to, for a destination that takes the feed but
+   * shows nothing (YouTube stuck on "preparing", 2026-12-25). Only that output is closed and opened again.
+   */
+  async reconnectStreamTarget(
+    programId: string,
+    destinationId: string,
+    callerTeam = 0,
+  ): Promise<StreamTarget[]> {
+    const normalized = normalizeProgramId(programId);
+    const chain = await this.get(normalized);
+    if (!chain.externalTargets.some((target) => target.id === destinationId))
+      throw new NotFoundException(
+        'This program does not stream to that destination',
+      );
+    const targets = chain.externalTargets.map((target) =>
+      target.id === destinationId
+        ? { ...target, reconnects: ((target.reconnects ?? 0) + 1) % 10000 || 1 }
+        : target,
+    );
+    await this.prisma.mediaChain.update({
+      where: { programId: normalized },
+      data: { externalTargets: targets as unknown as object[] },
+    });
+    return this.listStreamTargets(normalized, callerTeam);
+  }
+
   /** The program's no-source slate; Croccante's defaults when none is stored. */
   async getSlate(programId: string): Promise<ProgramSlate> {
     const normalized = normalizeProgramId(programId);

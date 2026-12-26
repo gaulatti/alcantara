@@ -225,6 +225,16 @@ export async function saveStreamTarget(targetProgramId: string, destinationId: s
   return (await res.json()).targets ?? [];
 }
 
+/** Closes and reopens the program's output to one destination; the other outputs are not touched. */
+export async function reconnectStreamTarget(targetProgramId: string, destinationId: string): Promise<StreamTarget[]> {
+  const res = await fetch(
+    apiUrl(`/program/${encodeURIComponent(targetProgramId)}/stream-targets/${encodeURIComponent(destinationId)}/reconnect`),
+    { method: 'POST' },
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()).targets ?? [];
+}
+
 /** A program's no-source slate (Croccante): an empty field keeps Croccante's default. */
 export interface ProgramSlate {
   title: string;

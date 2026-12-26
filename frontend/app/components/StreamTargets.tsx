@@ -1,7 +1,7 @@
 import { Checkbox } from '@gaulatti/bleecker';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { fetchStreamTargets, saveStreamTarget, type StreamTarget } from '../services/program';
+import { fetchStreamTargets, reconnectStreamTarget, saveStreamTarget, type StreamTarget } from '../services/program';
 
 /**
  * Where else a program streams to (YouTube, Twitch, Facebook, TikTok, custom): one switch per saved destination.
@@ -39,19 +39,45 @@ export function StreamTargets({ programId }: { programId: string }) {
     }
   };
 
+  const reconnect = async (target: StreamTarget) => {
+    if (saving) return;
+    setSaving(target.id);
+    setError(null);
+    try {
+      setTargets(await reconnectStreamTarget(programId, target.id));
+    } catch {
+      setError(`${target.displayName} could not be reconnected.`);
+    } finally {
+      setSaving(null);
+    }
+  };
+
   return (
     <div className='mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-secondary'>
       <span className='font-medium text-text-primary'>Also stream to</span>
       {targets?.map((target) => (
-        <label key={target.id} className='inline-flex cursor-pointer items-center gap-2'>
-          <Checkbox
-            checked={target.enabled}
-            disabled={saving !== null}
-            onChange={() => void toggle(target)}
-            aria-label={`Stream ${programId} to ${target.displayName}`}
-          />
-          <span>{target.displayName}</span>
-        </label>
+        <span key={target.id} className='inline-flex items-center gap-2'>
+          <label className='inline-flex cursor-pointer items-center gap-2'>
+            <Checkbox
+              checked={target.enabled}
+              disabled={saving !== null}
+              onChange={() => void toggle(target)}
+              aria-label={`Stream ${programId} to ${target.displayName}`}
+            />
+            <span>{target.displayName}</span>
+          </label>
+          {target.enabled ? (
+            <button
+              type='button'
+              className='underline disabled:opacity-50'
+              disabled={saving !== null}
+              onClick={() => void reconnect(target)}
+              title={`Close and reopen the connection to ${target.displayName}. Nothing else is interrupted.`}
+            >
+              Reconnect
+            </button>
+          ) : null}
+        </span>
       ))}
       {targets?.length === 0 ? <span>No destinations saved yet.</span> : null}
       <Link to='/broadcasts' className='underline'>

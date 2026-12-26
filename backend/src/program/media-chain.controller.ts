@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Put, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Req } from '@nestjs/common';
 import { ALCANTARA_PERMISSIONS } from '../auth/permissions';
 import { callerTeam, type TeamRequest } from '../tenancy/caller-team';
 import { RequirePermission } from '../auth/require-permission.decorator';
@@ -82,6 +82,24 @@ export class MediaChainController {
         programId,
         destinationId,
         data,
+        callerTeam(request),
+      ),
+    };
+  }
+
+  /** Closes and reopens this program's output to one destination it streams to. */
+  @Post(':programId/stream-targets/:destinationId/reconnect')
+  @RequirePermission(ALCANTARA_PERMISSIONS.program.manage)
+  async reconnectStreamTarget(
+    @Param('programId') programId: string,
+    @Param('destinationId') destinationId: string,
+    @Req() request: TeamRequest,
+  ) {
+    return {
+      programId,
+      targets: await this.mediaChain.reconnectStreamTarget(
+        programId,
+        destinationId,
         callerTeam(request),
       ),
     };

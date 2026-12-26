@@ -1,3 +1,4 @@
+import { wireTargetId } from './media-chain';
 import { BadRequestException } from '@nestjs/common';
 import {
   EMPTY_MEDIA_CHAIN,
@@ -402,5 +403,18 @@ describe('configuredRoles and mediaChainFromRow', () => {
       externalTargets: [],
       leaseSeconds: 90,
     });
+  });
+});
+
+describe('reconnecting an external target', () => {
+  const target = {
+    id: 'youtube',
+    url: 'rtmps://a.rtmps.youtube.com/live2',
+    keyRef: { secretId: 'alcantara/destinations/youtube', field: 'streamKey' },
+  };
+
+  it('keeps its own id until it is reconnected, then carries the count', () => {
+    expect(wireTargetId(target)).toBe('youtube');
+    expect(wireTargetId({ ...target, reconnects: 3 })).toBe('youtube.r3');
   });
 });

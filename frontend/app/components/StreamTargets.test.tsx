@@ -70,3 +70,20 @@ it("says so when nothing is saved, when loading fails and when a switch fails", 
   fireEvent.click(await screen.findByLabelText("Stream main to YouTube"));
   expect(await screen.findByText("YouTube could not be saved.")).toBeInTheDocument();
 });
+
+it("offers Reconnect only on a destination the program streams to, and posts it", async () => {
+  const fetchMock = vi.fn((_url: string, _init?: RequestInit) => reply({ targets: [youtube, twitch] }));
+  vi.stubGlobal("fetch", fetchMock);
+  render(
+    <MemoryRouter>
+      <StreamTargets programId="main" />
+    </MemoryRouter>,
+  );
+  await screen.findByLabelText("Stream main to Twitch");
+  const buttons = screen.getAllByRole("button", { name: "Reconnect" });
+  expect(buttons).toHaveLength(1);
+  fireEvent.click(buttons[0]);
+  await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
+  const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST")!;
+  expect(String(post[0])).toContain("/program/main/stream-targets/twitch/reconnect");
+});

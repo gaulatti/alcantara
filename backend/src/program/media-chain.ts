@@ -42,6 +42,16 @@ export interface ExternalTarget {
   /** An RTMP(S) or SRT address without its key; the key is the keyRef. */
   url: string;
   keyRef: ExternalTargetKeyRef;
+  /**
+   * How many times the operator asked for this output to be reconnected. Each one changes the target id Croccante
+   * sees (order-plan.ts), which makes Croccante close this output and open it again; the others are untouched.
+   */
+  reconnects?: number;
+}
+
+/** The id an external target has on the wire: its own, plus the reconnect count once it has been reconnected. */
+export function wireTargetId(target: ExternalTarget): string {
+  return target.reconnects ? `${target.id}.r${target.reconnects}` : target.id;
 }
 
 export interface MediaChainConfig {
@@ -155,8 +165,20 @@ function externalTargets(value: unknown): ExternalTarget[] {
     const field = `externalTargets[${index}]`;
     if (!isObject(entry)) refuse(`${field} must be an object`);
     const extra = Object.keys(entry).filter(
-      (key) => key !== 'id' && key !== 'url' && key !== 'keyRef',
+      (key) =>
+        key !== 'id' &&
+        key !== 'url' &&
+        key !== 'keyRef' &&
+        key !== 'reconnects',
     );
+    const reconnects = entry.reconnects ?? 0;
+    if (
+      typeof reconnects !== 'number' ||
+      !Number.isInteger(reconnects) ||
+      reconnects < 0 ||
+      reconnects > 9999
+    )
+      refuse(`${field}.reconnects must be a whole number from 0 to 9999`);
     if (extra.length > 0)
       refuse(
         `${field} takes only id, url and keyRef; an inline key is refused`,
@@ -169,6 +191,7 @@ function externalTargets(value: unknown): ExternalTarget[] {
       id: entry.id,
       url: outputUrl(entry.url, `${field}.url`),
       keyRef: keyRef(entry.keyRef, `${field}.keyRef`),
+      ...(reconnects > 0 ? { reconnects } : {}),
     };
   });
 }
