@@ -8,10 +8,11 @@ const SLIDESHOW = scene('modoitaliano-giorgia-clock,slideshow,modoitaliano-giorg
 const BUMPER = scene('modoitaliano-giorgia-artist-bumper');
 const HOUR = Date.parse('2026-12-26T05:00:00Z');
 const fetchMock = vi.fn();
+const covering = { current: false };
 
 function Page({ programId = 'modoitaliano.tv', simulcasting = true, on = SLIDESHOW }: { programId?: string; simulcasting?: boolean; on?: ReturnType<typeof scene> | null }) {
   const news = useSimulcastNews(programId, simulcasting);
-  return <SimulcastNews programId={programId} news={news} scene={on} song={{ title: 'Elettrochoc', artist: 'Matia Bazar', coverUrl: '' }} timeOverride={null} transition={getSceneTransitionPreset('hit-parade')} />;
+  return <SimulcastNews programId={programId} news={news} scene={on} song={{ title: 'Elettrochoc', artist: 'Matia Bazar', coverUrl: '' }} timeOverride={null} transition={getSceneTransitionPreset('hit-parade')} covering={covering} />;
 }
 
 const step = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -75,6 +76,46 @@ it('keeps the headlines over a song change, and leaves the bumper and an operato
   expect(headline()).toBe('0');
   rerender(<Page on={scene('video-stream')} />);
   expect([marquee(), headline(), wipe()]).toEqual(['off', undefined, false]);
+});
+
+it('says when the headlines cover the picture', async () => {
+  const { rerender } = render(<Page />);
+  await step(10_000);
+  expect(covering.current).toBe(false);
+  await step(710);
+  expect(covering.current).toBe(true);
+  rerender(<Page on={scene('video-stream')} />);
+  expect(covering.current).toBe(false);
+});
+
+it('holds the last headline over a new song until its slideshow is on, for one transition out', async () => {
+  const { rerender } = render(<Page />);
+  await step(0);
+  await step(10_000);
+  await step(8_710);
+  rerender(<Page on={BUMPER} />);
+  await step(12_000);
+  expect([headline(), wipe()]).toEqual(['1', false]);
+  rerender(<Page on={SLIDESHOW} />);
+  await step(0);
+  expect([headline(), wipe()]).toEqual(['1', true]);
+  await step(710);
+  expect([marquee(), headline(), wipe()]).toEqual(['on', undefined, true]);
+  await step(1_000);
+  expect(wipe()).toBe(false);
+});
+
+it('does not hold the last headline for a slideshow that never comes', async () => {
+  render(<Page on={BUMPER} />);
+  await step(0);
+  await step(10_000);
+  await step(8_000);
+  await step(8_000);
+  await step(710);
+  expect(headline()).toBe('1');
+  await step(20_000);
+  await step(710);
+  expect([marquee(), headline()]).toEqual(['off', undefined]);
 });
 
 it('shows nothing outside a simulcast or on FifthBell', async () => {
