@@ -52,7 +52,7 @@ export function SlateSettings({ programId }: { programId: string }) {
   return (
     <>
       <Button size='sm' variant='ghost' onClick={() => setOpen(true)} aria-label={`Slate for ${programId}`}>
-        Slate…
+        Edit off-air slate
       </Button>
       <Modal isOpen={open} onClose={() => setOpen(false)} title={`No-source slate: ${programId}`}>
         <div className='space-y-4'>

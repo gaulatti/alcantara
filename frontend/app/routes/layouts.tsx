@@ -23,7 +23,7 @@ interface ComponentType {
 }
 
 export function meta({}: Route.MetaArgs) {
-  return [{ title: 'Scene templates - Alcantara' }, { name: 'description', content: 'Manage reusable scene templates' }];
+  return [{ title: 'Scene templates - Alcántara' }, { name: 'description', content: 'Manage reusable scene templates' }];
 }
 
 export default function LayoutsAdmin() {

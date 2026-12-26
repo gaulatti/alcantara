@@ -201,7 +201,7 @@ const toast = async (text: string) =>
 
 it("names the page for the browser", () => {
   expect(meta({} as never)).toEqual([
-    { title: "Broadcast destinations - Alcantara" },
+    { title: "TV destinations - Alcántara" },
     {
       name: "description",
       content: "Select and operate versioned public broadcast destinations.",

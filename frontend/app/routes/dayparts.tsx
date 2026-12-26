@@ -22,7 +22,7 @@ import { cellsOf, daypartsFrom, type DaypartCells } from "../utils/daypartCells"
 import { useGlobalProgramId } from "../utils/globalProgram";
 
 export function meta() {
-  return [{ title: "Dayparts - Alcantara" }];
+  return [{ title: "Dayparts - Alcántara" }];
 }
 
 const COLORS = [

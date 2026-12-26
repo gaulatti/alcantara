@@ -20,6 +20,8 @@ describe("program-aware application navigation", () => {
       "Dayparts",
       "Guest calls",
       "Media",
+      "Songs",
+      "Audio clips",
       "Shows",
       "Radio distribution",
     ]);

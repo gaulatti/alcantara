@@ -42,7 +42,7 @@ async function extractErrorMessage(res: Response): Promise<string> {
 }
 
 export function meta({}: Route.MetaArgs) {
-  return [{ title: 'Transitions - Alcantara' }, { name: 'description', content: 'Manage transition videos and cut points' }];
+  return [{ title: 'Transitions - Alcántara' }, { name: 'description', content: 'Manage transition videos and cut points' }];
 }
 
 export default function StingersAdmin() {

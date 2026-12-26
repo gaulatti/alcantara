@@ -26,7 +26,7 @@ interface SceneSummary {
 }
 
 export function meta({}: Route.MetaArgs) {
-  return [{ title: 'Scenes - TV Broadcast' }, { name: 'description', content: 'Create, edit, and delete scenes' }];
+  return [{ title: 'Scenes - Alcántara' }, { name: 'description', content: 'Create, edit, and delete scenes' }];
 }
 
 export default function ScenesAdmin() {

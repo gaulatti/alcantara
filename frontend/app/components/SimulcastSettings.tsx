@@ -58,21 +58,33 @@ export function SimulcastSettings({ programId, radios }: { programId: string; ra
         <span className='font-medium text-text-primary'>Simulcast</span>
       </label>
       {config?.enabled ? <StatePill tone='ok' label={`Commanded by ${radio}`} /> : null}
-      <Select
-        aria-label={`Radio for ${programId}`}
-        value={radio}
-        disabled={!config || saving || config.enabled}
-        onChange={(next) => void save({ radioProgramId: next })}
-        options={radios.map((id) => ({ value: id, label: id }))}
-      />
-      <Select
-        aria-label={`Song recipe for ${programId}`}
-        value={recipe === null ? '' : String(recipe)}
-        disabled={!config || saving || config.enabled}
-        onChange={(next) => void save({ recipeId: next ? Number(next) : null })}
-        options={[{ value: '', label: 'Choose a song recipe' }, ...recipes.map((entry) => ({ value: String(entry.id), label: entry.name }))]}
-      />
-      <span>The radio decides what plays and what shows: its audio, and each song's bumper and slideshow.</span>
+      <label className='inline-flex items-center gap-2'>
+        <span>Follows radio</span>
+        <Select
+          aria-label={`Radio for ${programId}`}
+          value={radio}
+          disabled={!config || saving || config.enabled}
+          onChange={(next) => void save({ radioProgramId: next })}
+          options={radios.map((id) => ({ value: id, label: id }))}
+        />
+      </label>
+      <label className='inline-flex items-center gap-2'>
+        <span>Each song shows</span>
+        <Select
+          aria-label={`Song recipe for ${programId}`}
+          value={recipe === null ? '' : String(recipe)}
+          disabled={!config || saving || config.enabled}
+          onChange={(next) => void save({ recipeId: next ? Number(next) : null })}
+          options={[{ value: '', label: 'Choose a song recipe' }, ...recipes.map((entry) => ({ value: String(entry.id), label: entry.name }))]}
+        />
+      </label>
+      <span className='basis-full'>
+        {config?.enabled
+          ? 'The radio decides what plays and what shows. Turn simulcast off to change the radio or the recipe.'
+          : recipe === null
+            ? 'Choose a song recipe to turn simulcast on. The radio then decides what plays and what shows: its audio, and each song\'s bumper and slideshow.'
+            : 'The radio decides what plays and what shows: its audio, and each song\'s bumper and slideshow.'}
+      </span>
       {error ? <span className='text-red-600'>{error}</span> : null}
     </div>
   );

@@ -2,7 +2,7 @@ import { useOutletContext } from "react-router";
 import { RundownWorkspace } from "../components/RundownWorkspace";
 import type { ProgramType } from "../utils/appNavigation";
 export function meta() {
-  return [{ title: "Rundown - Alcantara" }];
+  return [{ title: "Rundown - Alcántara" }];
 }
 export default function RundownPage() {
   const { programType } = useOutletContext<{

@@ -128,7 +128,7 @@ afterEach(() => {
 
 it("has a page title and description", () => {
   expect(meta({} as never)).toEqual([
-    { title: "Scene templates - Alcantara" },
+    { title: "Scene templates - Alcántara" },
     { name: "description", content: "Manage reusable scene templates" },
   ]);
 });

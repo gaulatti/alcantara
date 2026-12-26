@@ -81,7 +81,7 @@ it("sends the old radio log to the rundown, under the rundown title", () => {
     <Route path="/radio-log" element={<LegacyRadioLog />} />,
   );
   expect(screen.getByText("At /flight")).toBeVisible();
-  expect(radioLogMeta()).toEqual([{ title: "Rundown - Alcantara" }]);
+  expect(radioLogMeta()).toEqual([{ title: "Rundown - Alcántara" }]);
 });
 
 it("opens the rundown for the program type the console layout provides", () => {
@@ -95,7 +95,7 @@ it("opens the rundown for the program type the console layout provides", () => {
     </MemoryRouter>,
   );
   expect(screen.getByText("Rundown for radio program")).toBeVisible();
-  expect(flightMeta()).toEqual([{ title: "Rundown - Alcantara" }]);
+  expect(flightMeta()).toEqual([{ title: "Rundown - Alcántara" }]);
 });
 
 it("returns an old monitor link to that station's radio desk", () => {

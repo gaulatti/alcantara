@@ -46,7 +46,7 @@ async function extractErrorMessage(res: Response): Promise<string> {
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: 'Audio clips - Alcantara' },
+    { title: 'Audio clips - Alcántara' },
     {
       name: 'description',
       content: 'Manage reusable audio clips and sounders'

@@ -154,7 +154,7 @@ function normalizeProgramSongPlaylist(
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: "Control Panel - TV Broadcast" },
+    { title: "Control - Alcántara" },
     {
       name: "description",
       content: "Control panel for TV broadcast overlay system",
@@ -513,7 +513,7 @@ export default function Control() {
   }, []);
 
   // The route's static title is the TV console's; a radio show's tab names the radio desk.
-  const documentTitle = programState?.type === "radio" ? "Control Panel - Radio" : "Control Panel - TV Broadcast";
+  const documentTitle = programState?.type === "radio" ? "Radio desk - Alcántara" : programState?.type === "both" ? "Simulcast control - Alcántara" : "TV control - Alcántara";
   useEffect(() => {
     document.title = documentTitle;
   }, [documentTitle]);

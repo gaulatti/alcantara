@@ -75,6 +75,13 @@ export function getAppNavigationSections({
             ]
           : []),
         { id: "media", href: "/media", label: "Media" },
+        // Songs, audio clips and transitions were reachable only from buttons on the Media page or the command
+        // palette; they are places of their own, so the menu lists them.
+        { id: "songs", href: "/songs", label: "Songs" },
+        { id: "audio-clips", href: "/instants", label: "Audio clips" },
+        ...(hasTelevision
+          ? [{ id: "transitions", href: "/stingers", label: "Transitions" }]
+          : []),
       ],
     },
     {

@@ -80,7 +80,7 @@ const pick = (name: string, value: string) =>
   });
 
 it("paints hours with a clock, by press, drag or keyboard, and saves them as dayparts", async () => {
-  expect(meta()[0]).toEqual({ title: "Dayparts - Alcantara" });
+  expect(meta()[0]).toEqual({ title: "Dayparts - Alcántara" });
   await open();
   const save = screen.getByRole("button", { name: "Save grid" });
   expect(save).toBeDisabled();

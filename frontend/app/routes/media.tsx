@@ -128,7 +128,7 @@ async function requestJson<T = unknown>(
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: "Media - Alcantara" },
+    { title: "Media - Alcántara" },
     {
       name: "description",
       content: "Manage images, audio, video, capabilities, and labels.",

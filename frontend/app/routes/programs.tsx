@@ -75,7 +75,7 @@ function activeSceneName(program: ProgramState): string {
 }
 
 export function meta({}: Route.MetaArgs) {
-  return [{ title: 'Shows - Alcantara' }, { name: 'description', content: 'Manage television, radio, and simulcast shows' }];
+  return [{ title: 'Shows - Alcántara' }, { name: 'description', content: 'Manage television, radio, and simulcast shows' }];
 }
 
 /** A refused show save, with the HTTP status and the server's own reason when it gave one. */
@@ -566,8 +566,8 @@ export default function ProgramsAdmin() {
                           <p className='mt-2 text-sm text-text-secondary dark:text-text-secondary'>Audio-only show · Songs, audio clips, mixer, and Radio distribution</p>
                         ) : (
                           <p className='mt-2 text-sm text-text-secondary dark:text-text-secondary'>
-                            Scenes assigned: {program.scenes.length} · Media labels are available globally · Stingers assigned: {(program.stingers || []).length} · Active scene:{' '}
-                            {activeSceneName(program)}
+                            {program.scenes.length} {program.scenes.length === 1 ? 'scene' : 'scenes'} · {(program.stingers || []).length}{' '}
+                            {(program.stingers || []).length === 1 ? 'transition' : 'transitions'} · On program: {activeSceneName(program)}
                           </p>
                         )}
                         {program.type !== 'radio' && program.templateManifest ? (

@@ -138,7 +138,7 @@ type DestinationTestResult = {
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: "Broadcast destinations - Alcantara" },
+    { title: "TV destinations - Alcántara" },
     {
       name: "description",
       content: "Select and operate versioned public broadcast destinations.",

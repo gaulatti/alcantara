@@ -96,7 +96,7 @@ async function readAudioDurationFromFile(file: File): Promise<number | null> {
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: 'Songs - TV Broadcast' },
+    { title: 'Songs - Alcántara' },
     {
       name: 'description',
       content: 'Manage global songs catalog for ModoItaliano sequences'
@@ -533,7 +533,7 @@ export default function SongsCatalog() {
       <AlertContainer />
       <div className='mx-auto max-w-6xl space-y-6'>
         <div className='flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between'>
-          <SectionHeader title='Song catalog' description='Global library used by ModoItaliano song sequences.' />
+          <SectionHeader title='Song catalog' description='Every song the radio and the song scenes can play, shared by all shows.' />
           <div className='flex flex-wrap items-center gap-3'>
             <Button onClick={openCreateModal}>
               <Plus size={16} />

@@ -84,7 +84,7 @@ afterEach(() => {
 
 it("gives the route's document title and description", () => {
   expect(meta({} as never)).toEqual([
-    { title: "Control Panel - TV Broadcast" },
+    { title: "Control - Alcántara" },
     { name: "description", content: "Control panel for TV broadcast overlay system" },
   ]);
 });

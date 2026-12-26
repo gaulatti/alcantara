@@ -2,6 +2,7 @@ import { getDesktopHost } from '../platform/desktopHost';
 import { Tooltip } from '@gaulatti/bleecker/components/tooltip';
 import { BrandLockup, IconButton, CommandSpotlight, HeaderSelect, Input, Button, Modal, Sidebar, type CommandSpotlightAction, type SidebarItem } from '@gaulatti/bleecker';
 import {
+  CalendarClock,
   Mic,
   MicOff,
   Blend,
@@ -107,6 +108,7 @@ export function programModeLabelFor(type: ProgramType | undefined): string {
 export const NAVIGATION_ICONS: Record<string, ReactNode> = {
   control: <SlidersHorizontal size={17} />,
   rundown: <List size={17} />,
+  dayparts: <CalendarClock size={17} />,
   'radio-log': <FileText size={17} />,
   'radio-workflow-fixture': <Workflow size={17} />,
   'radio-continuous-fixture': <Waves size={17} />,
@@ -494,7 +496,7 @@ function ConsoleShell() {
         setSelectedProgramId(value);
       }}
       options={programOptions}
-      placeholder='Program'
+      placeholder='Show'
       icon={<Tv size={15} className='flex-shrink-0 text-sea ' strokeWidth={1.5} />}
       wrapperClassName='max-w-[220px]'
     />
@@ -631,7 +633,7 @@ function ConsoleShell() {
       {
         id: 'nav-songs',
         title: 'Go to Songs',
-        description: 'Manage global songs catalog',
+        description: 'Manage the song catalog',
         group: 'Navigation',
         icon: <Music size={16} />,
         onSelect: () => navigate('/songs')
@@ -664,7 +666,8 @@ function ConsoleShell() {
         ? [
             {
               id: 'nav-broadcasts',
-              title: 'Go to Broadcasts',
+              title: 'Go to TV Destinations',
+              keywords: ['broadcasts', 'stream', 'youtube'],
               description: 'Select public destinations and operate the television leg',
               group: 'Navigation',
               icon: <Radio size={16} />,
@@ -683,7 +686,7 @@ function ConsoleShell() {
       {
         id: 'nav-scenes',
         title: 'Go to Scenes',
-        description: 'Manage create/edit/delete for scenes',
+        description: 'Create, edit and delete scenes',
         group: 'Navigation',
         icon: <Clapperboard size={16} />,
         onSelect: () => navigate('/scenes')
@@ -703,6 +706,35 @@ function ConsoleShell() {
         group: 'Navigation',
         icon: <Cable size={16} />,
         onSelect: () => navigate('/radio-settings')
+      },
+      {
+        id: 'nav-stingers',
+        title: 'Go to Transitions',
+        description: 'Manage transition videos and their cut points',
+        group: 'Navigation',
+        icon: <Blend size={16} />,
+        keywords: ['stingers'],
+        onSelect: () => navigate('/stingers')
+      },
+      ...(selectedProgramType !== 'tv'
+        ? [
+            {
+              id: 'nav-dayparts',
+              title: 'Go to Dayparts',
+              description: 'Paint the radio week with clocks',
+              group: 'Navigation',
+              icon: <CalendarClock size={16} />,
+              onSelect: () => navigate('/dayparts')
+            }
+          ]
+        : []),
+      {
+        id: 'nav-access',
+        title: 'Go to Access',
+        description: 'Your tokens, and who can use Alcántara',
+        group: 'Navigation',
+        icon: <KeyRound size={16} />,
+        onSelect: () => navigate('/access')
       },
       // The component bench is a development route (gaulatti/alcantara#352): the command
       // exists only in development builds, where /preview is registered.
@@ -744,7 +776,8 @@ function ConsoleShell() {
       },
       {
         id: 'stop-all-instants',
-        title: 'Stop All Instants',
+        title: 'Stop All Audio Clips',
+        keywords: ['instants', 'cartwall'],
         description: 'Stop all currently playing instant audio clips in program outputs',
         group: 'Instants',
         icon: <Volume2 size={16} />,
@@ -798,7 +831,7 @@ function ConsoleShell() {
 
     const selectProgramActions: CommandSpotlightAction[] = programOptions.map((option) => ({
       id: `select-program-${option.value}`,
-      title: `Select Program: ${option.label}`,
+      title: `Select Show: ${option.label}`,
       description: option.value === selectedProgramId ? 'Currently selected' : 'Switch global program context',
       group: 'Programs',
       /* v8 ignore next -- every program option is built with an icon in programOptions, so the fallback cannot be reached */
@@ -847,7 +880,7 @@ function ConsoleShell() {
       .filter((instant) => instant.enabled)
       .map((instant) => ({
         id: `instant-play-${instant.id}`,
-        title: `Play Instant: ${instant.name}`,
+        title: `Play Audio Clip: ${instant.name}`,
         description: `volume ${instant.volume}`,
         group: 'Instants',
         icon: <Volume2 size={16} />,
@@ -965,7 +998,7 @@ function ConsoleShell() {
               <button type='button' aria-label='Close navigation' className='absolute inset-0 bg-black/65' onClick={() => setMobileNavigationOpen(false)} />
               <Sidebar
                 key={sectionsKey}
-                className='absolute bottom-0 right-0 top-14 w-[min(90vw,22rem)] shadow-2xl'
+                className='absolute bottom-0 left-0 top-14 w-[min(90vw,22rem)] shadow-2xl'
                 items={groupedSidebarItems}
                 footer={
                   <div className='flex flex-wrap items-center gap-2 px-1'>

@@ -312,7 +312,7 @@ function open(path = "/songs") {
 const where = () =>
   screen.getByRole("status", { name: "location" }).textContent;
 const programSelects = () =>
-  screen.getAllByRole("combobox", { name: "Program" }) as HTMLSelectElement[];
+  screen.getAllByRole("combobox", { name: "Show" }) as HTMLSelectElement[];
 const choose = (program: string) =>
   fireEvent.change(programSelects()[0], { target: { value: program } });
 const commands = () => screen.getByRole("dialog", { name: "Command menu" });
@@ -587,7 +587,7 @@ it("keeps a show it cannot find, and logs catalogs that fail to load", async () 
     within(dialog).queryByRole("button", { name: /^Stage Scene/ }),
   ).toBeNull();
   expect(
-    within(dialog).queryByRole("button", { name: /^Play Instant/ }),
+    within(dialog).queryByRole("button", { name: /^Play Audio Clip/ }),
   ).toBeNull();
 });
 
@@ -599,13 +599,13 @@ it("ignores catalogs that are not lists", async () => {
   await waitFor(() => expect(network).toHaveBeenCalledTimes(4));
   const dialog = await openCommands();
   expect(
-    within(dialog).getByRole("button", { name: "Select Program: missing" }),
+    within(dialog).getByRole("button", { name: "Select Show: missing" }),
   ).toHaveAttribute("title", "Currently selected");
   expect(
     within(dialog).queryByRole("button", { name: /^Stage Scene/ }),
   ).toBeNull();
   expect(
-    within(dialog).queryByRole("button", { name: /^Play Instant/ }),
+    within(dialog).queryByRole("button", { name: /^Play Audio Clip/ }),
   ).toBeNull();
 });
 
@@ -638,7 +638,7 @@ it("runs the television command menu: navigation, output, songs, instants, scene
     ["Go to Media", "/media"],
     ["Go to Guest Calls", "/calls"],
     ["Go to External Sources", "/sources"],
-    ["Go to Broadcasts", "/broadcasts"],
+    ["Go to TV Destinations", "/broadcasts"],
     ["Go to Shows", "/programs"],
     ["Go to Scenes", "/scenes"],
     ["Go to Scene Templates", "/layouts"],
@@ -678,12 +678,12 @@ it("runs the television command menu: navigation, output, songs, instants, scene
     "Failed to take song off air (409)",
   );
 
-  fireEvent.click(command("Stop All Instants"));
+  fireEvent.click(command("Stop All Audio Clips"));
   await waitFor(() =>
     expect(within(commands()).queryByRole("alert")).toBeNull(),
   );
   routes["POST /instants/stop-all?programId=news"] = () => json({}, 500);
-  fireEvent.click(command("Stop All Instants"));
+  fireEvent.click(command("Stop All Audio Clips"));
   expect(await within(commands()).findByRole("alert")).toHaveTextContent(
     "Failed to stop all instants (500)",
   );
@@ -717,18 +717,18 @@ it("runs the television command menu: navigation, output, songs, instants, scene
 
   // Instants: only enabled ones.
   expect(
-    within(commands()).queryByRole("button", { name: "Play Instant: Off" }),
+    within(commands()).queryByRole("button", { name: "Play Audio Clip: Off" }),
   ).toBeNull();
-  expect(command("Play Instant: Applause")).toHaveAttribute(
+  expect(command("Play Audio Clip: Applause")).toHaveAttribute(
     "title",
     "volume 0.8",
   );
-  fireEvent.click(command("Play Instant: Applause"));
+  fireEvent.click(command("Play Audio Clip: Applause"));
   await waitFor(() =>
     expect(within(commands()).queryByRole("alert")).toBeNull(),
   );
   routes["POST /instants/1/play?programId=news"] = () => json({}, 500);
-  fireEvent.click(command("Play Instant: Applause"));
+  fireEvent.click(command("Play Audio Clip: Applause"));
   expect(await within(commands()).findByRole("alert")).toHaveTextContent(
     "Failed to play instant (500)",
   );
@@ -755,15 +755,15 @@ it("runs the television command menu: navigation, output, songs, instants, scene
   );
 
   // Programs.
-  expect(command("Select Program: news")).toHaveAttribute(
+  expect(command("Select Show: news")).toHaveAttribute(
     "title",
     "Currently selected",
   );
-  expect(command("Select Program: sim")).toHaveAttribute(
+  expect(command("Select Show: sim")).toHaveAttribute(
     "title",
     "Switch global program context",
   );
-  fireEvent.click(command("Select Program: sim"));
+  fireEvent.click(command("Select Show: sim"));
   await waitFor(() => expect(programSelects()[0]).toHaveValue("sim"));
   fireEvent.click(screen.getByRole("button", { name: "Close command menu" }));
   expect(screen.queryByRole("dialog", { name: "Command menu" })).toBeNull();
@@ -775,7 +775,7 @@ it("hides broadcasts from an operator without broadcast.view", async () => {
   await waitFor(() => expect(programSelects()[0]).toHaveValue("news"));
   await openCommands();
   expect(
-    within(commands()).queryByRole("button", { name: "Go to Broadcasts" }),
+    within(commands()).queryByRole("button", { name: "Go to TV Destinations" }),
   ).toBeNull();
 });
 
@@ -799,7 +799,7 @@ it("switches the shell to a radio show: listener monitor, radio-only commands", 
     "Go to Media",
     "Go to Guest Calls",
     "Go to External Sources",
-    "Go to Broadcasts",
+    "Go to TV Destinations",
     "Go to Scenes",
     "Go to Scene Templates",
     "Open Preview",
@@ -841,7 +841,7 @@ it("opens a simulcast show's template output and labels it", async () => {
   await openCommands();
   expect(command("Go to Radio Distribution")).toBeInTheDocument();
   expect(command("Go to Media")).toBeInTheDocument();
-  fireEvent.click(command("Select Program: plain"));
+  fireEvent.click(command("Select Show: plain"));
   await waitFor(() => expect(shell.program).toBe("plain"));
 });
 
@@ -1269,7 +1269,7 @@ it("leaves Open Preview out of the command menu outside development builds", asy
     open();
     await openCommands();
     expect(within(commands()).queryByRole("button", { name: "Open Preview" })).toBeNull();
-    expect(within(commands()).getByRole("button", { name: "Go to Broadcasts" })).toBeInTheDocument();
+    expect(within(commands()).getByRole("button", { name: "Go to TV Destinations" })).toBeInTheDocument();
   } finally {
     vi.unstubAllEnvs();
   }

@@ -110,7 +110,7 @@ afterEach(() => {
 
 it("has a page title and description", () => {
   expect(meta({} as never)).toEqual([
-    { title: "Scenes - TV Broadcast" },
+    { title: "Scenes - Alcántara" },
     { name: "description", content: "Create, edit, and delete scenes" },
   ]);
 });

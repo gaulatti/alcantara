@@ -147,7 +147,7 @@ const scene = (dialog: HTMLElement, name: string) =>
 
 it("names the page for the browser", () => {
   expect(meta({} as never)).toEqual([
-    { title: "Shows - Alcantara" },
+    { title: "Shows - Alcántara" },
     {
       name: "description",
       content: "Manage television, radio, and simulcast shows",
@@ -190,8 +190,8 @@ it("says so when the active scene is not one the show carries, or has no name", 
   shows.push(show("moved", { activeSceneId: 77 }), show("unnamed", { activeSceneId: 5, scenes: [{ id: 9, sceneId: 5, position: 0 }] }));
   open();
   await loaded();
-  expect(card("moved")).toHaveTextContent("Active scene: one not assigned to this show");
-  expect(card("unnamed")).toHaveTextContent("Active scene: scene 5");
+  expect(card("moved")).toHaveTextContent("On program: one not assigned to this show");
+  expect(card("unnamed")).toHaveTextContent("On program: scene 5");
 });
 
 it("lists shows by id with their type, assets, renderer and selection", async () => {
@@ -218,7 +218,7 @@ it("lists shows by id with their type, assets, renderer and selection", async ()
   // The active show is the console's selection, not on air: never the live tone.
   expect(within(news).getByText("Active").closest("[data-tone]")).toHaveAttribute("data-tone", "info");
   expect(news).toHaveTextContent(
-    "Scenes assigned: 1 · Media labels are available globally · Stingers assigned: 1 · Active scene: Fictional opening",
+    "1 scene · 1 transition · On program: Fictional opening",
   );
   expect(news).toHaveTextContent("No template");
   expect(news).toHaveTextContent("no external template is registered");
@@ -229,9 +229,9 @@ it("lists shows by id with their type, assets, renderer and selection", async ()
   expect(card("radio one")).not.toHaveTextContent("Transitional");
   expect(card("sim")).toHaveTextContent("Simulcast");
   expect(card("sim")).toHaveTextContent(
-    "Stingers assigned: 0 · Active scene: none",
+    "0 transitions · On program: none",
   );
-  expect(card("legacy")).toHaveTextContent("Stingers assigned: 0");
+  expect(card("legacy")).toHaveTextContent("0 transitions");
   // A show stored without a type opens as TV, with nothing selected.
   fireEvent.click(screen.getByRole("button", { name: "Edit legacy" }));
   const legacy = await screen.findByRole("dialog", { name: "Edit show" });

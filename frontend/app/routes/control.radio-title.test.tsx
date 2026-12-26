@@ -96,11 +96,11 @@ const view = () => (
 // A radio show's tab names the radio desk; the route's static title is the TV console's.
 it("titles the tab for the radio desk when the show is a radio show", async () => {
   render(view());
-  await waitFor(() => expect(document.title).toBe("Control Panel - Radio"));
+  await waitFor(() => expect(document.title).toBe("Radio desk - Alcántara"));
 });
 
 it("keeps the TV console title for a TV show", async () => {
   program.id = "other";
   render(view());
-  await waitFor(() => expect(document.title).toBe("Control Panel - TV Broadcast"));
+  await waitFor(() => expect(document.title).toBe("TV control - Alcántara"));
 });

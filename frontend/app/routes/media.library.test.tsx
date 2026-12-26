@@ -134,7 +134,7 @@ const cardOf = (name: string) =>
 
 it("names the page for the browser", () => {
   expect(meta({} as never)).toEqual([
-    { title: "Media - Alcantara" },
+    { title: "Media - Alcántara" },
     {
       name: "description",
       content: "Manage images, audio, video, capabilities, and labels.",

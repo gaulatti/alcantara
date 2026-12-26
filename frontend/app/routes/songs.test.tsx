@@ -167,7 +167,7 @@ async function rowMenu(name: string, action: "Edit" | "Delete") {
 
 it("names the page for the browser", () => {
   expect(meta({} as never)).toEqual([
-    { title: "Songs - TV Broadcast" },
+    { title: "Songs - Alcántara" },
     {
       name: "description",
       content: "Manage global songs catalog for ModoItaliano sequences",

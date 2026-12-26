@@ -131,7 +131,7 @@ afterEach(() => {
 
 it("has a page title and description", () => {
   expect(meta({} as never)).toEqual([
-    { title: "Audio clips - Alcantara" },
+    { title: "Audio clips - Alcántara" },
     {
       name: "description",
       content: "Manage reusable audio clips and sounders",

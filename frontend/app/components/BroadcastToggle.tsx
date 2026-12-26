@@ -52,7 +52,7 @@ export function BroadcastToggle({ programId }: { programId: string }) {
       </label>
       {enabled ? <StatePill tone='ok' label='On air chain' /> : null}
       <SlateSettings programId={programId} />
-      <span>Renders on Alana and delivers through Croccante to Copacabana while the show is on air.</span>
+      <span>Sends this show to its channel and TV destinations while it is on air.</span>
       {error ? <span className='text-red-600'>{error}</span> : null}
     </div>
   );
