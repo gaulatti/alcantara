@@ -5,7 +5,6 @@ production on 2026-11-28.
 
 ## Not built
 
-- **Guest screen share.** A guest sends a camera and a microphone only.
 - **A composite or program mix of a call, and playback in the console.** Sources are recorded one file per track
   ([Recording](#recording)). The console's Program recording controls are a different thing: they drive Alana's
   recorder ([program-recording.md](program-recording.md)).
@@ -187,6 +186,14 @@ close up. **Feature** (on the On screen panel) gives one guest the left half at 
 others stacked beside them; with any other count everyone is the same size and the mark is kept for when it applies. It
 ends when that guest leaves. It is stored in the built-in scene as `featuredSlot`. FifthBell's package has no featured
 layout, so its desk does not offer it.
+
+**A guest's screen.** An admitted guest on a computer has **Share screen**. The share appears on the On screen panel with
+Preview and Put on air, and is not on air until it is put there. On air it is shown whole on the left three quarters, with
+every guest in a column beside it; Feature waits while it is on. **Sound** adds the shared computer's sound to Program and
+to the other guests' returns, and is off by default. The built-in scene stores the share as `screen: {slot, track, sound}`:
+the track is that one share, so when the guest stops, the picture goes back to the guests alone and their next share waits
+to be put on. A guest whose connection fully drops shares again as a new one. One screen is on at a time. FifthBell's desk
+and guests do not offer it. A public output does not carry the shared screen.
 Start with one and add, or take them off one by one down to one alone. Every change is animated (the guest who joins
 fades in, the one who leaves fades out, the others glide to their places) and nobody who stays is reconnected. The
 layout and its motion belong to the brand package (`WebrtcGuestsTogether` in Giorgia and in Brokaw).

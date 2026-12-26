@@ -168,7 +168,8 @@ describe('MCP registry against appendix A', () => {
     // +2: the simulcast of a program, a read and a write.
     // +2: where a program streams to (YouTube, Twitch, ...), a read and a switch.
     // +1: featuring a guest among those on Program.
-    expect(rows.size + covered.size).toBe(211);
+    // +1: a guest's shared screen.
+    expect(rows.size + covered.size).toBe(212);
     expect(excluded).toBe(14);
     // auth_get_me is whoami (same permission, same tier, the caller's own
     // identity), as is access_my_permissions (the caller's own keys); the

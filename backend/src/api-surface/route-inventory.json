@@ -840,6 +840,12 @@
     "permission": "alcantara:program:operate"
   },
   {
+    "method": "PUT",
+    "path": "/program/:programId/guest-on-air/:slot/screen",
+    "public": false,
+    "permission": "alcantara:program:operate"
+  },
+  {
     "method": "GET",
     "path": "/program/:programId/live-stories",
     "public": true,

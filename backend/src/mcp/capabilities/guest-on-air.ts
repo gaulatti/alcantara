@@ -19,7 +19,7 @@ export class GuestOnAirMcpTools {
         name: 'program_get_guest_on_air',
         title: 'Read which guest is on Program',
         description:
-          'The guest slot the scene on air carries, if any: its slot, the scene, whether it is the built-in full-frame guest scene, and the featured slot.',
+          'The guest slot the scene on air carries, if any: its slot, the scene, whether it is the built-in full-frame guest scene, the featured slot, and the shared screen put on with them.',
         permission: permissions.read,
         shape: { program_id: programIdArg },
         run: (args) => this.guests.get(args.program_id),
@@ -100,6 +100,40 @@ export class GuestOnAirMcpTools {
         run: (args) =>
           this.guests.feature(args.program_id, args.slot, {
             featured: args.featured,
+          }),
+      }),
+      actionSpec({
+        name: 'program_set_guest_screen',
+        title: 'Put the screen a guest shares on Program, or take it off',
+        description:
+          'on_air true shows the screen the guest is sharing now, large and uncropped, with the guests in a column beside it; the guest goes on too when they are not on yet, and a screen already on is replaced. sound true also puts the shared computer sound on air (off unless asked). on_air false goes back to the guests alone. It is that one share: when the guest stops it the picture goes back by itself, and a new share stays off air. Refused with conflict when the guest shares no screen. Television programs only.',
+        permission: permissions.operate,
+        tier: 'A',
+        shape: {
+          program_id: programIdArg,
+          slot: z.number().int().min(1).max(6),
+          on_air: z.boolean(),
+          sound: z.boolean().optional(),
+        },
+        load: (args) => this.guests.get(args.program_id),
+        id: (args) => `${args.program_id}/guest-screen:${args.slot}`,
+        label: (args) =>
+          `the screen of guest ${args.slot} on ${args.program_id}`,
+        plan: (args, state) => ({
+          summary: args.on_air
+            ? `Puts the screen guest ${args.slot} is sharing on ${args.program_id}, ${args.sound ? 'with' : 'without'} its sound.`
+            : `Takes the screen of guest ${args.slot} off ${args.program_id}.`,
+          affects: state.guests.slice(0, 1).map((guest) => ({
+            kind: 'scene' as const,
+            id: String(guest.sceneId),
+            name: guest.sceneName,
+          })),
+          recoverable: true,
+        }),
+        run: (args) =>
+          this.guests.setScreen(args.program_id, args.slot, {
+            onAir: args.on_air,
+            sound: args.sound ?? false,
           }),
       }),
     ];

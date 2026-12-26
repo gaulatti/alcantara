@@ -91,8 +91,9 @@ function trackState(tracks: Track[], sources: string[]): TrackState {
   return matching.some((track) => !track.muted) ? 'live' : 'muted';
 }
 
-const VIDEO = ['camera', 'screen_share'];
-const AUDIO = ['microphone', 'screen_share_audio'];
+// The guest themself: a screen they share is not their picture, nor its sound their voice.
+const VIDEO = ['camera'];
+const AUDIO = ['microphone'];
 
 /**
  * gaulatti/alcantara#908: what a television program's Program output carries now, read-only. Whether a source is on

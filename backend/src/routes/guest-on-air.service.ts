@@ -12,9 +12,12 @@ import { ProgramService } from '../program/program.service';
 import { readProgramTeam } from '../tenancy/program-team';
 import {
   SCENE_GUEST_SLOTS_MAX,
+  sceneGuestScreen,
   sceneGuestSlots,
+  type SceneGuestScreen,
 } from '../webrtc/public-output';
 import { forTeam } from '../tenancy/scoped-prisma';
+import { WebrtcService } from '../webrtc/webrtc.service';
 import { RoutesService, type ProgramFlags } from './routes.service';
 import type { SourceKey } from './routes.contract';
 import { TAKE_GATE, type TakeGate } from './take-gate';
@@ -47,7 +50,19 @@ export interface GuestOnAirState {
   guests: GuestOnAir[];
   /** The slot of the guest on air given the large place; null when all are the same size. */
   featured: number | null;
+  /**
+   * The guest's shared screen put on air beside them; null for none. It is one share: when the guest stops it the
+   * picture goes back to the guests alone, and the next one stays off air until it is put on.
+   */
+  screen: SceneGuestScreen | null;
 }
+
+/** How a guest scene arranges those it shows. */
+interface Look {
+  featured: number | null;
+  screen: SceneGuestScreen | null;
+}
+const PLAIN: Look = { featured: null, screen: null };
 
 interface SceneRow {
   id: number;
@@ -104,6 +119,15 @@ function featuredOf(scene: { metadata: string | null }, slots: number[]) {
   return slots.find((slot) => slot === props?.featuredSlot) ?? null;
 }
 
+/** What a scene's look becomes when it shows `slots`: whatever belongs to a guest who left goes with them. */
+function lookOf(scene: SceneRow, slots: number[]): Look {
+  const screen = sceneGuestScreen(scene);
+  return {
+    featured: featuredOf(scene, slots),
+    screen: screen && slots.includes(screen.slot) ? screen : null,
+  };
+}
+
 /** The TAKE gate's refusal names the sources it checked. */
 function isNotReady(error: ConflictException): boolean {
   const response = error.getResponse();
@@ -127,6 +151,7 @@ export class GuestOnAirService implements OnModuleInit {
     private readonly routes: RoutesService,
     private readonly metrics: ManagedMetricsService,
     @Inject(TAKE_GATE) private readonly gate: TakeGate,
+    private readonly webrtc: WebrtcService,
   ) {}
 
   /** A scene change puts a held route back by itself; this tells the streams about it. */
@@ -151,6 +176,7 @@ export class GuestOnAirService implements OnModuleInit {
           }))
         : [],
       featured: active ? featuredOf(active, slots) : null,
+      screen: sceneGuestScreen(active),
     };
   }
 
@@ -164,13 +190,98 @@ export class GuestOnAirService implements OnModuleInit {
     slotValue: unknown,
     body: unknown,
   ): Promise<GuestOnAirState> {
-    const slot = Number(slotValue);
-    if (!Number.isInteger(slot) || slot < 1 || slot > 6)
-      throw new BadRequestException('slot is a guest slot from 1 to 6');
+    const slot = this.slotOf(slotValue);
     const featured = (body as { featured?: unknown } | null)?.featured;
     if (typeof featured !== 'boolean')
       throw new BadRequestException('featured is true or false');
     const { programId, active } = await this.read(programIdValue);
+    const shown = this.builtInWith(programId, active, slot);
+    const look = lookOf(shown.scene, shown.slots);
+    // Unfeaturing someone else's place is not this guest's to undo.
+    const next = featured
+      ? slot
+      : look.featured === slot
+        ? null
+        : look.featured;
+    if (next !== look.featured)
+      await this.arrange(programId, shown, { ...look, featured: next });
+    return this.get(programId);
+  }
+
+  /**
+   * Puts the screen a guest is sharing now on air beside the guests, or takes it off. One screen is on at a time, so
+   * a second replaces the first. The guest goes on with it when they are not on yet. Its sound is on air only when
+   * asked for.
+   */
+  async setScreen(
+    programIdValue: unknown,
+    slotValue: unknown,
+    body: unknown,
+  ): Promise<GuestOnAirState> {
+    const slot = this.slotOf(slotValue);
+    const { onAir, sound = false } = (body ?? {}) as {
+      onAir?: unknown;
+      sound?: unknown;
+    };
+    if (typeof onAir !== 'boolean')
+      throw new BadRequestException('onAir is true or false');
+    if (typeof sound !== 'boolean')
+      throw new BadRequestException('sound is true or false');
+    let { programId, active } = await this.read(programIdValue);
+    if (!onAir) {
+      // Already off, or another guest's: nothing to do.
+      if (sceneGuestScreen(active)?.slot !== slot) return this.get(programId);
+      const shown = this.builtInWith(programId, active, slot);
+      const look = lookOf(shown.scene, shown.slots);
+      await this.arrange(programId, shown, { ...look, screen: null });
+      return this.get(programId);
+    }
+    const track = await this.sharedScreen(programId, slot);
+    if (!active || !sceneGuestSlots(active).includes(slot)) {
+      await this.set(programId, slot, { onAir: true });
+      ({ programId, active } = await this.read(programId));
+    }
+    const shown = this.builtInWith(programId, active, slot);
+    const look = lookOf(shown.scene, shown.slots);
+    await this.arrange(programId, shown, {
+      ...look,
+      screen: { slot, track, sound },
+    });
+    return this.get(programId);
+  }
+
+  /** The screen track a guest publishes now, read from the room: what is put on air is that share and no other. */
+  private async sharedScreen(programId: string, slot: number): Promise<string> {
+    const { participants } = await this.webrtc.listParticipants(programId);
+    const guest = participants.find(
+      (candidate) =>
+        candidate.slotNumber === slot &&
+        candidate.connectionState === 'connected' &&
+        !candidate.screening,
+    );
+    const track = guest?.tracks.find(
+      (candidate) => candidate.source === 'screen_share' && !candidate.muted,
+    );
+    if (!track)
+      throw new ConflictException({
+        message: 'This guest is not sharing their screen.',
+      });
+    return track.sid;
+  }
+
+  private slotOf(value: unknown): number {
+    const slot = Number(value);
+    if (!Number.isInteger(slot) || slot < 1 || slot > 6)
+      throw new BadRequestException('slot is a guest slot from 1 to 6');
+    return slot;
+  }
+
+  /** The built-in scene on air showing this guest, whose arrangement the desk may change; refused otherwise. */
+  private builtInWith(
+    programId: string,
+    active: SceneRow | null,
+    slot: number,
+  ) {
     const slots = active ? sceneGuestSlots(active) : [];
     if (!active || !slots.includes(slot))
       throw new ConflictException({
@@ -181,25 +292,32 @@ export class GuestOnAirService implements OnModuleInit {
       throw new ConflictException({
         message: `The guests are on air through the scene "${active.name}", which sets its own layout.`,
       });
-    const now = featuredOf(active, slots);
-    // Unfeaturing someone else's place is not this guest's to undo.
-    const next = featured ? slot : now === slot ? null : now;
-    if (next !== now) {
-      await this.assertStillOnAir(programId, active.id);
-      const scene = await this.writeSlots(
-        programId,
-        active,
-        slots,
-        built.addedRoutes,
-        next,
-      );
-      this.programs.broadcastUpdate(programId, {
-        type: 'scene_update',
-        programId,
-        scene,
-      });
-    }
-    return this.get(programId);
+    return { scene: active, slots, addedRoutes: built.addedRoutes };
+  }
+
+  /** Changes how the guests on air are arranged, and tells the pages. */
+  private async arrange(
+    programId: string,
+    shown: {
+      scene: SceneRow;
+      slots: number[];
+      addedRoutes: Record<string, ProgramFlags>;
+    },
+    look: Look,
+  ): Promise<void> {
+    await this.assertStillOnAir(programId, shown.scene.id);
+    const scene = await this.writeSlots(
+      programId,
+      shown.scene,
+      shown.slots,
+      shown.addedRoutes,
+      look,
+    );
+    this.programs.broadcastUpdate(programId, {
+      type: 'scene_update',
+      programId,
+      scene,
+    });
   }
 
   async set(
@@ -207,9 +325,7 @@ export class GuestOnAirService implements OnModuleInit {
     slotValue: unknown,
     body: unknown,
   ): Promise<GuestOnAirState> {
-    const slot = Number(slotValue);
-    if (!Number.isInteger(slot) || slot < 1 || slot > 6)
-      throw new BadRequestException('slot is a guest slot from 1 to 6');
+    const slot = this.slotOf(slotValue);
     const onAir = (body as { onAir?: unknown } | null)?.onAir;
     if (typeof onAir !== 'boolean')
       throw new BadRequestException('onAir is true or false');
@@ -254,7 +370,7 @@ export class GuestOnAirService implements OnModuleInit {
         return built?.programId === programId && built.slot === slot;
       }) ?? (await this.create(programId, slot));
     // It goes on air with this guest alone, whoever shared it the last time.
-    const scene = await this.writeSlots(programId, found, [slot], {}, null);
+    const scene = await this.writeSlots(programId, found, [slot], {}, PLAIN);
     // The route first, so the scene never reaches air with its guest hidden. It shows nowhere until the TAKE.
     const held = await this.routes.showPicture(programId, sourceKey);
     try {
@@ -354,14 +470,14 @@ export class GuestOnAirService implements OnModuleInit {
 
   /**
    * Stores the guests a built-in scene shows, in order, and the routes Put on air turned on for those who joined.
-   * The featured guest is kept while they are among them, unless `featured` says otherwise.
+   * The featured guest and the shared screen are kept while their guest is among them, unless `look` says otherwise.
    */
   private async writeSlots(
     programId: string,
     scene: SceneRow,
     slots: number[],
     addedRoutes: Record<string, ProgramFlags>,
-    featured: number | null = featuredOf(scene, slots),
+    look: Look = lookOf(scene, slots),
   ): Promise<SceneRow> {
     const metadata = metadataOf(scene);
     const library = await this.library(programId);
@@ -374,8 +490,9 @@ export class GuestOnAirService implements OnModuleInit {
             ...(metadata[GUEST_COMPONENT] as object),
             slotNumber: slots[0],
             slotNumbers: slots,
-            // Absent, not null, when no one is featured.
-            featuredSlot: featured ?? undefined,
+            // Absent, not null, when no one is featured and no screen is shown.
+            featuredSlot: look.featured ?? undefined,
+            screen: look.screen ?? undefined,
           },
           [BUILT_IN]: { ...builtInOf(scene), addedRoutes },
         }),

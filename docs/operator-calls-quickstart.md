@@ -24,6 +24,7 @@ For one operator running a show alone. Labels are the words on screen, spelled a
 
    - **On a television show, press Put on air** on their strip. That one click puts the guest on Program, full frame; **Take off air** removes them and returns to what was on before. No scene has to be built. The cue tells the guest; Put on air is what viewers see.
    - The **On screen** panel at the top of `/calls` shows the live layout and every guest in one row, with the same button. **Feature** there gives a host the large place when three or five are on; press it again for equal sizes.
+   - When a guest shares their screen it appears there as its own row. Preview it, then **Put on air**. **Sound** adds what their computer plays.
 
 7. **Mic on air for yourself.** Press **Mic on air**, on the radio desk's top strip or on `/calls`. It turns to **ON AIR · Mic on air**, and every page's header shows **Mic on air** with an **Off** button, so you can go back to the desk and watch the clock while you talk.
    - It comes off air when you press it again or press **Off**, when you switch shows, or when you sign out. Moving between console pages does not turn it off.

@@ -42,6 +42,7 @@ function harness(
     active?: number | null;
     teamId?: number | null;
     missing?: boolean;
+    participants?: unknown[];
   } = {},
 ) {
   const scenes = [...(options.scenes ?? [])];
@@ -151,15 +152,22 @@ function harness(
       ),
     ),
   };
+  const webrtc = {
+    listParticipants: jest.fn(() =>
+      Promise.resolve({ participants: options.participants ?? [] }),
+    ),
+  };
   const service = new GuestOnAirService(
     prisma as unknown as PrismaService,
     programs as unknown as ProgramService,
     routes as unknown as RoutesService,
     metrics as unknown as ManagedMetricsService,
     gate,
+    webrtc as never,
   );
   return {
     service,
+    webrtc,
     gate,
     programs,
     routes,
@@ -217,6 +225,7 @@ describe('a guest card: put on air and take off air', () => {
         { slot: 2, builtIn: true, sceneId: built.id, sceneName: built.name },
       ],
       featured: null,
+      screen: null,
     });
     expect(h.metrics.recordGuestOnAir).toHaveBeenCalledWith(
       'put_on',
@@ -393,6 +402,89 @@ describe('a guest card: put on air and take off air', () => {
     expect(h.programs.broadcastUpdate).not.toHaveBeenCalled();
   });
 
+  const sharing = (slot: number, sid: string, extra: object = {}) => ({
+    slotNumber: slot,
+    connectionState: 'connected',
+    screening: false,
+    tracks: [
+      { sid: `cam${slot}`, source: 'camera', muted: false },
+      { sid, source: 'screen_share', muted: false },
+    ],
+    ...extra,
+  });
+
+  it('puts the share a guest has now on air beside the guests, silent unless asked', async () => {
+    const participants = [sharing(1, 'TR_a'), sharing(2, 'TR_b')];
+    const h = harness({ scenes: [row(1)], active: 1, participants });
+    await h.service.set('main', 1, on);
+    await h.service.set('main', 2, on);
+    const told = h.programs.broadcastUpdate.mock.calls.length;
+    const first = await h.service.setScreen('main', '1', { onAir: true });
+    expect(first.screen).toEqual({ slot: 1, track: 'TR_a', sound: false });
+    expect(first.guests.map((guest) => guest.slot)).toEqual([1, 2]);
+    expect(h.programs.activateScene).toHaveBeenCalledTimes(1);
+    expect(h.programs.broadcastUpdate).toHaveBeenCalledTimes(told + 1);
+    // One at a time: a second replaces the first, and taking the first off then does nothing.
+    const second = { slot: 2, track: 'TR_b', sound: true };
+    await h.service.setScreen('main', 2, { onAir: true, sound: true });
+    expect(
+      (await h.service.setScreen('main', 1, { onAir: false })).screen,
+    ).toEqual(second);
+    // Another guest leaving keeps it; its own guest leaving ends it.
+    expect((await h.service.set('main', 1, off)).screen).toEqual(second);
+    await h.service.set('main', 1, on);
+    expect((await h.service.set('main', 2, off)).screen).toBeNull();
+    expect((await h.service.set('main', 2, on)).screen).toBeNull();
+    await h.service.setScreen('main', 2, { onAir: true });
+    const none = await h.service.setScreen('main', 2, { onAir: false });
+    expect(none.screen).toBeNull();
+    expect(none.guests).toHaveLength(2);
+  });
+
+  it('brings the guest on with their screen, and starts a later call without one', async () => {
+    const h = harness({
+      scenes: [row(1)],
+      active: 1,
+      participants: [sharing(4, 'TR_a')],
+    });
+    const state = await h.service.setScreen('main', 4, { onAir: true });
+    expect(state.guests.map((guest) => guest.slot)).toEqual([4]);
+    expect(state.screen).toEqual({ slot: 4, track: 'TR_a', sound: false });
+    h.setActive(1);
+    expect((await h.service.set('main', 4, on)).screen).toBeNull();
+  });
+
+  it('refuses a screen that is not there, a composed scene, and malformed requests', async () => {
+    const participants = [
+      sharing(1, 'TR_a', { screening: true }),
+      sharing(2, 'TR_b', { connectionState: 'reconnecting' }),
+      sharing(3, 'TR_c'),
+      {
+        ...sharing(4, 'x'),
+        tracks: [{ sid: 'x', source: 'screen_share', muted: true }],
+      },
+    ];
+    const h = harness({
+      scenes: [row(1), composedGuest(5, 3)],
+      active: 1,
+      participants,
+    });
+    for (const slot of [1, 2, 4, 5])
+      await expect(
+        h.service.setScreen('main', slot, { onAir: true }),
+      ).rejects.toThrow('not sharing');
+    h.setActive(5);
+    await expect(
+      h.service.setScreen('main', 3, { onAir: true }),
+    ).rejects.toThrow('sets its own layout');
+    for (const body of [null, {}, { onAir: true, sound: 'yes' }])
+      await expect(h.service.setScreen('main', 3, body)).rejects.toThrow(
+        BadRequestException,
+      );
+    expect(h.programs.activateScene).not.toHaveBeenCalled();
+    expect(h.programs.broadcastUpdate).not.toHaveBeenCalled();
+  });
+
   it('puts a guest on alone again after they shared the picture', async () => {
     const h = harness({ scenes: [row(1)], active: 1 });
     await h.service.set('main', 1, on);
@@ -558,6 +650,7 @@ describe('a guest card: put on air and take off air', () => {
       'program_get_guest_on_air',
       'program_set_guest_on_air',
       'program_set_guest_featured',
+      'program_set_guest_screen',
     ]);
     const args = { program_id: 'main', slot: 1, on_air: false };
     const ctx = {};

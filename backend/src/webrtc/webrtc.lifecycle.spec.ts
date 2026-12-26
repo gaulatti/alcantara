@@ -69,6 +69,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
     $transaction: jest.fn(),
     sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
     sourcePan: { findMany: jest.fn().mockResolvedValue([]) },
+    programState: { findUnique: jest.fn().mockResolvedValue(null) },
     guestInvitation: {
       findUnique: jest.fn<Promise<Record<string, unknown> | null>, []>(() =>
         Promise.resolve(invitation),
@@ -445,7 +446,12 @@ describe('WebrtcService invitation/session and LiveKit boundary', () => {
         room: 'alcantara-news',
         canPublish: true,
         canSubscribe: true,
-        canPublishSources: ['camera', 'microphone'],
+        canPublishSources: [
+          'camera',
+          'microphone',
+          'screen_share',
+          'screen_share_audio',
+        ],
       }),
     );
     // Only long enough to connect; LiveKit refreshes the token of a connected guest itself.
@@ -866,6 +872,7 @@ describe('WebrtcService invitation/session and LiveKit boundary', () => {
       programId: 'news',
       programRoutes: [],
       pans: [],
+      screen: null,
       routes: [
         {
           participantIdentity: identity,
@@ -887,6 +894,22 @@ describe('WebrtcService invitation/session and LiveKit boundary', () => {
       },
       orderBy: { slotNumber: 'asc' },
     });
+  });
+
+  it('tells the return router which shared screen is on air, and whether it is heard', async () => {
+    const f = fixture();
+    const screen = { slot: 1, track: 'TR_a', sound: true };
+    f.prisma.programState.findUnique.mockResolvedValue({
+      activeScene: {
+        metadata: JSON.stringify({ 'webrtc-guest': { slotNumber: 1, screen } }),
+        layout: { componentType: 'webrtc-guest' },
+      },
+    });
+    const state = await f.service.getRendererState(
+      config.WEBRTC_RENDERER_KEY,
+      'news',
+    );
+    expect(state.screen).toEqual(screen);
   });
 
   it("carries each routed source's Program fields, for the output and the router (gaulatti/alcantara#899)", async () => {

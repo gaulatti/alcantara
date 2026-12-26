@@ -37,6 +37,7 @@ function setup() {
   const prisma = {
     sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
     sourcePan: { findMany: jest.fn().mockResolvedValue([]) },
+    programState: { findUnique: jest.fn().mockResolvedValue(null) },
     guestInvitation: {
       findFirst: jest.fn().mockResolvedValue(invitation),
       findMany: jest.fn().mockResolvedValue([]),

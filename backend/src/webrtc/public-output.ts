@@ -82,6 +82,36 @@ export function sceneGuestSlots(
   return [typeof slot === 'number' && slot >= 1 && slot <= 6 ? slot : 1];
 }
 
+/** A guest's shared screen, as the scene on air shows it: one share, named by its track, so a later one is not on air. */
+export interface SceneGuestScreen {
+  slot: number;
+  track: string;
+  /** Whether the shared computer's sound is on air too. */
+  sound: boolean;
+}
+
+/** The shared screen a scene stores, while its guest is one of those the scene shows. */
+export function sceneGuestScreen(
+  scene: PublicOutputProgram['activeScene'],
+): SceneGuestScreen | null {
+  const slots = sceneGuestSlots(scene);
+  if (!slots.length) return null;
+  let stored: Partial<SceneGuestScreen> | null | undefined;
+  try {
+    const metadata = JSON.parse(scene!.metadata ?? '{}') as Record<
+      string,
+      { screen?: Partial<SceneGuestScreen> | null } | undefined
+    > | null;
+    stored = metadata?.['webrtc-guest']?.screen;
+  } catch {
+    return null;
+  }
+  const slot = slots.find((shown) => shown === stored?.slot);
+  if (slot === undefined || typeof stored?.track !== 'string' || !stored.track)
+    return null;
+  return { slot, track: stored.track, sound: stored.sound === true };
+}
+
 /** `slotNumbers` as stored: the distinct whole slots from 1 to 6, in order; anything else is dropped. */
 export function guestSlotList(value: unknown): number[] {
   if (!Array.isArray(value)) return [];

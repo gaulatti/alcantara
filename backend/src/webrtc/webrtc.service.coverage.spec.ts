@@ -86,6 +86,7 @@ function setup(config: Record<string, string> = baseConfig) {
     $transaction: jest.fn(),
     sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
     sourcePan: { findMany: jest.fn().mockResolvedValue([]) },
+    programState: { findUnique: jest.fn().mockResolvedValue(null) },
     guestInvitation: {
       findMany: jest.fn().mockResolvedValue([]),
       findUnique: jest.fn().mockResolvedValue(makeInvitation()),
@@ -1544,6 +1545,7 @@ describe('WebrtcService coverage', () => {
         programId: 'main',
         programRoutes: [],
         pans: [],
+        screen: null,
         routes: [
           {
             participantIdentity: IDENTITY,

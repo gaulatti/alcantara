@@ -19,6 +19,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import {
+  sceneGuestScreen,
   PUBLIC_OUTPUT_MAX_PARTICIPANTS,
   PUBLIC_OUTPUT_TOKEN_LIMIT,
   PUBLIC_OUTPUT_TOKEN_SECONDS,
@@ -644,7 +645,14 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
       room: roomName,
       roomJoin: true,
       canPublish: true,
-      canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE],
+      // Once admitted, a guest may share a screen: the desk sees it, and it goes on air only when it is put there.
+      canPublishSources: [
+        TrackSource.CAMERA,
+        TrackSource.MICROPHONE,
+        ...(admitted
+          ? [TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO]
+          : []),
+      ],
       // A waiting guest subscribes to hear the producer.
       canSubscribe:
         !admitted ||
@@ -661,6 +669,7 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
       sessionToken: this.signSessionToken(invitation.id, sessionId),
       roomName,
       admission: admitted ? 'admitted' : 'waiting',
+      canShareScreen: admitted,
       participantIdentity: identity,
       displayName: invitation.displayName,
       programId: invitation.programId,
@@ -1375,7 +1384,7 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
       rendererKey,
       programIdValue,
     );
-    const [invitations, sourceRoutes, sourcePans] = await Promise.all([
+    const [invitations, sourceRoutes, sourcePans, onAir] = await Promise.all([
       this.prisma.guestInvitation.findMany({
         where: { programId, revokedAt: null, expiresAt: { gt: new Date() } },
         orderBy: { slotNumber: 'asc' },
@@ -1398,11 +1407,17 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
         select: { sourceKey: true, pan: true },
         orderBy: { sourceKey: 'asc' },
       }),
+      this.prisma.programState.findUnique({
+        where: { programId },
+        select: { activeScene: { include: { layout: true } } },
+      }),
     ]);
     return {
       programId,
       programRoutes: sourceRoutes,
       pans: sourcePans,
+      // The shared screen on air: its sound joins the returns and buses only when it is on air with sound.
+      screen: sceneGuestScreen(onAir?.activeScene ?? null),
       routes: invitations.map((invitation) => ({
         participantIdentity: this.guestIdentity(invitation.id),
         slotNumber: invitation.slotNumber,

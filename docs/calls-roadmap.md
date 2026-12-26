@@ -26,7 +26,7 @@ Ranked by how much a producer notices.
 1. **Picture quality is left to defaults.** The guest page sets no resolution, bitrate or codec. VDO.Ninja lets the
    director push a guest to 1080p at a chosen bitrate, and vMix Call offers 1080p. A guest on a good line looks no
    better here than one on a bad line.
-2. **No screen share.** Both products have it. It is the first thing a presenter guest asks for.
+2. **Screen share is ModoItaliano's only** (2026-12-25). FifthBell's package has no layout for it.
 3. **The operator cannot fix a guest's setup.** VDO.Ninja's director can change a guest's camera, microphone,
    resolution and mute from their side. Here the operator has to talk the guest through it.
 4. **No connection figures per guest.** Packet loss, bitrate and frame size are not shown to the operator. A bad line
@@ -56,7 +56,6 @@ Each line is one self-contained change that can ship on its own.
 
 **Second, the things a producer does every show.**
 
-- Screen share as a second source from the same guest, routed like a camera.
 - Remote control of a guest's devices: pick their camera and microphone, mute, and restart their capture.
 - A check page before joining: camera, microphone and a line test, with plain advice when one fails.
 - Countdown and "you are on air" on the guest page, driven by the same TAKE that puts them up.
