@@ -186,8 +186,8 @@ importers:
         specifier: 0.1.63
         version: 0.1.63(@types/dom-mediacapture-record@1.0.22)(@types/react-dom@19.2.3(@types/react@19.2.13))(@types/react@19.2.13)(react-dom@19.2.4(react@19.2.4))(react-is@18.3.1)(react@19.2.4)(redux@5.0.1)
       '@modoitaliano/giorgia':
-        specifier: 0.1.147
-        version: 0.1.147(@types/dom-mediacapture-record@1.0.22)(@types/react@19.2.13)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+        specifier: 0.1.149
+        version: 0.1.149(@types/dom-mediacapture-record@1.0.22)(@types/react@19.2.13)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       '@react-router/node':
         specifier: 7.12.0
         version: 7.12.0(react-router@7.12.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(typescript@5.9.3)
@@ -1680,8 +1680,8 @@ packages:
       '@cfworker/json-schema':
         optional: true
 
-  '@modoitaliano/giorgia@0.1.147':
-    resolution: {integrity: sha512-uadSkls9lfTeMqQxFV468GZHgAqeskRJykk+v4DtZ5260JrP3gJaG3VVOK7jdyQl0KW2V4yCJ8bNh+r77Zytow==}
+  '@modoitaliano/giorgia@0.1.149':
+    resolution: {integrity: sha512-5V1cp+G1Phcbuw2xzjGpXs2tK05AFEJFi/PxfrhbrYekRtS8GoM7u/k1YCo1crIzfZ7d2aVSqiOCHHgw+7wExA==}
     engines: {node: '>=20.0.0'}
     peerDependencies:
       react: ^19.0.0
@@ -9613,7 +9613,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@modoitaliano/giorgia@0.1.147(@types/dom-mediacapture-record@1.0.22)(@types/react@19.2.13)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
+  '@modoitaliano/giorgia@0.1.149(@types/dom-mediacapture-record@1.0.22)(@types/react@19.2.13)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
     dependencies:
       '@fontsource/barlow': 5.3.0
       '@fontsource/barlow-condensed': 5.3.0

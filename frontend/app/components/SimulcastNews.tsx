@@ -1,7 +1,10 @@
+import { useEffect, useRef, useState } from 'react';
 import { MARQUEE_HEIGHT_PX, ModoItalianoGiorgiaHeadlines, ModoItalianoGiorgiaMarquee, programBrand, useModoItalianoNews } from '../program/sceneLibrary';
 import { normalizeSceneComponentTypes } from '../utils/programRow';
 import type { GlobalTimeOverride } from '../utils/broadcastTime';
+import type { SceneTransitionPreset } from '../utils/sceneTransitions';
 import type { SimulcastLive } from '../services/simulcast';
+import { SceneTransitionOverlay } from './SceneTransitionOverlay';
 
 /** How far the now-playing row moves up to clear the marquee: the band, less the margin the row already has below it. */
 export const NEWS_ROW_INSET_PX = MARQUEE_HEIGHT_PX - 16;
@@ -28,20 +31,58 @@ interface SimulcastNewsProps {
   scene: SceneLike;
   song: SimulcastLive['track'];
   timeOverride: GlobalTimeOverride | null;
+  /** What covers the picture as the headlines come on and go off. */
+  transition: SceneTransitionPreset;
+}
+
+/**
+ * The headlines as they are taken to air. The transition starts when they are due and they change at its cut point, while
+ * it covers the picture; every story waits the same, so each keeps its full time. The stories are taken with the headline,
+ * since the site's new ones come in the moment the headlines are over.
+ */
+function useHeadlinesTake(news: ReturnType<typeof useSimulcastNews>, transition: SceneTransitionPreset) {
+  const { items, headline } = news;
+  const [taken, setTaken] = useState({ items, headline });
+  const [playing, setPlaying] = useState<{ sequence: number; preset: SceneTransitionPreset } | null>(null);
+  const preset = useRef(transition);
+  preset.current = transition;
+  const due = headline !== null;
+  const wasDue = useRef(due);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setTaken({ items, headline }), preset.current.cutPointMs);
+    return () => window.clearTimeout(timer);
+  }, [items, headline]);
+
+  useEffect(() => {
+    if (wasDue.current === due) return;
+    wasDue.current = due;
+    setPlaying((last) => ({ sequence: (last?.sequence ?? 0) + 1, preset: preset.current }));
+  }, [due]);
+
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setTimeout(() => setPlaying(null), playing.preset.durationMs);
+    return () => window.clearTimeout(timer);
+  }, [playing]);
+
+  return { taken, playing };
 }
 
 /**
  * The news over the simulcast's pictures: the marquee on the slideshow and, from the top of the hour, the headlines over
  * either picture in its place. It lives outside the scenes, so a song change neither restarts nor uncovers it.
  */
-export function SimulcastNews({ programId, news, scene, song, timeOverride }: SimulcastNewsProps) {
+export function SimulcastNews({ programId, news, scene, song, timeOverride, transition }: SimulcastNewsProps) {
+  const { taken, playing } = useHeadlinesTake(news, transition);
   if (!news.items.length) return null;
   const picture = simulcastPicture(scene);
-  const headline = picture ? news.headline : null;
+  const headline = picture ? taken.headline : null;
   return (
     <div data-simulcast-news className='pointer-events-none absolute inset-0 overflow-hidden' style={{ zIndex: 2 }}>
       <ModoItalianoGiorgiaMarquee items={news.items} show={picture === 'slideshow' && headline === null} />
-      <ModoItalianoGiorgiaHeadlines programId={programId} items={news.items} index={headline} song={song} timeOverride={timeOverride} />
+      <ModoItalianoGiorgiaHeadlines programId={programId} items={taken.items} index={headline} song={song} timeOverride={timeOverride} />
+      {picture && playing ? <SceneTransitionOverlay key={playing.sequence} transition={playing.preset} /> : null}
     </div>
   );
 }
