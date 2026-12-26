@@ -205,6 +205,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
   const simulcasting = simulcast.radioProgramId !== null;
   const simulcastSong = useMemo(() => fakeSongSequence({ fakeSong: simulcast.track }) ?? undefined, [simulcast.track]);
   const news = useSimulcastNews(programId, simulcasting);
+  const headlinesCoverRef = useRef(false);
   // gaulatti/alcantara#899: what each routed source has on Program; a source with no route shows as before routing.
   const [programRoutes, setProgramRoutes] = useState<ProgramRouteMap>(() => new Map());
   // gaulatti/alcantara#902: each source's stereo position; read with the routes, kept current by `pans_changed`.
@@ -745,7 +746,9 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
           preset = stingerTransitionPreset(programStingersRef.current) ?? preset;
         }
 
-        const canAnimate = preset.id !== 'cut' && !!state?.activeScene && !!event.state.activeScene && state.activeSceneId !== event.state.activeSceneId;
+        // A song change under the headlines is not seen: a transition would only wipe from the headline to itself.
+        const covered = headlinesCoverRef.current && simulcastPicture(event.state.activeScene) !== null;
+        const canAnimate = !covered && preset.id !== 'cut' && !!state?.activeScene && !!event.state.activeScene && state.activeSceneId !== event.state.activeSceneId;
 
         clearTransitionTimers();
 
@@ -2118,6 +2121,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
       timeOverride={globalTimeOverride}
       // The program's own stinger, as on its scene changes; without one, the same wipe drawn by the page.
       transition={stingerTransitionPreset(programStingers) ?? getSceneTransitionPreset('hit-parade')}
+      covering={headlinesCoverRef}
     />
   );
 
