@@ -59,7 +59,8 @@ import { loadChartLookup, realtimeChartValues, type ChartFeedLookup } from '../u
 import { LIVE_STORY_POLL_MS, liveStoryUrlsOfScenes, loadProgramLiveStories, withLiveStoryText, type LiveStoryFeed } from '../utils/liveStoryChyron';
 import { chartLookupId, resolveChartDisplay } from '../utils/programChartValues';
 import { getProgramRealtimeSocketUrl } from '../utils/programRealtimeSocket';
-import { getProgramSlideshowLabelIds, getProgramSlideshowMediaGroupIds, interleave, labelIdsOf } from '../utils/programSlideshow';
+import { getProgramSlideshowLabelIds, getProgramSlideshowMediaGroupIds, interleave, labelIdsOf, sceneLabelIds } from '../utils/programSlideshow';
+import { preloadLabelImages } from '../utils/labelImages';
 import { sceneInstantBelongsToActiveScene } from '../utils/programSceneInstant';
 import { createProgramSongOutput } from '../utils/programSongOutput';
 import { getProgramAudioOutput, registerProgramAudioOutput, type ProgramAudioAttachment } from '../utils/programAudioOutput';
@@ -1428,6 +1429,13 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
       cancelled = true;
     };
   }, [slideshowMediaGroupRequestKey]);
+
+  // The scene that comes next is staged and already points at its song: its pictures are loaded before the take.
+  const stagedLabelKey = sceneLabelIds(state?.stagedScene).join('\n');
+  useEffect(() => {
+    if (!stagedLabelKey) return;
+    for (const labelId of stagedLabelKey.split('\n')) void preloadLabelImages(labelId);
+  }, [stagedLabelKey]);
 
   useEffect(() => {
     if (!slideshowMediaLabelIds.length) return;

@@ -75,3 +75,19 @@ export function getProgramSlideshowLabelIds(
   const ids = [activeScene, stagedScene].flatMap((scene) => labelIdsOf(getSceneSlideshowLabelId(scene), slideshowProps(scene)?.labelIds));
   return [...new Set(ids)];
 }
+
+/** Every label a scene's components show, whatever the component: what to load before the scene is taken. */
+export function sceneLabelIds(scene: SlideshowSceneLike | null | undefined): string[] {
+  try {
+    const metadata = scene?.metadata ? JSON.parse(scene.metadata) : {};
+    if (!metadata || typeof metadata !== 'object') return [];
+    const ids = Object.values(metadata as Record<string, unknown>).flatMap((props) => {
+      if (!props || typeof props !== 'object') return [];
+      const { labelId, labelIds } = props as Record<string, unknown>;
+      return labelIdsOf(typeof labelId === 'string' && labelId.trim() ? labelId.trim() : null, labelIds);
+    });
+    return [...new Set(ids)];
+  } catch {
+    return [];
+  }
+}

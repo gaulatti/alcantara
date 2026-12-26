@@ -1,3 +1,4 @@
+import { forgetLabelImages, preloadLabelImages } from '../utils/labelImages';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MediaLabel } from '../models/broadcast';
@@ -21,6 +22,7 @@ vi.mock('./ModoItalianoGiorgiaArtistBumperPlayer', () => ({
 
 afterEach(() => {
   cleanup();
+  forgetLabelImages();
   played.length = 0;
   vi.unstubAllGlobals();
 });
@@ -169,6 +171,14 @@ describe('ModoItalianoGiorgiaArtistBumper', () => {
     expect(played.at(-1)?.inputProps.images).toEqual([IMAGES[0], IMAGES[1], IMAGES[2], `${IMAGES[0]}#repeat-2`]);
   });
 
+  it('plays from the first frame when the label was loaded ahead', async () => {
+    stubLabelFetch(IMAGES.map((imageUrl, position) => ({ imageUrl, position })));
+    await preloadLabelImages('rob');
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)));
+    render(<ModoItalianoGiorgiaArtistBumper artist='ROB' songTitle='x' labelId='rob' />);
+    await vi.waitFor(() => expect(played).toHaveLength(1));
+  });
+
   it('plays nothing when the label has no images or cannot be loaded', async () => {
     const empty = stubLabelFetch([]);
     const first = render(<ModoItalianoGiorgiaArtistBumper artist='ROB' songTitle='x' labelId='rob' images={IMAGES} />);
@@ -176,6 +186,7 @@ describe('ModoItalianoGiorgiaArtistBumper', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(first.container.innerHTML).toBe('');
     first.unmount();
+    forgetLabelImages();
 
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const failing = stubLabelFetch([], false);

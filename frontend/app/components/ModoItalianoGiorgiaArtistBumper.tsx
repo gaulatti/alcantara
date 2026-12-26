@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { interleave, labelIdsOf } from '../utils/programSlideshow';
-import { apiUrl } from '../utils/apiBaseUrl';
+import { loadedLabelImageUrls, loadLabelImageUrls } from '../utils/labelImages';
 
 export interface ModoItalianoGiorgiaArtistBumperProps {
   show?: boolean;
@@ -74,20 +74,7 @@ export function describeArtistBumperProblem(
   return null;
 }
 
-interface LabelImagesPayload {
-  images?: Array<{ imageUrl?: unknown; position?: unknown }>;
-}
-
-async function fetchLabelImageUrls(labelId: string): Promise<string[]> {
-  const response = await fetch(apiUrl(`/media-labels/${encodeURIComponent(labelId)}/images`));
-  if (!response.ok) throw new Error(`Media label ${labelId}: HTTP ${response.status}`);
-  const payload = (await response.json()) as LabelImagesPayload;
-  const images = Array.isArray(payload.images) ? [...payload.images] : [];
-  images.sort((left, right) => Number(left.position) - Number(right.position));
-  return images.map((image) => text(image.imageUrl)).filter(Boolean);
-}
-
-/** Loads the labels' image URLs in saved order, one label after the other in turn. Null until loaded. */
+/** Loads the labels' image URLs in saved order, one label after the other in turn. Null until loaded; at once when loaded ahead. */
 function useLabelImageUrls(labelIds: string[]): string[] | null {
   const key = JSON.stringify(labelIds);
   const [loaded, setLoaded] = useState<{ key: string; urls: string[] } | null>(null);
@@ -96,7 +83,7 @@ function useLabelImageUrls(labelIds: string[]): string[] | null {
     const ids = JSON.parse(key) as string[];
     if (!ids.length) return;
     let cancelled = false;
-    Promise.all(ids.map(fetchLabelImageUrls))
+    Promise.all(ids.map(loadLabelImageUrls))
       .then((lists) => {
         if (!cancelled) setLoaded({ key, urls: interleave(lists) });
       })
@@ -106,7 +93,13 @@ function useLabelImageUrls(labelIds: string[]): string[] | null {
     };
   }, [key]);
 
-  return labelIds.length && loaded?.key === key ? loaded.urls : null;
+  // What was loaded ahead plays from the first frame. The read above still runs: a label edited since replaces it.
+  const ahead = useMemo(() => {
+    const lists = (JSON.parse(key) as string[]).map(loadedLabelImageUrls);
+    return lists.length && lists.every((list) => list !== null) ? interleave(lists as string[][]) : null;
+  }, [key]);
+
+  return labelIds.length && loaded?.key === key ? loaded.urls : ahead;
 }
 
 /**

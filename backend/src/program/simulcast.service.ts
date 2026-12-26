@@ -22,15 +22,19 @@ import {
 import { FlightService } from './flight.service';
 import type { FlightCue } from './flight.types';
 import { validProgramId } from './program-id';
-import { ProgramService } from './program.service';
+import { ProgramService, type PreparedTake } from './program.service';
 import { RecipesService } from './recipes.service';
 
 /** How often each simulcast is compared with its radio. */
-const TICK_MS = 1000;
+const TICK_MS = 250;
 /** A gap between two songs shorter than this (a jingle, a handoff) keeps the picture of the song that ended. */
 export const SONG_GAP_MS = 5000;
 /** How long after a start the radio may still be reading what Palazzo plays, so no song is not yet silence. */
 const START_GRACE_MS = 20_000;
+/** How long after a take its scene's transition may still show the scene before it, so that one is not re-pointed. */
+export const SETTLE_MS = 5000;
+/** How long after a picture could not be made ready it is tried again. */
+const PREPARE_RETRY_MS = 10_000;
 
 export interface SimulcastConfig {
   enabled: boolean;
@@ -44,6 +48,20 @@ export interface SimulcastLive {
   track: { title: string; artist: string; coverUrl: string } | null;
 }
 
+/** Scene cues due at a time, with the take they end in once it is ready. */
+interface Picture {
+  cues: FlightCue[];
+  at: number;
+  take: PreparedTake | null;
+}
+
+interface SongCues {
+  bumper: FlightCue[];
+  holdMs: number;
+  slideshow: FlightCue[];
+  bumperSceneId: number | null;
+}
+
 interface Attached {
   programId: string;
   radioProgramId: string;
@@ -52,7 +70,14 @@ interface Attached {
   cuedPlaybackId: string | null;
   track: SimulcastLive['track'];
   /** The slideshow still to come for the song on, after its bumper. */
-  slideshow: { cues: FlightCue[]; at: number } | null;
+  slideshow: Picture | null;
+  /** The bumper of the song the radio announced, made ready while the song before it is on. */
+  next: { songId: number; cues: SongCues; bumper: Picture } | null;
+  /** When the next picture may be made ready: after the last take settled, or a failure's retry. */
+  prepareAt: number;
+  /** The picture being made ready, and the count that a song start moves so it is dropped. */
+  preparing: Promise<void> | null;
+  generation: number;
   silentSince: number | null;
   busy: boolean;
 }
@@ -68,8 +93,12 @@ const OFF: SimulcastConfig = {
  * the radio plays cues the recipe's bumper and then its slideshow on the television program, until the song is over, and
  * the television page plays the radio's audio, bumpers included, in place of its own.
  *
- * The state of the radio is compared once a second, not followed event by event, so a missed event, a reconnect or a
+ * The state of the radio is compared four times a second, not followed event by event, so a missed event, a reconnect or a
  * restart of either side corrects itself.
+ *
+ * The next picture is made ready before it is due: the slideshow during the bumper, and the next song's bumper during
+ * the slideshow, from the song the radio announced. A song start then changes the picture with its title, from memory;
+ * a database that answers slowly delays only the saving of it.
  */
 @Injectable()
 export class SimulcastService
@@ -179,6 +208,7 @@ export class SimulcastService
       await this.tick();
     } else if (before) {
       this.attached.delete(id);
+      before.generation += 1;
       await this.leave(before);
     }
     this.announce(id);
@@ -231,6 +261,10 @@ export class SimulcastService
       cuedPlaybackId: row.cuedPlaybackId,
       track: null,
       slideshow: null,
+      next: null,
+      prepareAt: 0,
+      preparing: null,
+      generation: 0,
       silentSince: null,
       busy: false,
     };
@@ -269,23 +303,50 @@ export class SimulcastService
     song: SongOnAir,
     now: number,
   ): Promise<void> {
+    const { next, preparing } = simulcast;
     simulcast.cuedPlaybackId = song.playbackId;
     simulcast.silentSince = null;
     simulcast.slideshow = null;
+    simulcast.next = null;
+    simulcast.prepareAt = now + SETTLE_MS;
+    simulcast.generation += 1;
     simulcast.track = trackOf(song);
     this.announce(simulcast.programId);
-    await this.prisma.programSimulcast.updateMany({
-      where: { programId: simulcast.programId },
-      data: { cuedPlaybackId: song.playbackId },
-    });
+    const ready = next !== null && next.songId === song.songId ? next : null;
+    if (ready) {
+      simulcast.slideshow = {
+        cues: ready.cues.slideshow,
+        at: now + ready.cues.holdMs,
+        take: null,
+      };
+      try {
+        if (!this.isReady(ready.bumper)) await preparing;
+        await this.show(simulcast, ready.bumper);
+      } finally {
+        await this.remember(simulcast, song);
+      }
+      return;
+    }
+    // What was being made ready for another song must not be written over this one's.
+    await preparing;
+    await this.remember(simulcast, song);
     const { bumper, holdMs, slideshow } = await this.cues(simulcast, song);
     // Set before the bumper is taken: a bumper that fails still leads to the slideshow.
     simulcast.slideshow = {
       cues: slideshow,
       at: now + (bumper.length ? holdMs : 0),
+      take: null,
     };
     await this.run(simulcast, bumper);
     if (!bumper.length) await this.songGoesOn(simulcast, song, now);
+  }
+
+  /** Stores which song's picture is on, for the process that takes over. */
+  private async remember(simulcast: Attached, song: SongOnAir): Promise<void> {
+    await this.prisma.programSimulcast.updateMany({
+      where: { programId: simulcast.programId },
+      data: { cuedPlaybackId: song.playbackId },
+    });
   }
 
   private async songGoesOn(
@@ -297,18 +358,105 @@ export class SimulcastService
     if (!simulcast.track) {
       // This process took over in the middle of the song: its bumper may be what is on.
       simulcast.track = trackOf(song);
+      simulcast.prepareAt = now + SETTLE_MS;
       this.announce(simulcast.programId);
       const { bumperSceneId, holdMs, slideshow } = await this.cues(
         simulcast,
         song,
       );
       if ((await this.sceneOnAir(simulcast.programId)) === bumperSceneId)
-        simulcast.slideshow = { cues: slideshow, at: now + holdMs };
+        simulcast.slideshow = { cues: slideshow, at: now + holdMs, take: null };
     }
     const next = simulcast.slideshow;
-    if (!next || now < next.at) return;
+    if (!next || now < next.at) return this.makeReady(simulcast, now);
+    await simulcast.preparing;
     simulcast.slideshow = null;
-    await this.run(simulcast, next.cues);
+    simulcast.prepareAt = now + SETTLE_MS;
+    await this.show(simulcast, next);
+  }
+
+  /** Starts making the next picture ready, and never holds the tick for it. */
+  private makeReady(simulcast: Attached, now: number): void {
+    if (simulcast.preparing || now < simulcast.prepareAt) return;
+    const { slideshow, generation } = simulcast;
+    const current = () => simulcast.generation === generation;
+    let work: (() => Promise<void>) | null = null;
+    if (slideshow) {
+      if (!this.isReady(slideshow))
+        work = async () => {
+          const take = await this.prepare(simulcast, slideshow.cues, current);
+          if (current()) slideshow.take = take;
+        };
+    } else {
+      const songId = this.engine.getOnAirView(
+        simulcast.radioProgramId,
+      ).nextSongId;
+      const { next } = simulcast;
+      if (
+        songId !== null &&
+        (next?.songId !== songId || !this.isReady(next.bumper))
+      )
+        work = async () => {
+          const cues =
+            next?.songId === songId
+              ? next.cues
+              : await this.cues(simulcast, { songId });
+          // A recipe with no bumper goes straight to the slideshow scene, which is on.
+          if (!cues.bumper.length || !current()) return;
+          const take = await this.prepare(simulcast, cues.bumper, current);
+          if (current())
+            simulcast.next = {
+              songId,
+              cues,
+              bumper: { cues: cues.bumper, at: 0, take },
+            };
+        };
+    }
+    if (!work) return;
+    // Counted from the start, so a picture that cannot be made ready is not tried on every tick.
+    simulcast.prepareAt = now + PREPARE_RETRY_MS;
+    simulcast.preparing = work()
+      .catch((error: unknown) =>
+        this.logger.warn(
+          `Simulcast of ${simulcast.radioProgramId} on ${simulcast.programId}: the next picture is not ready: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      )
+      .finally(() => {
+        simulcast.preparing = null;
+      });
+  }
+
+  /** Points an off-air scene at its song and reads its take. Null when that scene is on air: it is not touched. */
+  private async prepare(
+    simulcast: Attached,
+    cues: FlightCue[],
+    current: () => boolean,
+  ): Promise<PreparedTake | null> {
+    const scene = cues.find((cue) => cue.kind === 'scene');
+    if (typeof scene?.sceneId !== 'number') return null;
+    if ((await this.sceneOnAir(simulcast.programId)) === scene.sceneId)
+      return null;
+    if (!current()) return null;
+    await this.run(
+      simulcast,
+      cues.filter((cue) => cue.kind === 'sceneUpdate'),
+    );
+    return this.programs.prepareTake(
+      simulcast.programId,
+      scene.sceneId,
+      scene.transitionId ?? null,
+    );
+  }
+
+  private isReady(picture: Picture): boolean {
+    return picture.take !== null && this.programs.isTakeCurrent(picture.take);
+  }
+
+  /** Takes a picture at once when it is ready, else cue by cue. */
+  private async show(simulcast: Attached, picture: Picture): Promise<void> {
+    if (picture.take && this.isReady(picture))
+      await this.programs.takePrepared(picture.take);
+    else await this.run(simulcast, picture.cues);
   }
 
   private async songIsOver(simulcast: Attached, now: number): Promise<void> {
@@ -318,6 +466,8 @@ export class SimulcastService
     simulcast.cuedPlaybackId = null;
     simulcast.silentSince = null;
     simulcast.slideshow = null;
+    simulcast.next = null;
+    simulcast.generation += 1;
     simulcast.track = null;
     this.announce(simulcast.programId);
     await this.leave(simulcast);
@@ -349,20 +499,19 @@ export class SimulcastService
   /** The recipe's scene cues for a song, split at its hold: the bumper before it, the slideshow after it. */
   private async cues(
     simulcast: Attached,
-    song: SongOnAir,
-  ): Promise<{
-    bumper: FlightCue[];
-    holdMs: number;
-    slideshow: FlightCue[];
-    bumperSceneId: number | null;
-  }> {
+    song: SongOnAir | { songId: number },
+  ): Promise<SongCues> {
     if (simulcast.recipeId === null)
       throw new Error('its recipe was deleted: no scene is cued');
-    const songId = song.songId ?? (await this.songIdOf(simulcast, song));
+    const songId =
+      song.songId ?? (await this.songIdOf(simulcast, song as SongOnAir));
     const { items } = await this.recipes.expand(
       simulcast.programId,
       simulcast.recipeId,
-      { params: songId !== null ? { songId } : { artist: song.artist } },
+      {
+        params:
+          songId !== null ? { songId } : { artist: (song as SongOnAir).artist },
+      },
     );
     const step = (cue: FlightCue) =>
       (cue as { recipeUse?: { step?: string } }).recipeUse?.step;

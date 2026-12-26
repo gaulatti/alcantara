@@ -583,6 +583,74 @@ describe('ProgramService part 3 (scene/media/stinger/instant/stream)', () => {
     });
   });
 
+  describe('a take prepared ahead', () => {
+    const scene = { id: 5, metadata: '{}', layout: {} };
+    const prepared = async () => {
+      const built = build({
+        state: makeState({
+          activeSceneId: 4,
+          activeScene: { id: 4 },
+          scenes: [
+            { sceneId: 5, scene },
+            { sceneId: 4, scene: { id: 4 } },
+          ],
+        }),
+      });
+      const take = await built.service.prepareTake('main', 5, 'cut');
+      const sent = jest.spyOn(built.service, 'broadcastUpdate');
+      const changes = () =>
+        sent.mock.calls
+          .map(([, event]) => event as { type: string; state: any })
+          .filter((event) => event.type === 'scene_change');
+      return { ...built, take, changes };
+    };
+
+    it('announces the scene before the database answers, and once', async () => {
+      const { service, prisma, take, changes } = await prepared();
+      let answer: (state: unknown) => void = () => undefined;
+      const stored = await prisma.programState.findUnique();
+      prisma.programState.findUnique.mockReturnValueOnce(
+        new Promise((resolve) => (answer = resolve)),
+      );
+      const done = service.takePrepared(take);
+      expect(changes()).toHaveLength(1);
+      expect(changes()[0].state).toMatchObject({
+        activeSceneId: 5,
+        activeScene: scene,
+        stagedSceneId: 4,
+      });
+      answer(stored);
+      await done;
+      expect(prisma.programState.update).toHaveBeenCalled();
+      expect(changes()).toHaveLength(1);
+    });
+
+    it('is stale once the program changes', async () => {
+      const { service, take } = await prepared();
+      expect(service.isTakeCurrent(take)).toBe(true);
+      service.broadcastUpdate('main', { type: 'fade_to_black', state: {} });
+      expect(service.isTakeCurrent(take)).toBe(false);
+      const again = await service.prepareTake('main', 5, 'cut');
+      service.broadcastUpdate('main', { type: 'scene_update', scene });
+      expect(service.isTakeCurrent(again)).toBe(false);
+    });
+
+    it('gives the pages back what is stored when it cannot be stored', async () => {
+      const { service, prisma, take, changes } = await prepared();
+      prisma.programState.update.mockRejectedValue(new Error('db down'));
+      await expect(service.takePrepared(take)).rejects.toThrow('db down');
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(changes()[1].state.activeSceneId).toBe(4);
+    });
+
+    it('refuses a scene of another program', async () => {
+      const { service } = await prepared();
+      await expect(service.prepareTake('main', 77, null)).rejects.toThrow(
+        'not assigned',
+      );
+    });
+  });
+
   describe('activateScene', () => {
     const bgMetadata = JSON.stringify({ sceneInstant: { instantId: 3 } });
     const withScene = (extra: Record<string, unknown> = {}) =>
@@ -859,7 +927,7 @@ describe('ProgramService part 3 (scene/media/stinger/instant/stream)', () => {
       const { service, prisma } = build();
       const result = await service.setFadeToBlack(false);
       expect(prisma.programState.update).not.toHaveBeenCalled();
-      expect(result.version).toBe(0);
+      expect(result.version).toBe(1);
     });
 
     it('reports the version carried by the broadcast payload', async () => {
@@ -1711,8 +1779,14 @@ describe('ProgramService part 3 (scene/media/stinger/instant/stream)', () => {
         stream: { vu: 0.4, peak: 0.5, peakHold: 0.6 },
       });
       expect(update.stream).toEqual({ vu: 0.4, peak: 0.5, peakHold: 0.6 });
-      expect(await service.getProgramAudioMeter('main')).toMatchObject({ stream: update.stream });
-      const legacy = await service.updateProgramAudioMeter({ song: 0, instants: 0, main: 0 });
+      expect(await service.getProgramAudioMeter('main')).toMatchObject({
+        stream: update.stream,
+      });
+      const legacy = await service.updateProgramAudioMeter({
+        song: 0,
+        instants: 0,
+        main: 0,
+      });
       expect(legacy.stream).toEqual({ vu: 0, peak: 0, peakHold: 0 });
     });
 

@@ -228,6 +228,15 @@ const PLAYOUT_CUT_NOTICE_MS = 10 * 60_000;
 /** What a version envelope returns: the payload as sent, with its version when it has a topic. */
 type BroadcastEnvelope = { version?: unknown; [field: string]: unknown };
 
+/** A take read ahead of time: what it announces, and the state version it was read at. */
+export interface PreparedTake {
+  programId: string;
+  sceneId: number;
+  transitionId: string | null;
+  version: number;
+  state: object;
+}
+
 @Injectable()
 export class ProgramService implements OnModuleInit, OnModuleDestroy {
   private static readonly DEFAULT_PROGRAM_ID = 'main';
@@ -1291,6 +1300,8 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
       case 'program_media_groups_changed':
       case 'program_stingers_changed':
       case 'routes_changed':
+      // Carries the whole state; a take prepared before it would undo it.
+      case 'fade_to_black':
         return 'state';
       case 'audio_bus_update':
       case 'song_queue_update':
@@ -3709,12 +3720,86 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * Reads everything a take of `sceneId` announces, ahead of time, so the take itself waits for no database. It holds
+   * only while nothing else changes the program's state: see `takePrepared`.
+   */
+  async prepareTake(
+    programId: string,
+    sceneId: number,
+    transitionId: string | null,
+  ): Promise<PreparedTake> {
+    const id = this.normalizeProgramId(programId);
+    // Read first: a change made while the state is read makes the take stale, never silently old.
+    const version = this.getProgramTopicVersion(id, 'state');
+    await this.assertSceneReadyForTake(sceneId, id);
+    const state = await this.getProgramStateWithScenes(id);
+    const scene = state.scenes.find(
+      (entry) => entry.sceneId === sceneId,
+    )?.scene;
+    if (!scene) throw new Error('Scene is not assigned to this program');
+    return {
+      programId: id,
+      sceneId,
+      transitionId,
+      version,
+      state: {
+        ...state,
+        activeSceneId: sceneId,
+        activeScene: scene,
+        stagedSceneId: state.activeSceneId,
+        stagedScene: state.activeScene,
+      },
+    };
+  }
+
+  /** Whether nothing changed the program's state since the take was prepared. */
+  isTakeCurrent(take: PreparedTake): boolean {
+    return (
+      take.version === this.getProgramTopicVersion(take.programId, 'state')
+    );
+  }
+
+  /**
+   * Announces a prepared take at once, then stores it. Only for a take that is still current. When it cannot be stored
+   * the pages are given back what is stored, and the error goes to the caller.
+   */
+  async takePrepared(take: PreparedTake): Promise<void> {
+    const { version } = this.broadcastUpdate(take.programId, {
+      type: 'scene_change',
+      transitionId: take.transitionId,
+      state: take.state,
+    }) as { version: number };
+    try {
+      await this.activateScene(
+        take.sceneId,
+        take.programId,
+        take.transitionId,
+        undefined,
+        version,
+      );
+    } catch (error) {
+      void this.getProgramStateWithScenes(take.programId)
+        .then((state) =>
+          this.broadcastUpdate(take.programId, {
+            type: 'scene_change',
+            transitionId: null,
+            state,
+          }),
+        )
+        .catch(() => undefined);
+      throw error;
+    }
+  }
+
   async activateScene(
     sceneId: number,
     programId: string = ProgramService.DEFAULT_PROGRAM_ID,
     transitionId?: string | null,
     /** The scene the caller saw on air: the TAKE is refused if Program changed since. */
     expected?: { activeSceneId: number | null },
+    /** The state version a prepared take was announced with: it is not announced a second time. */
+    announcedVersion?: number,
   ) {
     const normalizedProgramId = this.normalizeProgramId(programId);
     const state = await this.prisma.programState.findUnique({
@@ -3796,14 +3881,21 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     // The cut is announced first. The background audio follows on its own: fading the previous scene's audio
     // takes 1.5 s, and the picture used to wait for it, so a take between two scenes with background audio
     // reached the renderer and the consoles a second and a half late.
-    const broadcastPayload = this.broadcastUpdate(normalizedProgramId, {
-      type: 'scene_change',
-      transitionId: normalizedTransitionId,
-      state: updatedState,
-    });
+    // A second announcement of the same take would cut its transition short on the page.
+    const broadcastPayload =
+      announcedVersion !== undefined &&
+      announcedVersion ===
+        this.getProgramTopicVersion(normalizedProgramId, 'state')
+        ? { version: announcedVersion }
+        : this.broadcastUpdate(normalizedProgramId, {
+            type: 'scene_change',
+            transitionId: normalizedTransitionId,
+            state: updatedState,
+          });
 
     // A later take supersedes this one: its audio must not start after the fade if the program has moved on.
-    const settleToken = (this.sceneBackgroundSettleTokens.get(normalizedProgramId) ?? 0) + 1;
+    const settleToken =
+      (this.sceneBackgroundSettleTokens.get(normalizedProgramId) ?? 0) + 1;
     this.sceneBackgroundSettleTokens.set(normalizedProgramId, settleToken);
     const superseded = () =>
       this.sceneBackgroundSettleTokens.get(normalizedProgramId) !== settleToken;

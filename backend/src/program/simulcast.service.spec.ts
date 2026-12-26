@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import { SONG_GAP_MS, SimulcastService } from './simulcast.service';
+import { SETTLE_MS, SONG_GAP_MS, SimulcastService } from './simulcast.service';
 
 const TV = 'station.tv';
 const FM = 'station.fm';
@@ -61,12 +61,26 @@ function setup(rows: object[] = []) {
     },
     flightSequence: { findFirst: jest.fn().mockResolvedValue(null) },
   };
+  let nextSongId: number | null = null;
+  let version = 0;
   const engine = {
+    getOnAirView: jest.fn(() => ({ nextSongId })),
     getSongOnAir: jest.fn((id: string) => (id === FM ? onAir : null)),
   };
   const programs = {
     broadcastUpdate: jest.fn(),
     takeProgramSongOffAir: jest.fn(),
+    prepareTake: jest.fn((_: string, sceneId: number) =>
+      Promise.resolve({ sceneId, version }),
+    ),
+    isTakeCurrent: jest.fn(
+      (take: { version: number }) => take.version === version,
+    ),
+    takePrepared: jest.fn((take: { sceneId: number }) => {
+      ran.push(`ready.${take.sceneId}`);
+      scene = take.sceneId;
+      return Promise.resolve();
+    }),
   };
   const findSong = jest.fn().mockResolvedValue(null);
   const flights = {
@@ -100,6 +114,13 @@ function setup(rows: object[] = []) {
     findSong,
     ran,
     play: (value: ReturnType<typeof song> | null) => (onAir = value),
+    announce: (id: number | null) => (nextSongId = id),
+    change: () => (version += 1),
+    /** A tick, and the picture it started making ready. */
+    settle: async (now: number) => {
+      await service.tick(now);
+      await new Promise((resolve) => setImmediate(resolve));
+    },
     take: (id: number) => (scene = id),
     scene: () => scene,
     startCheck: (id: string) => startCheck(id),
@@ -118,11 +139,11 @@ describe('SimulcastService', () => {
     expect(t.recipes.expand).toHaveBeenCalledWith(TV, 9, {
       params: { songId: 7 },
     });
-    await t.service.tick(HOLD - 1);
+    await t.settle(HOLD - 1);
     expect(t.scene()).toBe(92);
     await t.service.tick(HOLD);
     await t.service.tick(HOLD + 1000);
-    expect(t.ran.slice(2)).toEqual(['use.slideshowPoint', 'use.slideshow']);
+    expect(t.ran.slice(2)).toEqual(['use.slideshowPoint', 'ready.91']);
     expect(await t.service.live(TV)).toEqual({
       radioProgramId: FM,
       track: { title: 'T a', artist: 'Mina', coverUrl: 'https://a/c.jpg' },
@@ -136,9 +157,9 @@ describe('SimulcastService', () => {
     await t.service.tick(0);
     t.play(song('b'));
     await t.service.tick(2000);
-    await t.service.tick(HOLD);
+    await t.settle(HOLD);
     expect(t.scene()).toBe(92);
-    expect(t.ran).toHaveLength(4);
+    expect(t.ran.slice(2, 4)).toEqual(['use.bumperPoint', 'use.bumper']);
     await t.service.tick(HOLD + 2000);
     expect(t.scene()).toBe(91);
   });
@@ -202,6 +223,95 @@ describe('SimulcastService', () => {
     await t.service.tick(0);
     await t.service.tick(HOLD);
     expect(t.scene()).toBe(91);
+  });
+
+  describe('making the next picture ready', () => {
+    const LATER = HOLD + SETTLE_MS;
+    /** Song a with its slideshow on, and song 8 announced. */
+    const onSlideshow = async () => {
+      const t = setup();
+      await t.on();
+      t.play(song('a'));
+      await t.settle(0);
+      await t.settle(HOLD);
+      t.announce(8);
+      t.ran.length = 0;
+      return t;
+    };
+
+    it('takes the bumper of the announced song from memory, before anything is stored', async () => {
+      const t = await onSlideshow();
+      await t.settle(LATER);
+      expect(t.recipes.expand).toHaveBeenLastCalledWith(TV, 9, {
+        params: { songId: 8 },
+      });
+      expect(t.ran).toEqual(['use.bumperPoint']);
+      expect(t.scene()).toBe(91);
+      // The database answers nothing any more: the title and the picture change all the same.
+      const never = new Promise<never>(() => undefined);
+      t.recipes.expand.mockReturnValue(never);
+      t.flights.runSceneCue.mockReturnValue(never);
+      t.prisma.programSimulcast.updateMany.mockReturnValue(never);
+      t.play(song('b', { songId: 8 }));
+      void t.service.tick(60_000);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(t.scene()).toBe(92);
+      expect((await t.service.live(TV)).track?.title).toBe('T b');
+    });
+
+    it('leaves the bumper scene alone until the slideshow has settled', async () => {
+      const t = await onSlideshow();
+      await t.settle(LATER - 1);
+      expect(t.ran).toEqual([]);
+    });
+
+    it('makes the slideshow ready during the bumper and takes it when the hold is over', async () => {
+      const t = setup();
+      await t.on();
+      t.play(song('a'));
+      await t.settle(0);
+      await t.settle(SETTLE_MS);
+      expect(t.ran.slice(2)).toEqual(['use.slideshowPoint']);
+      expect(t.scene()).toBe(92);
+      await t.settle(HOLD);
+      expect(t.ran.slice(3)).toEqual(['ready.91']);
+    });
+
+    it('cues another song than the announced one in the usual way', async () => {
+      const t = await onSlideshow();
+      await t.settle(LATER);
+      t.ran.length = 0;
+      t.play(song('c', { songId: 9 }));
+      await t.settle(60_000);
+      expect(t.ran).toEqual(['use.bumperPoint', 'use.bumper']);
+    });
+
+    it('does not take a picture made ready before the program changed', async () => {
+      const t = await onSlideshow();
+      await t.settle(LATER);
+      t.change();
+      t.ran.length = 0;
+      t.play(song('b', { songId: 8 }));
+      await t.settle(LATER + 1000);
+      expect(t.ran).toEqual(['use.bumperPoint', 'use.bumper']);
+    });
+
+    it('does not re-point a bumper scene that is on air', async () => {
+      const t = await onSlideshow();
+      t.take(92);
+      await t.settle(LATER);
+      expect(t.ran).toEqual([]);
+    });
+
+    it('tries again later when the picture could not be made ready', async () => {
+      const t = await onSlideshow();
+      t.programs.prepareTake.mockRejectedValueOnce(new Error('slow'));
+      await t.settle(LATER);
+      await t.settle(LATER + 5000);
+      expect(t.ran).toHaveLength(1);
+      await t.settle(LATER + 10_000);
+      expect(t.ran).toHaveLength(2);
+    });
   });
 
   describe('after a restart', () => {
