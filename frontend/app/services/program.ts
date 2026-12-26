@@ -232,6 +232,8 @@ export interface ProgramSlate {
   location: string;
   timezone: string;
   tone: boolean;
+  /** The standby image Copacabana shows (an https address of a 16:9 still); empty: colour bars. */
+  image: string;
 }
 
 export async function fetchProgramSlate(targetProgramId: string): Promise<ProgramSlate> {

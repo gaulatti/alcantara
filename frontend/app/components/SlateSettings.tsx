@@ -75,6 +75,22 @@ export function SlateSettings({ programId }: { programId: string }) {
               />
             </div>
           ))}
+          <div>
+            <label htmlFor='slate-image' className='mb-2 block text-sm font-medium text-text-primary'>
+              Standby image
+            </label>
+            <Input
+              id='slate-image'
+              value={slate?.image ?? ''}
+              placeholder='https://… (a 16:9 still)'
+              maxLength={500}
+              disabled={!slate || saving}
+              onChange={(event) => slate && setSlate({ ...slate, image: event.target.value })}
+            />
+            <p className='mt-1 text-xs text-text-secondary'>
+              Shown to viewers whenever the program is switched on and no feed reaches the public stream. Empty: colour bars.
+            </p>
+          </div>
           <label className='inline-flex cursor-pointer items-center gap-2 text-sm text-text-primary'>
             <Checkbox
               checked={slate?.tone ?? true}

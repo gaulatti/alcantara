@@ -75,6 +75,8 @@ export interface ProgramChain {
   chain: MediaChainConfig;
   /** The no-source slate's labels for Croccante (src/program/slate.ts); only what the program set. */
   slateLabels?: Record<string, string>;
+  /** The standby image for Copacabana (the slate's image); empty or absent: Copacabana's bars. */
+  standbyImageUrl?: string;
 }
 
 export interface PlanInput {
@@ -140,6 +142,9 @@ export function planOrders(input: PlanInput): OrderPlan {
           generation,
           lease_seconds: leaseSeconds,
           deliver: { kind, hls: kind === 'TV', icecast_aac: kind === 'RADIO' },
+          ...(kind === 'TV' && program.standbyImageUrl
+            ? { fallback: { url: program.standbyImageUrl } }
+            : {}),
         },
       });
     }

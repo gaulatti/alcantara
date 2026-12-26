@@ -1,4 +1,4 @@
-import { parseSlate, slateLabels } from '../program/slate';
+import { DEFAULT_SLATE, parseSlate, slateLabels } from '../program/slate';
 import {
   Injectable,
   Logger,
@@ -170,7 +170,7 @@ export class ProgramOnAirSource implements OnAirSource {
       ]),
     );
     const slates = new Map(
-      rows.map((row) => [row.programId, slateLabels(parseSlate(row.slate, false))]),
+      rows.map((row) => [row.programId, parseSlate(row.slate, false)]),
     );
     const programs: ProgramChain[] = [];
     for (const state of states) {
@@ -186,7 +186,8 @@ export class ProgramOnAirSource implements OnAirSource {
           state.templateVerifiedAt,
         ),
         chain,
-        slateLabels: slates.get(state.programId) ?? {},
+        slateLabels: slateLabels(slates.get(state.programId) ?? DEFAULT_SLATE),
+        standbyImageUrl: slates.get(state.programId)?.image ?? '',
       });
     }
     return programs;

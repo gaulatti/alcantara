@@ -5,7 +5,7 @@ describe('program slate', () => {
   it('keeps what the program set and trims it', () => {
     expect(
       parseSlate({ title: ' ModoItaliano.tv ', subtitle: 'Operations Center', location: 'New York', timezone: 'Europe/Rome', tone: false }),
-    ).toEqual({ title: 'ModoItaliano.tv', subtitle: 'Operations Center', location: 'New York', timezone: 'Europe/Rome', tone: false });
+    ).toEqual({ title: 'ModoItaliano.tv', subtitle: 'Operations Center', location: 'New York', timezone: 'Europe/Rome', tone: false, image: '' });
   });
 
   it('refuses malformed input when submitted', () => {
@@ -24,5 +24,21 @@ describe('program slate', () => {
       'slate.title': 'FifthBell',
       'slate.tone': 'off',
     });
+  });
+});
+
+describe('the standby image', () => {
+  it('keeps an https address and refuses anything else', () => {
+    expect(parseSlate({ image: ' https://cdn.example/standby.png ' }).image).toBe(
+      'https://cdn.example/standby.png',
+    );
+    expect(parseSlate({}).image).toBe('');
+    expect(() => parseSlate({ image: 'http://cdn.example/standby.png' })).toThrow();
+    expect(() => parseSlate({ image: 'standby.png' })).toThrow();
+    expect(parseSlate({ image: 'ftp://x/y.png' }, false).image).toBe('');
+  });
+
+  it('is not a Croccante label', () => {
+    expect(slateLabels(parseSlate({ image: 'https://cdn.example/standby.png' }))).toEqual({});
   });
 });

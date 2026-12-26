@@ -95,6 +95,7 @@ function fingerprintOf(program: ProgramChain): string {
     templateManifest: program.templateManifest?.entrypointUrl,
     chain: program.chain,
     slateLabels: program.slateLabels ?? {},
+    standbyImageUrl: program.standbyImageUrl ?? '',
   });
 }
 

@@ -12,15 +12,22 @@ export interface ProgramSlate {
   location: string;
   timezone: string;
   tone: boolean;
+  /**
+   * The standby image: a 16:9 still made ahead of time (Giorgia, Brokaw) and stored on a CDN. Copacabana shows it
+   * whenever the program is switched on and no feed reaches it. Sent as the DELIVER order's fallback. Empty: bars.
+   */
+  image: string;
 }
 
 export const SLATE_MAX_TEXT = 32;
+export const SLATE_MAX_IMAGE_URL = 500;
 export const DEFAULT_SLATE: ProgramSlate = {
   title: '',
   subtitle: '',
   location: '',
   timezone: '',
   tone: true,
+  image: '',
 };
 
 const TEXT_FIELDS = ['title', 'subtitle', 'location', 'timezone'] as const;
@@ -63,6 +70,19 @@ export function parseSlate(input: unknown, strict = true): ProgramSlate {
   if (slate.timezone && !validZone(slate.timezone)) {
     if (strict) refuse('timezone must be an IANA time zone, e.g. Europe/Rome');
     slate.timezone = '';
+  }
+  if (typeof source.image === 'string' && source.image.trim()) {
+    const image = source.image.trim();
+    let https = false;
+    try {
+      https = new URL(image).protocol === 'https:';
+    } catch {
+      https = false;
+    }
+    if (https && image.length <= SLATE_MAX_IMAGE_URL) slate.image = image;
+    else if (strict) refuse('image must be an https address of at most 500 characters');
+  } else if (source.image != null && typeof source.image !== 'string' && strict) {
+    refuse('image must be a string');
   }
   if (source.tone !== undefined) {
     if (typeof source.tone === 'boolean') slate.tone = source.tone;

@@ -28,6 +28,8 @@ export interface OrderWire {
   lease_seconds: number;
   deliver?: { kind: 'TV' | 'RADIO'; hls: boolean; icecast_aac: boolean };
   distribute?: Record<string, never>;
+  /** Deliver: the standby image Copacabana shows while the stream is switched on with no feed. */
+  fallback?: { url: string; sha256?: string };
   /** Opaque to condell v1; Croccante reads `slate.*` for its no-source slate. */
   labels?: Record<string, string>;
   render?: {
