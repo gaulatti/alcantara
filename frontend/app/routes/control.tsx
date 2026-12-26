@@ -931,7 +931,7 @@ export default function Control() {
           );
           setProgramAudioBusSettings((previous) => ({
             ...previous,
-            songSequence: normalizedSongSequence,
+            songSequence: rotationVersion.pending() ? previous.songSequence : normalizedSongSequence,
             songQueue:
               payload?.settings?.songQueue === undefined
                 ? previous.songQueue
@@ -1853,7 +1853,8 @@ export default function Control() {
       );
       setProgramAudioBusSettings((previous) => ({
         ...previous,
-        songSequence: persistedSongSequence,
+        // A later save of this console's own is still on its way: what is on screen is newer than this answer.
+        songSequence: rotationVersion.pending() ? previous.songSequence : persistedSongSequence,
         songQueue:
           payload?.songQueue === undefined
             ? previous.songQueue
@@ -1928,21 +1929,23 @@ export default function Control() {
     nextSequence: ProgramSongSequence,
   ) => {
     const wasPlaying = programSongPlaybackState.isPlaying;
-    await saveProgramAudioBusSongSequence(nextSequence);
     const item = nextSequence.items.find(
       (candidate) => candidate.id === nextSequence.activeItemId,
     );
-    if (!item || item.kind !== "preset" || !item.audioUrl) return;
     if (
-      !wasPlaying &&
-      (nextSequence.mode === "autoplay" || nextSequence.mode === "shuffle")
+      !item || item.kind !== "preset" || !item.audioUrl ||
+      (!wasPlaying &&
+        (nextSequence.mode === "autoplay" || nextSequence.mode === "shuffle"))
     ) {
       // Persisting an idle automatic sequence is itself the authoritative
       // start command. Posting the same song as a manual take would enqueue a
       // second Palazzo request.
+      await saveProgramAudioBusSongSequence(nextSequence);
       return;
     }
-    const res = await fetch(
+    // The take goes out at once. The rotation save runs beside it: saves go one at a time, so a take that waited
+    // for it also waited for every earlier pick still being saved.
+    const take = fetch(
       apiUrl(`/radio/${encodeURIComponent(activeProgramId)}/song`),
       {
         method: "POST",
@@ -1955,9 +1958,16 @@ export default function Control() {
           durationMs: item.durationMs,
           songId: item.songId,
         }),
+        signal: AbortSignal.timeout(ON_AIR_REQUEST_TIMEOUT_MS),
       },
     );
-    if (!res.ok) throw await responseFailure(res);
+    const [saved, taken] = await Promise.allSettled([
+      saveProgramAudioBusSongSequence(nextSequence),
+      take,
+    ]);
+    if (taken.status === "rejected") throw taken.reason;
+    if (!taken.value.ok) throw await responseFailure(taken.value);
+    if (saved.status === "rejected") throw saved.reason;
   };
 
   // A library song that is not in the rotation, on air now: the same command the rotation take
@@ -3181,7 +3191,7 @@ export default function Control() {
         );
         setProgramAudioBusSettings((previous) => ({
           ...previous,
-          songSequence: normalizedSongSequence,
+          songSequence: rotationVersion.pending() ? previous.songSequence : normalizedSongSequence,
           songQueue:
             data?.settings?.songQueue === undefined
               ? previous.songQueue

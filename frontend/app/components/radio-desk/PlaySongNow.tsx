@@ -40,6 +40,7 @@ export function PlaySongNow({
     [leaves, catalog, query],
   );
 
+  const runningRef = useRef(false);
   useEffect(() => {
     if (!open) return;
     setQuery("");
@@ -58,13 +59,20 @@ export function PlaySongNow({
   if (!open) return null;
 
   const run = async (action: () => Promise<void> | void, done: string) => {
+    // One at a time: a second Enter or click while the first is on its way would take or queue the song twice.
+    if (runningRef.current) return;
+    runningRef.current = true;
     setError(null);
+    setMessage("Working…");
     try {
       await action();
       setMessage(done);
       onClose();
     } catch (cause) {
+      setMessage(null);
       setError(cause instanceof Error ? cause.message : "The song was not played");
+    } finally {
+      runningRef.current = false;
     }
   };
 

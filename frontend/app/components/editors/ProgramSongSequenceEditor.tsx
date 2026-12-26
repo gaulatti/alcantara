@@ -180,6 +180,44 @@ export function ProgramSongSequenceEditor({
   // A song goes into a playlist once (gaulatti/alcantara#280): the picker says so and the server refuses a repeat.
   const songIdsInPlaylist = useMemo(() => songIdsInProgramSongSequence(sequence), [sequence]);
 
+  // The library song behind a playlist row: the first one, in library order, with the row's id, its audio, or its
+  // artist, title and cover. Looked up in indexes built once per library, not by scanning 800 songs for every row
+  // on every redraw.
+  const findCatalogSong = useMemo(() => {
+    const byId = new Map<number, number>();
+    const byAudio = new Map<string, number>();
+    const byText = new Map<string, number>();
+    const textKey = (artist: string, title: string, cover: string) => `${artist.trim()}\u0000${title.trim()}\u0000${cover.trim()}`;
+    availableSongCatalog.forEach((song, index) => {
+      if (!byId.has(song.id)) byId.set(song.id, index);
+      if (song.audioUrl && !byAudio.has(song.audioUrl)) byAudio.set(song.audioUrl, index);
+      const key = textKey(song.artist || '', song.title || '', song.coverUrl || '');
+      if (!byText.has(key)) byText.set(key, index);
+    });
+    return (item: ProgramSongSequenceLeafItem) => {
+      const hits = [
+        typeof item.songId === 'number' ? byId.get(item.songId) : undefined,
+        item.audioUrl ? byAudio.get(item.audioUrl) : undefined,
+        byText.get(textKey(item.artist, item.title, item.coverUrl))
+      ].filter((hit): hit is number => hit !== undefined);
+      return hits.length ? availableSongCatalog[Math.min(...hits)] : undefined;
+    };
+  }, [availableSongCatalog]);
+  // One take or Play next at a time: a second click while the first is on its way would take or queue the song twice.
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const runOnce = (key: string, action: () => Promise<void> | void) => {
+    if (busyAction) return;
+    let pending: Promise<void> | void;
+    try {
+      pending = action();
+    } catch {
+      return;
+    }
+    // An action that answers at once leaves nothing to wait for.
+    if (!pending || typeof pending.then !== 'function') return;
+    setBusyAction(key);
+    void pending.catch(() => {}).finally(() => setBusyAction(null));
+  };
   const catalogOptions = useMemo(
     () => availableSongCatalog.map((s) => ({ value: String(s.id), label: [s.artist, s.title].filter(Boolean).join(' - ') || `Song #${s.id}` })),
     [availableSongCatalog]
@@ -448,15 +486,7 @@ export function ProgramSongSequenceEditor({
                       const displayItem = item;
                       const isActive = displayItem.id === editorActiveItemId;
                       const isExpanded = expandedItemId === displayItem.id;
-                      const selectedCatalogSong = availableSongCatalog.find((song) => {
-                        if (displayItem.songId === song.id) return true;
-                        if (displayItem.audioUrl && song.audioUrl === displayItem.audioUrl) return true;
-                        return (
-                          (song.artist || '').trim() === displayItem.artist.trim() &&
-                          (song.title || '').trim() === displayItem.title.trim() &&
-                          (song.coverUrl || '').trim() === displayItem.coverUrl.trim()
-                        );
-                      });
+                      const selectedCatalogSong = findCatalogSong(displayItem);
                       const selectedCatalogSongValue = selectedCatalogSong ? String(selectedCatalogSong.id) : '';
                       const titleText = displayItem.title.trim();
                       const artistText = displayItem.artist.trim();
@@ -521,9 +551,11 @@ export function ProgramSongSequenceEditor({
                               type='button'
                               onClick={() => {
                                 const next = { ...sequence, activeItemId: displayItem.id, startedAt: Date.now() };
-                                if (onTakeSelection) void onTakeSelection(next);
+                                if (onTakeSelection) runOnce(`take:${displayItem.id}`, () => onTakeSelection(next));
                                 else applySequence(next);
                               }}
+                              disabled={busyAction !== null}
+                              aria-busy={busyAction === `take:${displayItem.id}`}
                               className='relative flex h-6 w-6 shrink-0 pointer-coarse:h-11 pointer-coarse:w-8 items-center justify-center border-0 bg-transparent p-0 shadow-none hover:translate-y-0 hover:scale-100 hover:bg-transparent'
                               title='Take on air'
                               aria-label='Take on air'
@@ -591,7 +623,7 @@ export function ProgramSongSequenceEditor({
                             ) : (
                             <div className='flex min-w-0 items-center gap-2.5 pl-1'>
                               {coverUrl ? (
-                                <img src={coverUrl} alt={`${artistText} - ${titleText}`} className='h-9 w-9 shrink-0 rounded-sm object-cover shadow-md' />
+                                <img src={coverUrl} loading='lazy' decoding='async' alt={`${artistText} - ${titleText}`} className='h-9 w-9 shrink-0 rounded-sm object-cover shadow-md' />
                               ) : (
                                 <div className='flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-dark-sand text-xs font-bold text-text-secondary'>
                                   {titleText.slice(0, 1).toUpperCase() || '?'}
@@ -646,7 +678,8 @@ export function ProgramSongSequenceEditor({
                               {onQueueItem ? (
                                 <Button
                                   type='button'
-                                  onClick={() => void onQueueItem(displayItem.id)}
+                                  onClick={() => runOnce(`queue:${displayItem.id}`, () => onQueueItem(displayItem.id))}
+                                  disabled={busyAction !== null}
                                   className='flex h-6 w-6 pointer-coarse:h-11 pointer-coarse:w-8 items-center justify-center rounded border-0 bg-transparent p-0 text-text-secondary shadow-none transition-colors hover:translate-y-0 hover:scale-100 hover:text-sea'
                                   title='Play next'
                                   aria-label={`Play ${titleText || 'song'} next`}
@@ -759,7 +792,7 @@ export function ProgramSongSequenceEditor({
                   <div key={song.id} className='group flex items-center justify-between border-b border-sand/20 px-3 py-2 hover:bg-dark-sand/70'>
                     <div className='flex min-w-0 items-center gap-2'>
                       {song.coverUrl ? (
-                        <img src={song.coverUrl} alt='' className='h-8 w-8 shrink-0 rounded-sm object-cover opacity-80' />
+                        <img src={song.coverUrl} loading='lazy' decoding='async' alt='' className='h-8 w-8 shrink-0 rounded-sm object-cover opacity-80' />
                       ) : (
                         <div className='flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-dark-sand text-text-secondary'>
                           {song.title?.charAt(0) || <Music2 size={12} />}

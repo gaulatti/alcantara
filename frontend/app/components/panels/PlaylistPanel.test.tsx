@@ -53,6 +53,8 @@ it("takes a song on air through the console, and queues it next", async () => {
       expect.objectContaining({ activeItemId: "b" }),
     ),
   );
+  // The row tools come back once the take has answered.
+  await vi.waitFor(() => expect(screen.getByLabelText("Play Second next")).toBeEnabled());
   fireEvent.click(screen.getByLabelText("Play Second next"));
   expect(onQueueItem).toHaveBeenCalledWith("b");
   fireEvent.click(screen.getAllByLabelText(/^Remove /)[0]);

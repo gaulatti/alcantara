@@ -30,6 +30,12 @@ export function createRotationVersion() {
     read,
     /** False until a load says so: then a shuffle is saved as the rows' order. */
     shuffleKeepsRows: () => shuffleKeepsRows,
+    /**
+     * Whether a save of this console's own is still on its way. While one is, the rotation on screen is ahead of what
+     * the server last said: an answer or a realtime echo of an earlier save must not be drawn over it, or the picks
+     * made since vanish from the list and the next click is built on the stale one.
+     */
+    pending: () => unanswered > 0,
     /** A load failed, or another program is shown: what the console holds was loaded from nowhere. */
     forget(): void {
       held = null;

@@ -165,12 +165,13 @@ it("starts an idle automatic rotation by saving it alone, without a second manua
   expect(server.requests("POST /radio/main/song")).toEqual([]);
 });
 
-it("shows a refused take and reloads the rotation from the server", async () => {
+it("shows a refused rotation save and reloads the rotation, with the song already sent to air", async () => {
   open("manual");
   server.answer(
     "PUT /program/main/audio-bus",
     new Response("down", { status: 500 }),
   );
+  server.answer("POST /radio/main/song", Response.json({ ok: true }));
   const busReads = () =>
     server.calls.filter(
       (call) =>
@@ -183,7 +184,8 @@ it("shows a refused take and reloads the rotation from the server", async () => 
   expect(await screen.findByText("HTTP 500")).toBeVisible();
   // The rotation the server holds is read again.
   await waitFor(() => expect(busReads()).toBe(before + 1));
-  expect(server.requests("POST /radio/main/song")).toEqual([]);
+  // The take does not wait for the save: the air comes first.
+  expect(server.requests("POST /radio/main/song")).toHaveLength(1);
 });
 
 it("shows a song the radio refused after the rotation was saved", async () => {
