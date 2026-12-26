@@ -20,7 +20,7 @@ the backend has no part in it.
 |---|---|
 | over the slideshow | a marquee along the bottom edge, ending in the site and each social account in turn; the now-playing row stands above it |
 | over the bumper | nothing: the bumper has its own text there |
-| from the top of the hour, 8 s per story | the headlines, full screen, each with the QR of its story; the marquee is off, the radio goes on |
+| from the top of the hour, 8 s per story | the headlines, full screen, each with the QR of its story; the marquee is off, the radio goes on. The program's stinger covers the way in and the way out, as on a scene change; without one, the Hit Parade wipe |
 
 A scene an operator takes that is not a slideshow or an artist bumper is never covered. If the site does not answer, the
 last stories stay; a page that never read any shows none. The components are Giorgia's (`ModoItalianoGiorgiaMarquee`,

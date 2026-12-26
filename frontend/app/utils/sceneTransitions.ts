@@ -114,3 +114,11 @@ export function getSceneTransitionPreset(id?: string | null): SceneTransitionPre
 
   return SCENE_TRANSITION_REGISTRY.cut;
 }
+
+/** The transition a program's stingers make: its first one, with its own cut point. Null without any. */
+export function stingerTransitionPreset(stingers: ReadonlyArray<{ videoUrl: string; cutPointMs: number }>): SceneTransitionPreset | null {
+  const [stinger] = stingers;
+  if (!stinger) return null;
+  const cutPointMs = stinger.cutPointMs ?? 1000;
+  return { ...SCENE_TRANSITION_REGISTRY['webm-stinger'], stingerUrl: stinger.videoUrl, cutPointMs, durationMs: cutPointMs + 2000 };
+}

@@ -55,7 +55,7 @@ import {
 import { faderToGain } from '../utils/audioTaper';
 import { normalizeProgramSongSequence, resolveProgramSongLeaf, type ProgramSongSequence, type ProgramSongSequenceItem } from '@modoitaliano/giorgia/scenes';
 import { resolveToniChyronLeaf } from '../utils/toniChyronSequence';
-import { getSceneTransitionPreset, type SceneTransitionPreset } from '../utils/sceneTransitions';
+import { getSceneTransitionPreset, stingerTransitionPreset, type SceneTransitionPreset } from '../utils/sceneTransitions';
 import { loadChartLookup, realtimeChartValues, type ChartFeedLookup } from '../utils/chartFeed';
 import { LIVE_STORY_POLL_MS, liveStoryUrlsOfScenes, loadProgramLiveStories, withLiveStoryText, type LiveStoryFeed } from '../utils/liveStoryChyron';
 import { chartLookupId, resolveChartDisplay } from '../utils/programChartValues';
@@ -742,17 +742,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
         let preset = getSceneTransitionPreset(event.transitionId);
 
         if (preset.id === 'webm-stinger') {
-          const stingers = programStingersRef.current;
-          const firstStinger = stingers.length > 0 ? stingers[0] : null;
-          if (firstStinger) {
-            const cutPointMs = firstStinger.cutPointMs ?? 1000;
-            preset = {
-              ...preset,
-              stingerUrl: firstStinger.videoUrl,
-              cutPointMs,
-              durationMs: cutPointMs + 2000
-            };
-          }
+          preset = stingerTransitionPreset(programStingersRef.current) ?? preset;
         }
 
         const canAnimate = preset.id !== 'cut' && !!state?.activeScene && !!event.state.activeScene && state.activeSceneId !== event.state.activeSceneId;
@@ -2094,7 +2084,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
               programId={programId}
               timeOverride={globalTimeOverride}
               songSequence={simulcasting ? undefined : audioBusSettings?.songSequence}
-              // Kept while the headlines cover the picture, so the row does not move as they fade.
+              // Kept while the headlines cover the picture, so the row is in its place when they go.
               bottomInset={news.items.length && simulcastPicture(scene) === 'slideshow' ? NEWS_ROW_INSET_PX : 0}
             />
           </div>
@@ -2119,7 +2109,17 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
   ].sort((a, b) => a.scene.id - b.scene.id);
   const shouldAnimateFadeToBlack = previousFadeToBlackRef.current !== null;
 
-  const simulcastNews = <SimulcastNews programId={programId} news={news} scene={activeScene} song={simulcast.track} timeOverride={globalTimeOverride} />;
+  const simulcastNews = (
+    <SimulcastNews
+      programId={programId}
+      news={news}
+      scene={activeScene}
+      song={simulcast.track}
+      timeOverride={globalTimeOverride}
+      // The program's own stinger, as on its scene changes; without one, the same wipe drawn by the page.
+      transition={stingerTransitionPreset(programStingers) ?? getSceneTransitionPreset('hit-parade')}
+    />
+  );
 
   if (confidenceMode) {
     return (

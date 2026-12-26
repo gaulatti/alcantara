@@ -1,5 +1,6 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { getSceneTransitionPreset } from '../utils/sceneTransitions';
 import { SimulcastNews, simulcastPicture, useSimulcastNews } from './SimulcastNews';
 
 const scene = (componentType: string) => ({ layout: { componentType } });
@@ -10,11 +11,12 @@ const fetchMock = vi.fn();
 
 function Page({ programId = 'modoitaliano.tv', simulcasting = true, on = SLIDESHOW }: { programId?: string; simulcasting?: boolean; on?: ReturnType<typeof scene> | null }) {
   const news = useSimulcastNews(programId, simulcasting);
-  return <SimulcastNews programId={programId} news={news} scene={on} song={{ title: 'Elettrochoc', artist: 'Matia Bazar', coverUrl: '' }} timeOverride={null} />;
+  return <SimulcastNews programId={programId} news={news} scene={on} song={{ title: 'Elettrochoc', artist: 'Matia Bazar', coverUrl: '' }} timeOverride={null} transition={getSceneTransitionPreset('hit-parade')} />;
 }
 
 const step = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const marquee = () => document.querySelector('[data-giorgia-marquee]')?.getAttribute('data-giorgia-marquee');
+const wipe = () => document.querySelector('.giorgia-scene-transition-overlay--hit-parade') !== null;
 const headline = () => document.querySelector('[data-giorgia-headlines]')?.getAttribute('data-giorgia-headlines');
 
 beforeEach(() => {
@@ -39,17 +41,27 @@ it('knows the simulcast pictures from the other scenes', () => {
   expect(simulcastPicture(null)).toBeNull();
 });
 
-it('takes the marquee off for the headlines at the top of the hour and brings it back after the last', async () => {
+it('swaps the marquee and the headlines behind the transition, on the hour and after the last story', async () => {
   render(<Page />);
   await step(0);
-  expect([marquee(), headline()]).toEqual(['on', undefined]);
+  expect([marquee(), headline(), wipe()]).toEqual(['on', undefined, false]);
   await step(10_000);
-  expect([marquee(), headline()]).toEqual(['off', '0']);
-  await step(8_000);
-  expect([marquee(), headline()]).toEqual(['off', '1']);
-  await step(8_000);
-  await step(500);
-  expect([marquee(), headline()]).toEqual(['on', undefined]);
+  // On the hour the wipe starts over the marquee; the headlines are there once it covers the picture.
+  expect([marquee(), headline(), wipe()]).toEqual(['on', undefined, true]);
+  await step(710);
+  expect([marquee(), headline(), wipe()]).toEqual(['off', '0', true]);
+  await step(1_000);
+  expect(wipe()).toBe(false);
+  // One story follows another with no wipe.
+  await step(6_290);
+  await step(710);
+  expect([marquee(), headline(), wipe()]).toEqual(['off', '1', false]);
+  await step(7_290);
+  expect([marquee(), headline(), wipe()]).toEqual(['off', '1', true]);
+  await step(710);
+  expect([marquee(), headline(), wipe()]).toEqual(['on', undefined, true]);
+  await step(1_000);
+  expect(wipe()).toBe(false);
 });
 
 it('keeps the headlines over a song change, and leaves the bumper and an operator scene without a marquee', async () => {
@@ -57,12 +69,12 @@ it('keeps the headlines over a song change, and leaves the bumper and an operato
   await step(0);
   expect(marquee()).toBe('off');
   await step(10_000);
+  await step(710);
   expect(headline()).toBe('0');
   rerender(<Page on={SLIDESHOW} />);
   expect(headline()).toBe('0');
   rerender(<Page on={scene('video-stream')} />);
-  await step(500);
-  expect([marquee(), headline()]).toEqual(['off', undefined]);
+  expect([marquee(), headline(), wipe()]).toEqual(['off', undefined, false]);
 });
 
 it('shows nothing outside a simulcast or on FifthBell', async () => {
