@@ -18,7 +18,7 @@ the backend has no part in it.
 
 | When | What shows |
 |---|---|
-| over the slideshow | a marquee along the bottom edge; the now-playing row stands above it |
+| over the slideshow | a marquee along the bottom edge, ending in the site and each social account in turn; the now-playing row stands above it |
 | over the bumper | nothing: the bumper has its own text there |
 | from the top of the hour, 8 s per story | the headlines, full screen, each with the QR of its story; the marquee is off, the radio goes on |
 
