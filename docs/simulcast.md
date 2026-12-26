@@ -10,6 +10,22 @@ is on, the radio commands what the program plays and shows:
   artist. Only the steps `bumperPoint`, `bumper`, `hold`, `slideshowPoint` and `slideshow` are used; the song steps are not.
 - **Now playing.** The clock shows the radio's song on every scene, without a progress bar.
 
+## The news
+
+On a ModoItaliano program, the page adds the site's eight newest stories to the simulcast's own pictures. It reads them
+every 5 minutes from `https://cdn.modoitaliano.fm/content/homepage-current-es.json`, which Spritz writes with every story;
+the backend has no part in it.
+
+| When | What shows |
+|---|---|
+| over the slideshow | a marquee along the bottom edge; the now-playing row stands above it |
+| over the bumper | nothing: the bumper has its own text there |
+| from the top of the hour, 8 s per story | the headlines, full screen, each with the QR of its story; the marquee is off, the radio goes on |
+
+A scene an operator takes that is not a slideshow or an artist bumper is never covered. If the site does not answer, the
+last stories stay; a page that never read any shows none. The components are Giorgia's (`ModoItalianoGiorgiaMarquee`,
+`ModoItalianoGiorgiaHeadlines`, `useModoItalianoNews`).
+
 ## The cue
 
 `SimulcastService` compares each simulcast with `SongExecutionEngine.getSongOnAir(radio)` once a second, on the instance

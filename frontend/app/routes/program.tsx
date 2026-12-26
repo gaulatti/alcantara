@@ -40,6 +40,7 @@ import RelojClone from '../components/RelojClone';
 import { CornerBug, FadeToBlack, FullScreen, LowerThird, SceneNotice } from '../components/ProgramChrome';
 import { normalizeSceneComponentTypes, normalizeSceneMetadata, resolveProgramRow } from '../utils/programRow';
 import { ModoItalianoProgramRow, fakeSongSequence } from '../components/ModoItalianoProgramRow';
+import { SimulcastNews, NEWS_ROW_INSET_PX, simulcastPicture, useSimulcastNews } from '../components/SimulcastNews';
 import RelojLoopClock from '../components/RelojLoopClock';
 import RelojDigitalLoopClock from '../components/RelojDigitalLoopClock';
 import { SceneTransitionOverlay } from '../components/SceneTransitionOverlay';
@@ -203,6 +204,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
   const { live: simulcast, apply: applySimulcast } = useProgramSimulcast(programId);
   const simulcasting = simulcast.radioProgramId !== null;
   const simulcastSong = useMemo(() => fakeSongSequence({ fakeSong: simulcast.track }) ?? undefined, [simulcast.track]);
+  const news = useSimulcastNews(programId, simulcasting);
   // gaulatti/alcantara#899: what each routed source has on Program; a source with no route shows as before routing.
   const [programRoutes, setProgramRoutes] = useState<ProgramRouteMap>(() => new Map());
   // gaulatti/alcantara#902: each source's stereo position; read with the routes, kept current by `pans_changed`.
@@ -2082,6 +2084,8 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
               programId={programId}
               timeOverride={globalTimeOverride}
               songSequence={simulcasting ? undefined : audioBusSettings?.songSequence}
+              // Kept while the headlines cover the picture, so the row does not move as they fade.
+              bottomInset={news.items.length && simulcastPicture(scene) === 'slideshow' ? NEWS_ROW_INSET_PX : 0}
             />
           </div>
         )}
@@ -2105,10 +2109,13 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
   ].sort((a, b) => a.scene.id - b.scene.id);
   const shouldAnimateFadeToBlack = previousFadeToBlackRef.current !== null;
 
+  const simulcastNews = <SimulcastNews programId={programId} news={news} scene={activeScene} song={simulcast.track} timeOverride={globalTimeOverride} />;
+
   if (confidenceMode) {
     return (
       <div className='relative overflow-hidden bg-black' style={{ width: '1920px', height: '1080px' }} data-confidence-monitor={confidenceMode}>
         <div className='absolute inset-0'>{renderScene(confidenceScene, { forceStreamMuted: true })}</div>
+        {confidenceMode === 'program' ? simulcastNews : null}
         {/* The monitor's black layer carries its own marker, so a check for the program's never finds this one. */}
         {confidenceMode === 'program' ? (
           <FadeToBlack
@@ -2136,6 +2143,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
           {renderScene(scene, { forceStreamMuted: !onAir, staged: !onAir, routeGuests: true })}
         </div>
       ))}
+      {simulcastNews}
       {activeTransition && <SceneTransitionOverlay key={activeTransition.sequence} transition={activeTransition.preset} />}
       <FadeToBlack active={Boolean(state?.fadeToBlack)} animate={shouldAnimateFadeToBlack} />
     </div>
