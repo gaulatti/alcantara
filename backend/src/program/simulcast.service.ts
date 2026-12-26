@@ -27,6 +27,11 @@ import { RecipesService } from './recipes.service';
 
 /** How often each simulcast is compared with its radio. */
 const TICK_MS = 250;
+/**
+ * How long after the radio starts a song its picture follows. The page plays the radio this far behind, so that a drop of
+ * the feed is not heard (`FEED_RESERVE_S` in the frontend's liveMp3Feed.ts): the two change together.
+ */
+export const PICTURE_DELAY_MS = 5000;
 /** A gap between two songs shorter than this (a jingle, a handoff) keeps the picture of the song that ended. */
 export const SONG_GAP_MS = 5000;
 /** How long after a start the radio may still be reading what Palazzo plays, so no song is not yet silence. */
@@ -240,12 +245,15 @@ export class SimulcastService
     };
   }
 
-  /** A listen-only grant of the radio's program audio, for the page of a program that simulcasts it. */
-  async audio(programId: string) {
+  /**
+   * A listen-only grant of the radio's program audio, for the page of a program that simulcasts it. A page that keeps a
+   * reserve asks for the feed's opening burst too: it goes on from there after a drop.
+   */
+  async audio(programId: string, burst = false) {
     const { radioProgramId } = await this.live(programId);
     if (!radioProgramId)
       throw new ConflictException('This program does not simulcast a radio');
-    return this.monitor.issue(radioProgramId, { skipBurst: true });
+    return this.monitor.issue(radioProgramId, { skipBurst: !burst });
   }
 
   private attach(row: {
@@ -288,7 +296,8 @@ export class SimulcastService
       if (!song) await this.songIsOver(simulcast, now);
       else if (song.playbackId === simulcast.cuedPlaybackId)
         await this.songGoesOn(simulcast, song, now);
-      else if (song.heard) await this.songStarts(simulcast, song, now);
+      else if (song.heard && now - song.startedAt >= PICTURE_DELAY_MS)
+        await this.songStarts(simulcast, song, now);
     } catch (error) {
       this.logger.warn(
         `Simulcast of ${simulcast.radioProgramId} on ${simulcast.programId}: ${error instanceof Error ? error.message : String(error)}`,

@@ -6,6 +6,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import { ALCANTARA_PERMISSIONS } from '../auth/permissions';
 import { Public } from '../auth/public.decorator';
@@ -42,7 +43,10 @@ export class SimulcastController {
   @Post(':programId/simulcast/audio')
   @Header('Cache-Control', 'no-store')
   @RendererWrite('simulcast_audio')
-  audio(@Param('programId') programId: string) {
-    return this.simulcast.audio(programId);
+  audio(
+    @Param('programId') programId: string,
+    @Query('burst') burst?: string,
+  ) {
+    return this.simulcast.audio(programId, burst === '1');
   }
 }

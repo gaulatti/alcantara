@@ -117,6 +117,8 @@ export interface SongOnAir {
   title: string;
   artist: string;
   coverUrl: string;
+  /** When it started, in epoch milliseconds: Palazzo's time once it reported it. */
+  startedAt: number;
   heard: boolean;
 }
 
@@ -2066,6 +2068,7 @@ export class SongExecutionEngine implements OnModuleInit, OnModuleDestroy {
       title: song.title,
       artist: song.artist,
       coverUrl: song.coverUrl,
+      startedAt: song.authoritativeStartedAt ?? song.startedAt,
       heard: !playback.telemetryStale && !playback.jingle,
     };
   }

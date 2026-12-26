@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchSimulcastLive, requestSimulcastAudio, SIMULCAST_OFF, type SimulcastLive } from '../services/simulcast';
+import { canFeedLiveMp3, startLiveMp3Feed } from '../utils/liveMp3Feed';
 import { getProgramAudioOutput, type ProgramAudioAttachment } from '../utils/programAudioOutput';
 
 const POLL_MS = 5000;
@@ -53,7 +54,8 @@ export function useProgramSimulcast(programId: string) {
 
 /**
  * Plays the radio's program audio, bumpers included, on the page's song channel, so the mixer, the meters and fade to
- * black apply to it as to a song. Opened again whenever it ends, fails or stands still (a backend deploy ends it).
+ * black apply to it as to a song. A backend deploy ends the feed: the page plays from a reserve while it opens it again.
+ * A browser that cannot keep one plays the feed as it comes, and opens it again when it ends, fails or stands still.
  */
 export function useSimulcastAudio(programId: string, radioProgramId: string | null, volume: number): void {
   const volumeRef = useRef(volume);
@@ -63,6 +65,7 @@ export function useSimulcastAudio(programId: string, radioProgramId: string | nu
     if (!radioProgramId) return;
     let closed = false;
     let audio: HTMLAudioElement | null = null;
+    let stopFeed: (() => void) | null = null;
     let attachment: ProgramAudioAttachment | null = null;
     let retry = 0;
     let position = 0;
@@ -71,6 +74,8 @@ export function useSimulcastAudio(programId: string, radioProgramId: string | nu
     const release = () => {
       const previous = audio;
       audio = null;
+      stopFeed?.();
+      stopFeed = null;
       attachment?.detach();
       attachment = null;
       if (!previous) return;
@@ -87,12 +92,14 @@ export function useSimulcastAudio(programId: string, radioProgramId: string | nu
     };
     const open = async () => {
       try {
-        const url = await requestSimulcastAudio(programId);
+        const reserve = canFeedLiveMp3();
+        const url = reserve ? '' : await requestSimulcastAudio(programId);
         if (closed) return;
         const next = new Audio();
         // Read in CORS mode, or the output bus would take silence from it.
         next.crossOrigin = 'anonymous';
-        next.src = url;
+        if (reserve) stopFeed = startLiveMp3Feed(next, () => requestSimulcastAudio(programId, true), again);
+        else next.src = url;
         next.onended = again;
         next.onerror = again;
         audio = next;
@@ -117,7 +124,7 @@ export function useSimulcastAudio(programId: string, radioProgramId: string | nu
       if (audio.currentTime !== position) {
         position = audio.currentTime;
         movedAt = Date.now();
-      } else if (Date.now() - movedAt > STALL_MS) again();
+      } else if (!stopFeed && Date.now() - movedAt > STALL_MS) again();
     }, WATCH_MS);
     void open();
     return () => {

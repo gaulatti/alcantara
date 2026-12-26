@@ -1,5 +1,10 @@
 import { ConflictException } from '@nestjs/common';
-import { SETTLE_MS, SONG_GAP_MS, SimulcastService } from './simulcast.service';
+import {
+  PICTURE_DELAY_MS,
+  SETTLE_MS,
+  SONG_GAP_MS,
+  SimulcastService,
+} from './simulcast.service';
 
 const TV = 'station.tv';
 const FM = 'station.fm';
@@ -12,6 +17,7 @@ const song = (playbackId: string, over = {}) => ({
   title: `T ${playbackId}`,
   artist: 'Mina',
   coverUrl: 'https://a/c.jpg',
+  startedAt: -PICTURE_DELAY_MS,
   heard: true,
   ...over,
 });
@@ -170,6 +176,18 @@ describe('SimulcastService', () => {
     t.play(song('a', { heard: false }));
     await t.service.tick(0);
     expect(t.ran).toEqual([]);
+  });
+
+  it('changes the title and the picture when the song is heard on the page, not when the radio starts it', async () => {
+    const t = setup();
+    await t.on();
+    t.play(song('a', { startedAt: 1000 }));
+    await t.service.tick(1000 + PICTURE_DELAY_MS - 1);
+    expect(t.ran).toEqual([]);
+    expect((await t.service.live(TV)).track).toBeNull();
+    await t.service.tick(1000 + PICTURE_DELAY_MS);
+    expect(t.scene()).toBe(92);
+    expect((await t.service.live(TV)).track?.title).toBe('T a');
   });
 
   it('keeps the picture over a short gap and takes the return scene after a long one', async () => {
@@ -387,6 +405,8 @@ describe('SimulcastService', () => {
     await t.on();
     await t.service.audio(TV);
     expect(t.monitor.issue).toHaveBeenCalledWith(FM, { skipBurst: true });
+    await t.service.audio(TV, true);
+    expect(t.monitor.issue).toHaveBeenLastCalledWith(FM, { skipBurst: false });
   });
 
   it('refuses what cannot be simulcast', async () => {

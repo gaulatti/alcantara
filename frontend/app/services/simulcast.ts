@@ -30,10 +30,13 @@ export async function fetchSimulcastLive(programId: string): Promise<unknown> {
   return response.json();
 }
 
-/** The address of the radio's audio, for the page's renderer key or a signed-in operator. */
-export async function requestSimulcastAudio(programId: string): Promise<string> {
+/**
+ * The address of the radio's audio, for the page's renderer key or a signed-in operator. With `burst`, it opens with the
+ * seconds that were just on.
+ */
+export async function requestSimulcastAudio(programId: string, burst = false): Promise<string> {
   const key = pageRendererKey();
-  const response = await authFetch(`${path(programId)}/audio`, {
+  const response = await authFetch(`${path(programId)}/audio${burst ? '?burst=1' : ''}`, {
     method: 'POST',
     ...(key ? { headers: { 'X-Renderer-Key': key } } : {}),
   });
