@@ -10,6 +10,8 @@ interface ModoItalianoProgramRowProps {
   programId: string;
   timeOverride?: GlobalTimeOverride | null;
   songSequence?: unknown;
+  /** How far the row stands above its usual place, to clear the news marquee. */
+  bottomInset?: number;
 }
 
 const ProgramRow = lazy(async () => ({ default: (await import('@modoitaliano/giorgia/scenes')).ModoItalianoGiorgiaProgramRow }));
@@ -58,7 +60,7 @@ export function fakeSongSequence(clockProps: Record<string, any>): unknown | nul
   };
 }
 
-export const ModoItalianoProgramRow: React.FC<ModoItalianoProgramRowProps> = ({ plan, metadata, programId, timeOverride = null, songSequence }) => {
+export const ModoItalianoProgramRow: React.FC<ModoItalianoProgramRowProps> = ({ plan, metadata, programId, timeOverride = null, songSequence, bottomInset = 0 }) => {
   const clockProps = metadata[plan.clockType] || {};
   const fake = fakeSongSequence({ fakeSong: metadata.fakePlay ?? clockProps.fakeSong });
   return (
@@ -70,6 +72,7 @@ export const ModoItalianoProgramRow: React.FC<ModoItalianoProgramRowProps> = ({ 
         audioBus={fake ? silentAudioBus : audioBus}
         clockProps={fake ? { ...clockProps, showPlaybackProgress: false } : clockProps}
         chyronProps={metadata[plan.chyronType] || {}}
+        bottomInset={bottomInset}
       />
     </Suspense>
   );
