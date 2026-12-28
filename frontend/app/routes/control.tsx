@@ -87,7 +87,11 @@ import type {
   SongCatalogItem,
 } from "../models/broadcast";
 import { playoutCutNotice, songRequestFailureNotice } from "../utils/songRequestFailure";
-import { failureMessage, responseFailure } from "../utils/responseFailure";
+import {
+  cartwallFailureMessage,
+  failureMessage,
+  responseFailure,
+} from "../utils/responseFailure";
 import { createRotationVersion } from "../utils/rotationVersion";
 import {
   DEFAULT_MIXER_TAKE_APPLYING,
@@ -2411,7 +2415,7 @@ export default function Control() {
         instants.find((instant) => instant.id === instantId)?.name ??
         /* v8 ignore next -- the pad names an instant from the list it was rendered from, so the name is always found */
         "the instant";
-      setInstantError(`Could not play ${name}: ${failureMessage(err)}`);
+      setInstantError(`Could not play ${name}: ${cartwallFailureMessage(err)}`);
     }
   };
 

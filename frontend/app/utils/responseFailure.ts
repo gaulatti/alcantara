@@ -48,6 +48,21 @@ export function failureMessage(error: unknown): string {
   return (error instanceof Error && oneLine(error.message)) || "the request failed";
 }
 
+/** Fixed operator wording for known cartwall refusal reasons. Palazzo text is never shown raw. */
+export function cartwallFailureMessage(error: unknown): string {
+  const message = failureMessage(error).toLowerCase();
+  if (message.includes("gain is outside") || message.includes("gaindb") || message.includes("gain db")) {
+    return "Instant gain is outside Palazzo’s supported range. Ask an administrator to check the audio level.";
+  }
+  if (message.includes("audio is missing") || message.includes("audio url") || message.includes("audio file")) {
+    return "Instant audio is missing or unavailable. Check the instant’s audio file.";
+  }
+  if (message.includes("not ready") || message.includes("preparing") || message.includes("not prepared")) {
+    return "Palazzo is not ready to play the instant. Wait for it to be ready, then try again.";
+  }
+  return "The instant could not be played. Check Palazzo and the instant’s audio, then try again.";
+}
+
 // Whitespace collapsed to single spaces, capped with an ellipsis.
 function oneLine(text: string): string {
   const line = text.replace(/\s+/g, " ").trim();

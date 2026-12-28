@@ -339,7 +339,10 @@ shows one. A failed reload never discards a list that already loaded: the
 error and its retry sit above the still-usable pads, and stand alone only when
 nothing has loaded. Refusals read the server's own `message` when it answers with JSON
 (a string or a list of strings), as one line of at most 160 characters and as
-plain text; any other body falls back to `HTTP <status>`. The helper is
+plain text; any other body falls back to `HTTP <status>`. Instant play refusals
+use fixed cartwall wording for unsupported gain, missing audio and Palazzo not
+being ready; unknown reasons use a fixed general message, so Palazzo's response
+text is not shown to the operator. The helper is
 `frontend/app/utils/responseFailure.ts`. `/console-fixture?state=radio-refused`
 shows all three states.
 A rotation or transport command that fails shows as the desk's alert and is also added to the **Session log**

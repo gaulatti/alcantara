@@ -63,8 +63,10 @@ export class PalazzoMachineError extends Error {
   constructor(
     readonly reason: PalazzoMachineResult,
     readonly status?: number,
+    message?: string,
+    readonly check?: string,
   ) {
-    super(reason);
+    super(message ?? reason);
   }
 }
 
@@ -449,6 +451,20 @@ export class PalazzoMachineClient {
     programId: string,
     command: PalazzoInstantCommand,
   ): Promise<{ playbackRequestId: string }> {
+    if (
+      command.gainDb !== undefined &&
+      (!Number.isFinite(command.gainDb) ||
+        command.gainDb < -24 ||
+        command.gainDb > 0)
+    ) {
+      this.metrics.recordMachineRequest('instant-play', 'rejected');
+      throw new PalazzoMachineError(
+        'rejected',
+        undefined,
+        undefined,
+        'gainDb_range',
+      );
+    }
     const response = await this.request(
       palazzoUrl,
       programId,
@@ -767,7 +783,12 @@ export class PalazzoMachineClient {
       boundedProgramId = validateProgramId(programId);
     } catch {
       this.metrics.recordMachineRequest(options.operation, 'rejected');
-      throw new PalazzoMachineError('rejected');
+      throw new PalazzoMachineError(
+        'rejected',
+        undefined,
+        undefined,
+        'approved_base_url_and_program_id',
+      );
     }
     const url = `${baseUrl}/v1/programs/${encodeURIComponent(boundedProgramId)}${route}`;
     const headers: Record<string, string> = {
@@ -817,10 +838,10 @@ export class PalazzoMachineClient {
           options.retryable &&
           attempt < attempts &&
           (response.status === 429 || response.status >= 500);
-        await response.body?.cancel().catch(() => undefined);
+        const message = await boundedResponseMessage(response);
         if (!retry) {
           this.metrics.recordMachineRequest(options.operation, result);
-          throw new PalazzoMachineError(result, response.status);
+          throw new PalazzoMachineError(result, response.status, message);
         }
       } catch (error) {
         if (error instanceof PalazzoMachineError) throw error;
@@ -865,6 +886,54 @@ function validateProgramId(value: string): string {
     throw new PalazzoMachineError('rejected');
   }
   return normalized;
+}
+
+const MAX_PALAZZO_RESPONSE_MESSAGE_LENGTH = 240;
+
+async function boundedResponseMessage(
+  response: Response,
+): Promise<string | undefined> {
+  if (!response.body) return undefined;
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  try {
+    reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    while (text.length < MAX_PALAZZO_RESPONSE_MESSAGE_LENGTH) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const remaining = MAX_PALAZZO_RESPONSE_MESSAGE_LENGTH - text.length;
+      text += decoder.decode(value.slice(0, remaining), { stream: true });
+      if (value.length > remaining) break;
+    }
+    const line = text.replace(/\s+/g, ' ').trim();
+    if (!line) return undefined;
+    // Only retain a known protocol diagnostic. Arbitrary response text can echo
+    // a submitted URL or body, so it must never reach logs.
+    if (
+      /^gainDb must (?:be a number )?between -24 and 0(?: dB)?\.?$/i.test(line)
+    ) {
+      return line.slice(0, MAX_PALAZZO_RESPONSE_MESSAGE_LENGTH);
+    }
+    if (
+      /\b(?:audio|url)\b/i.test(line) &&
+      /\b(?:missing|unavailable|not found|invalid|required|absent|no)\b/i.test(
+        line,
+      )
+    ) {
+      return 'Instant audio is missing or unavailable';
+    }
+    if (/\b(?:not ready|preparing|unprepared)\b/i.test(line)) {
+      return 'Palazzo is not ready';
+    }
+    return 'Palazzo returned an error response';
+  } catch {
+    // The HTTP status is already authoritative. A truncated body must not
+    // discard it (in particular, 409 remains retryable to the caller).
+    return 'Palazzo response message unavailable';
+  } finally {
+    await reader?.cancel().catch(() => undefined);
+  }
 }
 
 export function validateSongSegue(

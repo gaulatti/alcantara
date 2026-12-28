@@ -1,7 +1,12 @@
+jest.mock('../prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+
 import { BadRequestException } from '@nestjs/common';
-import { RadioService } from './radio.service';
+import { instantGainDb, RadioService } from './radio.service';
 import { createHash } from 'node:crypto';
 import { RadioMetricsService } from './radio-metrics.service';
+import { PalazzoMachineError } from './palazzo-machine.client';
 
 /** The argument of a settings `update` call; the mock echoes its fields. */
 type Update = { update: object };
@@ -302,7 +307,7 @@ describe('RadioService settings', () => {
     );
   });
 
-  // gaulatti/alcantara#921: the instant's measured loudness sets a gainDb, clamp(-16 - LUFS, -24, 12); volume is untouched.
+  // gaulatti/alcantara#961: the instant's measured loudness sets gainDb in -24..0; volume is untouched.
   describe('the instant loudness gain (gaulatti/alcantara#921)', () => {
     const URL = 'https://media.example/i.mp3';
 
@@ -360,24 +365,41 @@ describe('RadioService settings', () => {
     });
 
     it.each([
+      [-30, 0],
       [-10, -6],
-      [-28, 12],
-      [-27, 11],
-      [-29, 12],
-      [-40, 12],
-      [8, -24],
-      [7, -23],
-      [10, -24],
-      [-16, 0],
+      [20, -24],
     ])(
-      'an analysis at %d LUFS sends gainDb %d, within -24 to +12',
+      'instantGainDb(%d) is %d within -24 to 0 dB',
       async (integratedLufs, gainDb) => {
+        expect(instantGainDb(integratedLufs)).toBe(gainDb);
         const findUnique = jest
           .fn()
           .mockResolvedValue({ status: 'success', integratedLufs });
         const command = await playCommand(instantFixture(3, { findUnique }));
         expect(command.gainDb).toBe(gainDb);
         expect(command.volume).toBe(0.5);
+      },
+    );
+
+    it.each([
+      [-40, 0],
+      [-17, 0],
+      [-16, 0],
+      [8, -24],
+      [7, -23],
+      [10, -24],
+    ])(
+      'an analysis at %d LUFS sends gainDb %d, without changing volume',
+      async (integratedLufs, gainDb) => {
+        const findUnique = jest
+          .fn()
+          .mockResolvedValue({ status: 'success', integratedLufs });
+        const command = await playCommand(
+          instantFixture(3, { findUnique }),
+          0.35,
+        );
+        expect(command.gainDb).toBe(gainDb);
+        expect(command.volume).toBe(0.35);
       },
     );
 
@@ -432,6 +454,93 @@ describe('RadioService settings', () => {
         expect(Object.keys(command)).not.toContain('gainDb');
         expect(command.volume).toBe(0.5);
       }
+    });
+  });
+
+  it('logs a bounded Palazzo refusal status and message without command content', async () => {
+    const fixture = instantFixture();
+    fixture.palazzo.playInstant.mockRejectedValue(
+      new PalazzoMachineError(
+        'rejected',
+        400,
+        'gainDb must be between -24 and 0',
+      ),
+    );
+    const logger = (
+      fixture.service as unknown as {
+        logger: { error: (...args: unknown[]) => void };
+      }
+    ).logger;
+    const log = jest.spyOn(logger, 'error').mockImplementation();
+    await expect(
+      fixture.service.playInstant(
+        'radio-1',
+        'https://media.example/i.mp3',
+        0.5,
+        'private-playback-id',
+        fixture.instantRow,
+      ),
+    ).rejects.toMatchObject({
+      retryable: false,
+      message: expect.stringContaining('supported range'),
+    });
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'palazzo.machine.failed',
+        operation: 'playInstant',
+        reason: 'rejected',
+        status: 400,
+        message: 'gainDb must be between -24 and 0',
+      }),
+    );
+    expect(JSON.stringify(log.mock.calls)).not.toContain('private-playback-id');
+  });
+
+  it('logs the validation check when Palazzo is not sent a request', async () => {
+    const fixture = instantFixture();
+    fixture.palazzo.playInstant.mockRejectedValue(
+      new PalazzoMachineError('rejected', undefined, undefined, 'gainDb_range'),
+    );
+    const logger = (
+      fixture.service as unknown as {
+        logger: { error: (...args: unknown[]) => void };
+      }
+    ).logger;
+    const log = jest.spyOn(logger, 'error').mockImplementation();
+    await expect(
+      fixture.service.playInstant(
+        'radio-1',
+        'https://media.example/i.mp3',
+        0.5,
+        'r-7',
+        fixture.instantRow,
+      ),
+    ).rejects.toMatchObject({
+      retryable: false,
+      message: expect.stringContaining('supported range'),
+    });
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ check: 'gainDb_range' }),
+    );
+  });
+
+  it('shows fixed readiness guidance when Palazzo returns a 400 readiness refusal', async () => {
+    const fixture = instantFixture();
+    fixture.palazzo.playInstant.mockRejectedValue(
+      new PalazzoMachineError('rejected', 400, 'Palazzo is not ready'),
+    );
+
+    await expect(
+      fixture.service.playInstant(
+        'radio-1',
+        'https://media.example/i.mp3',
+        0.5,
+        'r-7',
+        fixture.instantRow,
+      ),
+    ).rejects.toMatchObject({
+      message:
+        'Palazzo is not ready to play the instant. Wait for it to be ready, then try again.',
     });
   });
 

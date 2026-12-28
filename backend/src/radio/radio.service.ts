@@ -108,8 +108,11 @@ export function palazzoCommandFailure(
 }
 
 export class PalazzoInstantRefusedException extends BadGatewayException {
-  constructor(readonly retryable: boolean) {
-    super('Palazzo rejected the instant');
+  constructor(
+    readonly retryable: boolean,
+    message = 'Palazzo rejected the instant',
+  ) {
+    super(message);
   }
 }
 
@@ -119,11 +122,11 @@ export interface PlayoutReports {
 }
 
 /**
- * The loudness gain that brings an instant to -16 LUFS, clamped to -24..+12 dB (gaulatti/alcantara#921).
+ * The loudness gain that brings an instant towards -16 LUFS, within Palazzo's accepted -24..0 dB range. Never a boost.
  * Pure: no rounding and no true-peak ceiling.
  */
 export function instantGainDb(integratedLufs: number): number {
-  return Math.min(12, Math.max(-24, -16 - integratedLufs));
+  return Math.min(0, Math.max(-24, -16 - integratedLufs));
 }
 
 /** Fields a form sends as null when it has nothing in them: nothing to validate or write. */
@@ -1208,10 +1211,10 @@ export class RadioService {
       });
     } catch (error) {
       this.logMachineFailure('playInstant', programId, error);
+      const machine = error instanceof PalazzoMachineError ? error : null;
       throw new PalazzoInstantRefusedException(
-        error instanceof PalazzoMachineError &&
-          error.reason === 'rejected' &&
-          error.status === 409,
+        machine?.reason === 'rejected' && machine.status === 409,
+        instantRefusalMessage(machine),
       );
     }
   }
@@ -1303,13 +1306,34 @@ export class RadioService {
   ): void {
     const reason =
       error instanceof PalazzoMachineError ? error.reason : 'unavailable';
+    const machine = error instanceof PalazzoMachineError ? error : null;
     this.logger.error({
       event: 'palazzo.machine.failed',
       operation,
       programId,
       reason,
+      ...(machine?.status !== undefined && { status: machine.status }),
+      ...(machine?.message && { message: machine.message }),
+      ...(machine?.check && { check: machine.check }),
     });
   }
+}
+
+function instantRefusalMessage(error: PalazzoMachineError | null): string {
+  if (error?.check === 'gainDb_range')
+    return 'Instant gain is outside Palazzo’s supported range. Ask an administrator to check the audio level.';
+  const message = error?.message.toLowerCase() ?? '';
+  if (message.includes('gaindb') || message.includes('gain db'))
+    return 'Instant gain is outside Palazzo’s supported range. Ask an administrator to check the audio level.';
+  if (message.includes('audio') || message.includes('url'))
+    return 'Instant audio is missing or unavailable. Check the instant’s audio file.';
+  if (
+    error?.status === 409 ||
+    error?.status === 422 ||
+    message.includes('palazzo is not ready')
+  )
+    return 'Palazzo is not ready to play the instant. Wait for it to be ready, then try again.';
+  return 'Palazzo rejected the instant';
 }
 
 /**

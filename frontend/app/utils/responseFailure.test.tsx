@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   RESPONSE_FAILURE_MAX_LENGTH,
+  cartwallFailureMessage,
   failureMessage,
   responseFailure,
   responseFailureReason,
@@ -63,4 +64,18 @@ it("gives a caught failure's text as one capped line", () => {
   expect(failureMessage(new Error(`a\nb ${"y".repeat(400)}`))).toHaveLength(RESPONSE_FAILURE_MAX_LENGTH);
   expect(failureMessage(new Error("  "))).toBe("the request failed");
   expect(failureMessage("not an error")).toBe("the request failed");
+});
+
+it.each([
+  ["gainDb must be a number between -24 and 0", "Instant gain is outside Palazzo’s supported range. Ask an administrator to check the audio level."],
+  ["The instant audio URL is unavailable", "Instant audio is missing or unavailable. Check the instant’s audio file."],
+  ["Palazzo is not ready: preparing", "Palazzo is not ready to play the instant. Wait for it to be ready, then try again."],
+])("maps known instant refusal %s to fixed cartwall wording", (serverMessage, expected) => {
+  expect(cartwallFailureMessage(new Error(serverMessage))).toBe(expected);
+});
+
+it("does not show an unknown Palazzo response message in the cartwall", () => {
+  expect(cartwallFailureMessage(new Error("private response details"))).toBe(
+    "The instant could not be played. Check Palazzo and the instant’s audio, then try again.",
+  );
 });

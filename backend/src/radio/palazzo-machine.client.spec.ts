@@ -430,6 +430,152 @@ describe('PalazzoMachineClient', () => {
     expect(sent[1]).not.toContain('gainDb');
   });
 
+  it.each([-24.01, 0.01, Number.NaN, Number.POSITIVE_INFINITY])(
+    'refuses out-of-range instant gainDb %s before sending',
+    async (gainDb) => {
+      const fetchImpl = jest.fn();
+      const client = new PalazzoMachineClient(
+        config(),
+        new RadioMetricsService(),
+        fetchImpl as unknown as typeof fetch,
+      );
+      await expect(
+        client.playInstant(BASE_URL, PROGRAM_ID, {
+          playbackId: 'instant-1',
+          url: 'https://media.example/instant.mp3',
+          gainDb,
+        }),
+      ).rejects.toMatchObject({ reason: 'rejected', check: 'gainDb_range' });
+      expect(fetchImpl).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps a bounded Palazzo refusal message and status without exposing the sent body', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(
+      new Response('gainDb must be a number between -24 and 0', {
+        status: 400,
+      }),
+    );
+    const client = new PalazzoMachineClient(
+      config(),
+      new RadioMetricsService(),
+      fetchImpl as unknown as typeof fetch,
+    );
+    const error = await client
+      .playInstant(BASE_URL, PROGRAM_ID, {
+        playbackId: 'instant-1',
+        url: 'https://media.example/instant.mp3',
+        gainDb: -6,
+      })
+      .catch((caught: unknown) => caught as PalazzoMachineError);
+    expect(error).toMatchObject({
+      status: 400,
+      message: expect.stringContaining('gainDb must be a number'),
+    });
+    expect(error).toBeInstanceOf(PalazzoMachineError);
+    expect(error.message.length).toBeLessThanOrEqual(240);
+    expect(JSON.stringify(error)).not.toContain('instant-1');
+    expect(fetchImpl.mock.calls[0][1].body).toContain('instant-1');
+    expect(error.message).not.toContain('https://media.example');
+  });
+
+  it('normalizes a readiness refusal with a state suffix to fixed diagnostic text', async () => {
+    const fetchImpl = jest
+      .fn()
+      .mockResolvedValue(
+        new Response('Palazzo is not ready: preparing', { status: 400 }),
+      );
+    const client = new PalazzoMachineClient(
+      config(),
+      new RadioMetricsService(),
+      fetchImpl as unknown as typeof fetch,
+    );
+    const error = await client
+      .playInstant(BASE_URL, PROGRAM_ID, {
+        playbackId: 'instant-1',
+        url: 'https://media.example/instant.mp3',
+        gainDb: 0,
+      })
+      .catch((caught: unknown) => caught as PalazzoMachineError);
+
+    expect(error).toMatchObject({
+      status: 400,
+      message: 'Palazzo is not ready',
+    });
+  });
+
+  it('normalizes a missing audio refusal without retaining response details', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(
+      new Response('No audio URL was provided: https://media.example/private', {
+        status: 400,
+      }),
+    );
+    const client = new PalazzoMachineClient(
+      config(),
+      new RadioMetricsService(),
+      fetchImpl as unknown as typeof fetch,
+    );
+    const error = await client
+      .playInstant(BASE_URL, PROGRAM_ID, {
+        playbackId: 'instant-1',
+        url: 'https://media.example/instant.mp3',
+        gainDb: 0,
+      })
+      .catch((caught: unknown) => caught as PalazzoMachineError);
+
+    expect(error).toMatchObject({
+      status: 400,
+      message: 'Instant audio is missing or unavailable',
+    });
+    expect(error.message).not.toContain('private');
+  });
+
+  it('does not retain arbitrary response text that could echo the request', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(
+      new Response('request url https://media.example/secret?token=abc', {
+        status: 400,
+      }),
+    );
+    const client = new PalazzoMachineClient(
+      config(),
+      new RadioMetricsService(),
+      fetchImpl as unknown as typeof fetch,
+    );
+    const error = await client
+      .playInstant(BASE_URL, PROGRAM_ID, {
+        playbackId: 'private-id',
+        url: 'https://media.example/secret?token=abc',
+        gainDb: 0,
+      })
+      .catch((caught: unknown) => caught as PalazzoMachineError);
+    expect(error.status).toBe(400);
+    expect(error.message).toBe('Palazzo returned an error response');
+    expect(error.message).not.toContain('secret');
+  });
+
+  it('preserves an HTTP refusal status when its response body read fails', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(new Error('body read failed'));
+      },
+    });
+    const fetchImpl = jest
+      .fn()
+      .mockResolvedValue(new Response(body, { status: 409 }));
+    const client = new PalazzoMachineClient(
+      config(),
+      new RadioMetricsService(),
+      fetchImpl as unknown as typeof fetch,
+    );
+    await expect(
+      client.playInstant(BASE_URL, PROGRAM_ID, {
+        playbackId: 'private-id',
+        url: 'https://media.example/instant.mp3',
+        gainDb: 0,
+      }),
+    ).rejects.toMatchObject({ status: 409, reason: 'rejected' });
+  });
+
   it('uses private program routes for instant, mixer, state, stop, and SSE', async () => {
     const fetchImpl = jest.fn((url: string, init: RequestInit) => {
       if (url.endsWith('/playback/instant')) {
