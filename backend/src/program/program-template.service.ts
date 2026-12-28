@@ -95,7 +95,10 @@ export interface ProgramTemplateManifest {
   bundleVersion: string;
   schemaVersion: number;
   entrypoint: string;
+  /** The page a renderer opens: the stable page when the manifest names one, else the entrypoint. */
   entrypointUrl: string;
+  /** The manifest's stable page, as declared. Its address does not change from one release to the next. */
+  stableEntrypoint?: string;
   capabilities: string[];
   control: {
     protocol:
@@ -192,6 +195,34 @@ function safeRelativePath(value: unknown, field: string): string {
     throw new BadRequestException(`Template manifest ${field} is invalid`);
   }
   return path;
+}
+
+/**
+ * The page that stays at one address across releases (a v2 manifest's
+ * `stableEntrypoint`). It lives outside the release's own folder, so parent
+ * segments are allowed here and nowhere else; it must still resolve on the
+ * manifest's origin.
+ */
+function stableEntrypointUrl(value: unknown, manifestUrl: URL): URL {
+  const path = requiredString(value, 'stableEntrypoint');
+  if (
+    path.startsWith('/') ||
+    path.includes('\\') ||
+    path.includes('?') ||
+    path.includes('#') ||
+    path.includes(':')
+  ) {
+    throw new BadRequestException(
+      'Template manifest stableEntrypoint is invalid',
+    );
+  }
+  const url = new URL(path, manifestUrl);
+  if (url.origin !== manifestUrl.origin) {
+    throw new BadRequestException(
+      'Template manifest stableEntrypoint must remain on the manifest origin',
+    );
+  }
+  return url;
 }
 
 async function readBoundedManifestBody(response: Response): Promise<Buffer> {
@@ -325,6 +356,14 @@ export function validateProgramTemplateManifest(
   }
 
   let files: ProgramTemplateManifestFile[] | undefined;
+  // A release changes the entrypoint's address (it sits in the release's own
+  // folder), and a renderer that is given a new address restarts, which takes
+  // the program off air. A manifest that names a stable page is rendered from
+  // that page instead, so a release is a reload of the same address.
+  const stableEntrypoint =
+    isV2 && value.stableEntrypoint !== undefined
+      ? stableEntrypointUrl(value.stableEntrypoint, manifestUrl)
+      : undefined;
   if (isV2) {
     const allowedTopLevel = new Set([
       'kind',
@@ -335,6 +374,7 @@ export function validateProgramTemplateManifest(
       'package',
       'bundleVersion',
       'entrypoint',
+      'stableEntrypoint',
       'capabilities',
       'control',
       'files',
@@ -419,7 +459,7 @@ export function validateProgramTemplateManifest(
     bundleVersion: requiredString(value.bundleVersion, 'bundleVersion'),
     schemaVersion: expectedSchemaVersion,
     entrypoint,
-    entrypointUrl: entrypointUrl.toString(),
+    entrypointUrl: (stableEntrypoint ?? entrypointUrl).toString(),
     capabilities,
     control: {
       protocol: expectedProtocol,
@@ -443,6 +483,9 @@ export function validateProgramTemplateManifest(
   };
   if (files !== undefined) {
     manifest.files = files;
+  }
+  if (stableEntrypoint) {
+    manifest.stableEntrypoint = (value.stableEntrypoint as string).trim();
   }
   return manifest;
 }
@@ -520,6 +563,26 @@ export function publicCoverUrl(value: unknown): string | undefined {
   const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (isIP(host)) return isPublicNetworkAddress(host) ? value : undefined;
   return host.includes('.') && !host.endsWith('.localhost') ? value : undefined;
+}
+
+export type ProgramTemplateChangeEffect = 'restart' | 'reload' | 'none';
+
+/**
+ * What giving a program this template does to its renderer. A different page
+ * address makes the renderer restart (the program is off air meanwhile); the
+ * same address with another bundle version only needs the page reloaded.
+ */
+export function programTemplateChangeEffect(
+  current: unknown,
+  next: ProgramTemplateManifest | null,
+): ProgramTemplateChangeEffect {
+  const before = readProgramTemplateManifest(current);
+  if ((before?.entrypointUrl ?? null) !== (next?.entrypointUrl ?? null)) {
+    return 'restart';
+  }
+  return before && next && before.bundleVersion !== next.bundleVersion
+    ? 'reload'
+    : 'none';
 }
 
 export function readProgramTemplateManifest(

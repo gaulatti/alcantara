@@ -19,6 +19,14 @@ const permissions = ALCANTARA_PERMISSIONS.program;
 
 const programType = z.enum(['tv', 'radio', 'both']);
 const templateUrlArg = z.string().trim().max(2048).nullable().optional();
+type TemplateEffect = 'restart' | 'reload' | 'none';
+const TEMPLATE_EFFECT_TEXT: Record<TemplateEffect, string> = {
+  restart:
+    ' The template opens at a different page address, so the renderer restarts: a program that is broadcasting is off air for about 20 seconds.',
+  reload:
+    ' The template is a new version at the same page address: the page on air reloads, and the broadcast is not interrupted.',
+  none: '',
+};
 const entryIdArg = z.string().trim().min(1).max(128);
 /** The legacy routes without a program id always act on the default program. */
 const defaultProgramArg = z.literal('main');
@@ -147,6 +155,29 @@ export class ProgramMcpTools {
     return this.templates.inspect(templateUrl);
   }
 
+  /**
+   * What the template in a rename does to the renderer, for the dry run. A
+   * manifest that cannot be read is refused when the action runs, so the dry
+   * run says nothing about it.
+   */
+  private async templateEffect(
+    programId: string,
+    type: string | undefined,
+    templateUrl: string | null | undefined,
+  ): Promise<TemplateEffect> {
+    // A radio program with a template is refused before anything is fetched.
+    if (templateUrl === undefined || (type === 'radio' && templateUrl))
+      return 'none';
+    try {
+      return await this.programs.templateChangeEffect(
+        programId,
+        (await this.registration(templateUrl)) ?? null,
+      );
+    } catch {
+      return 'none';
+    }
+  }
+
   private rejectRadioTemplate(
     type: string | undefined,
     templateUrl: string | null | undefined,
@@ -262,10 +293,15 @@ export class ProgramMcpTools {
           preparedFiller: await this.programs.hasPreparedFiller(
             args.program_id,
           ),
+          templateEffect: await this.templateEffect(
+            args.program_id,
+            args.type,
+            args.template_url,
+          ),
         }),
         id: (args) => args.program_id,
         plan: (args, live) => ({
-          summary: `Renames program ${args.program_id} to ${args.next_program_id}; the type and template change only when given. Players that use the old id lose it.${live.preparedFiller ? ' Its filler will need preparing again.' : ''} Live now: ${live.liveText}.`,
+          summary: `Renames program ${args.program_id} to ${args.next_program_id}; the type and template change only when given. Players that use the old id lose it.${live.preparedFiller ? ' Its filler will need preparing again.' : ''}${TEMPLATE_EFFECT_TEXT[live.templateEffect]} Live now: ${live.liveText}.`,
           affects: [
             {
               kind: 'program',

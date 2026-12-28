@@ -187,6 +187,7 @@ export function fakeServices() {
         stateOf({ programId: 'news', version: undefined }),
       ),
       hasPreparedFiller: answers(false),
+      templateChangeEffect: answers('none' as 'restart' | 'reload' | 'none'),
       renameProgram: answers(
         stateOf({ programId: 'news2', version: undefined }),
       ),

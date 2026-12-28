@@ -13,6 +13,7 @@
     "package": { "type": "string", "minLength": 1 },
     "bundleVersion": { "type": "string", "minLength": 1 },
     "entrypoint": { "type": "string", "minLength": 1, "not": { "pattern": "(^/|\\.\\.|^[a-zA-Z][a-zA-Z0-9+.-]*:)" } },
+    "stableEntrypoint": { "type": "string", "minLength": 1, "not": { "pattern": "(^/|[?#:\\\\])" } },
     "capabilities": {
       "type": "array", "uniqueItems": true, "maxItems": 64,
       "items": { "enum": [

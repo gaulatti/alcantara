@@ -3,6 +3,7 @@ import {
   isPublicNetworkAddress,
   projectProgramTemplateSignal,
   projectProgramTemplateState,
+  programTemplateChangeEffect,
   validateProgramTemplateManifest,
 } from './program-template.service';
 
@@ -523,5 +524,97 @@ describe('ProgramTemplateService', () => {
         validatedV1,
       ),
     ).toBeNull();
+  });
+
+  describe('stable entrypoint', () => {
+    const release = new URL(
+      'https://cdn.fifthbell.com/html/program-releases/0.1.97/live-program-manifest.json',
+    );
+    const v2 = (extra: Record<string, unknown> = {}) => ({
+      ...manifest,
+      contractVersion: 2,
+      schemaVersion: 2,
+      control: { ...manifest.control, protocol: 'alcantara.program.v2' },
+      ...extra,
+    });
+
+    it('renders the stable page when the manifest names one, so a release keeps the address', () => {
+      const unknown = jest.fn();
+      const validated = validateProgramTemplateManifest(
+        v2({ stableEntrypoint: ' ../../program.html ' }),
+        release,
+        unknown,
+      );
+      expect(validated).toMatchObject({
+        entrypoint: 'index.html',
+        stableEntrypoint: '../../program.html',
+        entrypointUrl: 'https://cdn.fifthbell.com/html/program.html',
+      });
+      expect(unknown).not.toHaveBeenCalled();
+    });
+
+    it('renders the entrypoint when no stable page is named, and ignores one on a v1 manifest', () => {
+      const plain = validateProgramTemplateManifest(v2(), release);
+      expect(plain.entrypointUrl).toBe(
+        'https://cdn.fifthbell.com/html/program-releases/0.1.97/index.html',
+      );
+      expect(plain).not.toHaveProperty('stableEntrypoint');
+      const v1 = validateProgramTemplateManifest(
+        { ...manifest, stableEntrypoint: '../../program.html' },
+        release,
+      );
+      expect(v1.entrypointUrl).toBe(
+        'https://cdn.fifthbell.com/html/program-releases/0.1.97/index.html',
+      );
+      expect(v1).not.toHaveProperty('stableEntrypoint');
+    });
+
+    it.each([
+      ['/program.html'],
+      ['https://evil.test/program.html'],
+      ['//evil.test/program.html'],
+      ['..\\program.html'],
+      ['../program.html?x=1'],
+      ['../program.html#x'],
+      [''],
+      [7],
+    ])('refuses the stable page %p', (stableEntrypoint) => {
+      expect(() =>
+        validateProgramTemplateManifest(v2({ stableEntrypoint }), release),
+      ).toThrow(/stableEntrypoint/);
+    });
+  });
+
+  describe('programTemplateChangeEffect', () => {
+    const stored = (entrypointUrl: string, bundleVersion: string) =>
+      ({
+        ...manifest,
+        entrypointUrl,
+        bundleVersion,
+      }) as never;
+
+    it('is a restart when the page address changes, a reload for a new version, nothing otherwise', () => {
+      const page = 'https://cdn.test/html/program.html';
+      expect(
+        programTemplateChangeEffect(stored(page, '1'), stored(page, '2')),
+      ).toBe('reload');
+      expect(
+        programTemplateChangeEffect(stored(page, '1'), stored(page, '1')),
+      ).toBe('none');
+      expect(
+        programTemplateChangeEffect(
+          stored(page, '1'),
+          stored('https://cdn.test/html/r/2/index.html', '2'),
+        ),
+      ).toBe('restart');
+      expect(programTemplateChangeEffect(stored(page, '1'), null)).toBe(
+        'restart',
+      );
+      expect(programTemplateChangeEffect(null, stored(page, '1'))).toBe(
+        'restart',
+      );
+      expect(programTemplateChangeEffect(null, null)).toBe('none');
+      expect(programTemplateChangeEffect({ broken: true }, null)).toBe('none');
+    });
   });
 });

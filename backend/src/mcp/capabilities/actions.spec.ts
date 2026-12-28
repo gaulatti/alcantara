@@ -745,6 +745,48 @@ describe('write, on-air and destructive capabilities', () => {
     expect((await plan()).summary).toContain(sentence);
   });
 
+  it('says up front whether a template change takes the program off air', async () => {
+    const { f, specs } = build();
+    const plan = async (args: Record<string, unknown> = {}) =>
+      (await specNamed(specs, 'program_rename_program').dryRun!(
+        { program_id: 'main', next_program_id: 'main', ...args },
+        ctx,
+      )) as { summary: string };
+    const restart = 'off air for about 20 seconds';
+    const reload = 'the broadcast is not interrupted';
+
+    // No template in the request: nothing is fetched and nothing is said.
+    expect((await plan()).summary).not.toContain(restart);
+    expect(f.templates.inspect).not.toHaveBeenCalled();
+    expect(f.programs.templateChangeEffect).not.toHaveBeenCalled();
+
+    f.programs.templateChangeEffect.mockResolvedValue('restart');
+    expect((await plan({ template_url: URL })).summary).toContain(restart);
+    expect(f.programs.templateChangeEffect).toHaveBeenLastCalledWith(
+      'main',
+      expect.objectContaining({ templateUrl: expect.any(String) }),
+    );
+
+    f.programs.templateChangeEffect.mockResolvedValue('reload');
+    const reloaded = (await plan({ template_url: URL })).summary;
+    expect(reloaded).toContain(reload);
+    expect(reloaded).not.toContain(restart);
+
+    // Clearing the template is compared as "no template".
+    f.programs.templateChangeEffect.mockResolvedValue('restart');
+    expect((await plan({ template_url: null })).summary).toContain(restart);
+    expect(f.programs.templateChangeEffect).toHaveBeenLastCalledWith(
+      'main',
+      null,
+    );
+
+    // A manifest that cannot be read is refused by the action itself.
+    f.templates.inspect.mockRejectedValue(new Error('unreachable'));
+    const unread = (await plan({ template_url: URL })).summary;
+    expect(unread).not.toContain(restart);
+    expect(unread).not.toContain(reload);
+  });
+
   it("reports the console's own refusals as MCP codes", async () => {
     const { f, specs } = build();
     f.programs.addSceneToProgram.mockRejectedValue(
