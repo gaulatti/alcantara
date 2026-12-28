@@ -24,6 +24,8 @@ import {
 } from './condell-reconciler';
 import type { ProgramChain, TemplateRenderManifest } from './order-plan';
 import type { CapabilitiesWire, StreamControlClient } from './stream-control';
+import { CondellRecorder, type RecorderStore } from './condell-recorder';
+import { CONDELL_STREAM_ID_PATTERN } from './stream-id';
 
 /** The unattended renewal credential (alcantara/condell/service-pat) and the publish credential's reference. */
 export const SERVICE_PAT_SECRET_ID = 'alcantara/condell/service-pat';
@@ -172,6 +174,16 @@ export class ProgramOnAirSource implements OnAirSource {
     const slates = new Map(
       rows.map((row) => [row.programId, parseSlate(row.slate, false)]),
     );
+    // croccante#68: the wanted recording, when it is a valid label; anything else is not sent.
+    const recordings = new Map(
+      rows.map((row) => [
+        row.programId,
+        typeof row.recordingId === 'string' &&
+        CONDELL_STREAM_ID_PATTERN.test(row.recordingId)
+          ? row.recordingId
+          : null,
+      ]),
+    );
     const programs: ProgramChain[] = [];
     for (const state of states) {
       const chain: MediaChainConfig | undefined = chains.get(state.programId);
@@ -188,6 +200,9 @@ export class ProgramOnAirSource implements OnAirSource {
         chain,
         slateLabels: slateLabels(slates.get(state.programId) ?? DEFAULT_SLATE),
         standbyImageUrl: slates.get(state.programId)?.image ?? '',
+        ...(recordings.get(state.programId)
+          ? { recordingId: recordings.get(state.programId) }
+          : {}),
       });
     }
     return programs;
@@ -300,28 +315,64 @@ export function endpointClients(): (endpoint: string) => StreamControlClient {
   };
 }
 
-/** The reconciler, its detection, and the credentials, built from configuration. Registered by the broadcast module. */
-export function createCondellReconciler(
+/**
+ * croccante#68: where a program's wanted recording is kept: its media chain row, beside the chain the orders are
+ * derived from. Only a program that broadcasts through its chain has one.
+ */
+export class MediaChainRecorderStore implements RecorderStore {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly defaults: ChainDefaults = NO_CHAIN_DEFAULTS,
+  ) {}
+
+  async read(programId: string) {
+    const row = await this.prisma.mediaChain.findUnique({
+      where: { programId },
+      select: { broadcast: true, distributeUrl: true, recordingId: true },
+    });
+    if (!row?.broadcast) return null;
+    return {
+      distributeUrl: row.distributeUrl ?? this.defaults.distributeUrl,
+      recordingId: row.recordingId,
+    };
+  }
+
+  async write(programId: string, recordingId: string | null): Promise<void> {
+    await this.prisma.mediaChain.updateMany({
+      where: { programId },
+      data: { recordingId },
+    });
+  }
+}
+
+/** The Condell reconciler and the recorder that rides on its Distribute order, sharing clients and credentials. */
+export interface CondellParts {
+  reconciler: CondellReconciler;
+  recorder: CondellRecorder;
+}
+
+/** The reconciler, the recorder, their detection and the credentials, built from configuration. */
+export function createCondell(
   config: ConfigService,
   prisma: PrismaService,
   read: (secretId: string) => Promise<string>,
-): CondellReconciler {
+): CondellParts {
   const now = () => Date.now();
   const clients = endpointClients();
   const detector = new CapabilityDetector(capabilitiesProbe(clients), now);
-  return new CondellReconciler({
-    source: new ProgramOnAirSource(
-      prisma,
-      chainDefaultsFrom((key) => config.get<string>(key)),
-    ),
+  const defaults = chainDefaultsFrom((key) => config.get<string>(key));
+  const store = new MediaChainRecorderStore(prisma, defaults);
+  const tokens = new SecretServiceToken(
+    read,
+    config.get<string>('CONDELL_SERVICE_PAT_SECRET_ID') ??
+      SERVICE_PAT_SECRET_ID,
+    now,
+  );
+  const reconciler = new CondellReconciler({
+    source: new ProgramOnAirSource(prisma, defaults),
     endpoint: (endpoint) => clients(endpoint),
     detector,
-    tokens: new SecretServiceToken(
-      read,
-      config.get<string>('CONDELL_SERVICE_PAT_SECRET_ID') ??
-        SERVICE_PAT_SECRET_ID,
-      now,
-    ),
+    tokens,
     publishRef: {
       provider: 'aws-secretsmanager',
       secret_id:
@@ -336,7 +387,27 @@ export function createCondellReconciler(
       warn: (line) => Logger.warn(line, 'CondellReconciler'),
       error: (line) => Logger.error(line, undefined, 'CondellReconciler'),
     },
+    recordingEnded: (programId) => store.write(programId, null),
   });
+  const recorder = new CondellRecorder({
+    // With the reconciler off no order is sent, so there is nothing to put a recording label on.
+    enabled: config.get<string>('CONDELL_RECONCILER_ENABLED') === 'true',
+    store,
+    detector,
+    endpoint: (endpoint) => clients(endpoint),
+    tokens,
+    reconciler,
+    now,
+  });
+  return { reconciler, recorder };
+}
+
+export function createCondellReconciler(
+  config: ConfigService,
+  prisma: PrismaService,
+  read: (secretId: string) => Promise<string>,
+): CondellReconciler {
+  return createCondell(config, prisma, read).reconciler;
 }
 
 /** The Secrets Manager reader of the process: created once, from the default AWS configuration. */

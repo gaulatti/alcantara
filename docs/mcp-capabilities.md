@@ -478,6 +478,19 @@ talk with a waiting guest is the operator's own microphone. The four
   has matched by then. `stop` takes no destinations. The caller is the
   `actorSubject`. The confirm name is where the executor is
   (`requested=… actual=… transition=…`, or `executor-unavailable`).
+- `recording_status`, `recording_start` and `recording_stop` work on the
+  recorder the program has (gaulatti/croccante#68,
+  [program-recording.md](program-recording.md#programs-on-air-through-condell-orders)).
+  A program on air through Condell orders is recorded by Croccante:
+  `recording_status` then also answers `recordingId` (the recording wanted
+  now, or `null`) and `recordings` (the recorded parts, newest first: id,
+  recordingId, state, times, bytes, seconds, whether it has a file). It never
+  answers a link to a file: parts are downloaded from the console, with a
+  ticket. Start and stop change one label on the order Croccante already
+  holds; nothing on air reconnects. When the recorder cannot be used the
+  three answer `unavailable` with the reason in plain words (for example
+  "Croccante does not have a recorder yet."). Every other program is recorded
+  by Alana, as before. The tape capabilities are Alana's only.
 - `recording_start`, `recording_stop`, `recording_tape_start` and
   `recording_tape_stop` take `command_key` (the console's `Idempotency-Key`
   header, validated by the same function). The confirm name is the recording

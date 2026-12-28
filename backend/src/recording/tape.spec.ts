@@ -1,3 +1,4 @@
+import { RecordingService } from './recording.service';
 import { ConfigService } from '@nestjs/config';
 import {
   BadRequestException,
@@ -242,7 +243,9 @@ describe('RecordingFileController', () => {
   const open = jest.fn();
   const tickets = new RecordingDownloadTicketService();
   const controller = new RecordingFileController(
-    { openRecordingFile: open } as unknown as AlanaRecordingClient,
+    new RecordingService({
+      openRecordingFile: open,
+    } as unknown as AlanaRecordingClient),
     tickets,
   );
   const makeReply = () => {

@@ -59,6 +59,8 @@ export interface CondellReconcilerOptions {
   log: ReconcilerLog;
   /** The wait before a failed apply is tried again. */
   retryMs?: number;
+  /** croccante#68: called when a program leaves the air, so its wanted recording is forgotten. */
+  recordingEnded?: (programId: string) => Promise<void>;
 }
 
 export const RECONCILER_RETRY_MS = 5_000;
@@ -78,6 +80,16 @@ const DOWNSTREAM_FIRST: readonly CondellRole[] = [
 interface Hold {
   fingerprint: string;
   generation: number;
+  /**
+   * croccante#68: the Distribute order's own generation once the recording label has changed. A label change is sent
+   * to Distribute alone, and a changed order needs a higher generation; the other roles keep `generation`, so they
+   * are sent nothing new.
+   */
+  distributeGeneration?: number;
+  /** The recording label of the last Distribute order sent (null: none); undefined before the first one. */
+  sentRecording?: string | null;
+  /** The recording label of the last Distribute order the service accepted; undefined before the first one. */
+  recording?: string | null;
   nextRenewAt: number;
   /** The endpoint each role was last applied to, for the stop that follows. */
   applied: Partial<Record<CondellRole, string>>;
@@ -157,10 +169,18 @@ function reasonOf(error: unknown): string {
   return error instanceof CondellError ? (error.reason ?? error.code) : 'error';
 }
 
+/** The generation a role's order carries: Distribute's own once its recording label has changed. */
+function generationOf(hold: Hold, role: CondellRole): number {
+  return role === 'DISTRIBUTE'
+    ? (hold.distributeGeneration ?? hold.generation)
+    : hold.generation;
+}
+
 export class CondellReconciler {
   private readonly holds = new Map<string, Hold>();
   private readonly alerts: StreamClaimAlert[] = [];
   private readonly retryMs: number;
+  private pass: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: CondellReconcilerOptions) {
     this.retryMs = options.retryMs ?? RECONCILER_RETRY_MS;
@@ -184,23 +204,59 @@ export class CondellReconciler {
   }
 
   /**
-   * One pass: stops the programs that have left the air, and reconciles those that are on air and either new,
-   * changed, or due for renewal.
+   * croccante#68: the recording label the program's Distribute order carries, as its service last accepted it
+   * (null: none). Undefined when this process holds no accepted Distribute order for the program.
    */
-  async runDue(): Promise<void> {
+  appliedRecording(programId: string): string | null | undefined {
+    return this.holds.get(programId)?.recording;
+  }
+
+  /**
+   * One pass: stops the programs that have left the air, and reconciles those that are on air and either new,
+   * changed, due for renewal, or whose wanted recording is not the one Distribute last accepted. Passes run one
+   * after another: the scheduler's and one asked for by a recording start or stop never overlap.
+   */
+  runDue(): Promise<void> {
+    const next = this.pass.then(() => this.runPass());
+    this.pass = next.catch(() => undefined);
+    return next;
+  }
+
+  private async runPass(): Promise<void> {
     const onAir = await this.options.source.list();
     const ids = new Set(onAir.map((program) => program.programId));
     for (const programId of [...this.holds.keys()])
-      if (!ids.has(programId)) await this.stop(programId);
+      if (!ids.has(programId)) {
+        await this.stop(programId);
+        await this.recordingEnded(programId);
+      }
     const now = this.options.now();
     for (const program of onAir) {
       const hold = this.holds.get(program.programId);
       if (
         !hold ||
         hold.fingerprint !== fingerprintOf(program) ||
-        now >= hold.nextRenewAt
+        now >= hold.nextRenewAt ||
+        (hold.applied.DISTRIBUTE !== undefined &&
+          !hold.blocked.has('DISTRIBUTE') &&
+          hold.recording !== (program.recordingId ?? null))
       )
         await this.reconcile(program);
+    }
+  }
+
+  /** A program that left the air has no recording left to want: its stream is stopped, which closes the recording. */
+  private async recordingEnded(programId: string): Promise<void> {
+    try {
+      await this.options.recordingEnded?.(programId);
+    } catch {
+      this.options.log.warn(
+        line({
+          event: 'condell.recording',
+          outcome: 'clear-failed',
+          streamId: condellStreamId(programId),
+        }),
+      );
     }
   }
 
@@ -215,13 +271,35 @@ export class CondellReconciler {
         ? previous
         : {
             fingerprint,
-            generation: Math.max((previous?.generation ?? 0) + 1, now),
+            generation: Math.max(
+              Math.max(
+                previous?.generation ?? 0,
+                previous?.distributeGeneration ?? 0,
+              ) + 1,
+              now,
+            ),
             nextRenewAt: 0,
             applied: {},
             blocked: new Set(),
             observed: {},
           };
     this.holds.set(program.programId, hold);
+    // croccante#68: a changed recording label is a changed Distribute order, so Distribute alone gets a higher
+    // generation. Until the next renewal is due, it is also the only order sent: render and deliver are not touched.
+    const wantedRecording = program.recordingId ?? null;
+    const labelChanged =
+      hold.sentRecording !== undefined &&
+      hold.sentRecording !== wantedRecording;
+    if (labelChanged)
+      hold.distributeGeneration = Math.max(
+        generationOf(hold, 'DISTRIBUTE') + 1,
+        now,
+      );
+    const labelOnly =
+      hold === previous &&
+      now < hold.nextRenewAt &&
+      hold.recording !== undefined &&
+      hold.recording !== wantedRecording;
     const { generation } = hold;
 
     const { chain } = program;
@@ -252,8 +330,10 @@ export class CondellReconciler {
         DISTRIBUTE: capabilities.DISTRIBUTE?.ingest_rtmp_url,
       },
     });
+    for (const planned of plan.orders)
+      planned.order.generation = generationOf(hold, planned.role);
     const streamId = condellStreamId(program.programId);
-    for (const skip of plan.skipped) {
+    for (const skip of labelOnly ? [] : plan.skipped) {
       const legacy = skip.reason === 'legacy';
       const entry = line({
         event: 'condell.order',
@@ -281,20 +361,26 @@ export class CondellReconciler {
           reason: 'token-unavailable',
         }),
       );
-      hold.nextRenewAt = now + this.retryMs;
+      if (!labelOnly) hold.nextRenewAt = now + this.retryMs;
       return;
     }
 
     let failed = false;
-    for (const role of UPSTREAM_FIRST) {
+    const roles: readonly CondellRole[] = labelOnly
+      ? ['DISTRIBUTE']
+      : UPSTREAM_FIRST;
+    for (const role of roles) {
       const planned = plan.orders.find((order) => order.role === role);
       if (!planned) continue;
       if (hold.blocked.has(role)) continue;
+      const generation = generationOf(hold, role);
+      if (role === 'DISTRIBUTE') hold.sentRecording = wantedRecording;
       try {
         const status = await this.options
           .endpoint(planned.endpoint)
           .apply(planned.order, token);
         hold.applied[role] = planned.endpoint;
+        if (role === 'DISTRIBUTE') hold.recording = wantedRecording;
         hold.observed[role] = observedState(
           role,
           planned.endpoint,
@@ -364,6 +450,8 @@ export class CondellReconciler {
       }
     }
 
+    // A label-only pass leaves the renewal clock alone; a label that was not accepted is sent again on the next pass.
+    if (labelOnly) return;
     hold.nextRenewAt = failed
       ? now + this.retryMs
       : now + renewalIntervalMs(chain.leaseSeconds);
@@ -390,7 +478,7 @@ export class CondellReconciler {
             outcome: 'failed',
             streamId,
             role,
-            generation: hold.generation,
+            generation: generationOf(hold, role),
             endpoint,
             reason: 'token-unavailable',
           }),
@@ -400,14 +488,14 @@ export class CondellReconciler {
       try {
         await this.options
           .endpoint(endpoint)
-          .stop(streamId, hold.generation, token);
+          .stop(streamId, generationOf(hold, role), token);
         this.options.log.info(
           line({
             event: 'condell.stop',
             outcome: 'stopped',
             streamId,
             role,
-            generation: hold.generation,
+            generation: generationOf(hold, role),
             endpoint,
           }),
         );
@@ -418,7 +506,7 @@ export class CondellReconciler {
             outcome: 'failed',
             streamId,
             role,
-            generation: hold.generation,
+            generation: generationOf(hold, role),
             endpoint,
             reason: reasonOf(error),
           }),

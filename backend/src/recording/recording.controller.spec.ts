@@ -1,3 +1,4 @@
+import { RecordingService } from './recording.service';
 import { BadRequestException } from '@nestjs/common';
 import { ALCANTARA_PERMISSIONS } from '../auth/permissions';
 import { REQUIRED_PERMISSION_KEY } from '../auth/require-permission.decorator';
@@ -26,7 +27,7 @@ describe('RecordingController', () => {
     status,
     command,
   } as unknown as AlanaRecordingClient;
-  const controller = new RecordingController(recording);
+  const controller = new RecordingController(new RecordingService(recording));
 
   beforeEach(() => jest.clearAllMocks());
 

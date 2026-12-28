@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { ALCANTARA_PERMISSIONS } from '../auth/permissions';
 import { RequirePermission } from '../auth/require-permission.decorator';
-import { AlanaRecordingClient } from './alana-recording.client';
+import { RecordingService } from './recording.service';
 import { validProgramId } from '../program/program-id';
 
 const COMMAND_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
@@ -19,7 +19,7 @@ const COMMAND_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
 @Controller('program/:programId/recording')
 @RequirePermission(ALCANTARA_PERMISSIONS.program.read)
 export class RecordingController {
-  constructor(private readonly recording: AlanaRecordingClient) {}
+  constructor(private readonly recording: RecordingService) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')

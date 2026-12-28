@@ -33,7 +33,7 @@ export interface ProgramMediaGroupEntry {
 export interface ProgramState {
   id: number;
   programId: string;
-  type?: 'tv' | 'radio' | 'both';
+  type?: "tv" | "radio" | "both";
   activeSceneId: number | null;
   activeScene?: Scene | null;
   stagedSceneId?: number | null;
@@ -63,7 +63,26 @@ export interface TapeStatus {
   };
 }
 
+/** One recorded part of a program recorded by Croccante (a recording normally has several: one an hour, and one more after a deploy). */
+export interface RecordingPart {
+  id: string;
+  recordingId: string;
+  state: "recording" | "finalizing" | "complete" | "partial" | "failed";
+  startedAt: string | null;
+  endedAt: string | null;
+  bytes: number;
+  durationSeconds: number;
+  sha256: string | null;
+  downloadable: boolean;
+}
+
 export interface RecordingStatus {
+  /** Set for a program on air through Condell orders: Croccante records it. Absent: Alana does. */
+  recorder?: "croccante";
+  /** The recording wanted now (Croccante only). */
+  recordingId?: string | null;
+  /** The recorded parts, newest first (Croccante only). */
+  recordings?: RecordingPart[];
   enabled: boolean;
   state: RecordingState;
   requestedAt: string | null;
@@ -178,7 +197,7 @@ export interface MediaLabelAsset {
   position: number;
   asset: {
     id: string;
-    mediaType: 'IMAGE' | 'AUDIO' | 'VIDEO';
+    mediaType: "IMAGE" | "AUDIO" | "VIDEO";
     name: string;
     sourceUrl: string;
   };
@@ -269,7 +288,7 @@ export interface ProgramSongPlaybackState {
   startedAt?: string;
   updatedAt: string;
   telemetryStale?: boolean;
-  introStatus?: 'none' | 'pending' | 'playing' | 'completed' | 'degraded';
+  introStatus?: "none" | "pending" | "playing" | "completed" | "degraded";
   introFailureReason?: string | null;
   queueEntryId?: string | null;
   /** A jingle is on the air in front of this song. */
@@ -285,12 +304,27 @@ export type SceneAttributeSavePayload = {
   signature: string;
   revision: number;
 };
-export type ProgramUpdateTopic = 'state' | 'audioBus' | 'audioMeter' | 'songPlayback' | 'sceneInstant' | 'flight';
+export type ProgramUpdateTopic =
+  | "state"
+  | "audioBus"
+  | "audioMeter"
+  | "songPlayback"
+  | "sceneInstant"
+  | "flight";
 
-export type FlightCueKind = 'scene' | 'playSong' | 'stopSong' | 'wait' | 'waitForSongEnd' | 'waitForGo' | 'sceneUpdate' | 'instant' | 'mixer';
+export type FlightCueKind =
+  | "scene"
+  | "playSong"
+  | "stopSong"
+  | "wait"
+  | "waitForSongEnd"
+  | "waitForGo"
+  | "sceneUpdate"
+  | "instant"
+  | "mixer";
 
 export interface FlightMixerChange {
-  channelId?: 'main' | 'song' | 'instants' | 'sceneInstant' | 'stream';
+  channelId?: "main" | "song" | "instants" | "sceneInstant" | "stream";
   volume?: number;
   muted?: boolean;
   solo?: boolean;
@@ -370,9 +404,17 @@ export interface FlightRuntime {
   totalItems: number;
   loop: boolean;
 }
-export type MixerTakeChannelKey = 'song' | 'stream' | 'instants' | 'sceneInstant' | 'main';
-export type MixerTakePresetSide = 'a' | 'b';
-export type MixerTakePresetDbMap = Record<MixerTakeChannelKey, { aDb: number; bDb: number }>;
+export type MixerTakeChannelKey =
+  | "song"
+  | "stream"
+  | "instants"
+  | "sceneInstant"
+  | "main";
+export type MixerTakePresetSide = "a" | "b";
+export type MixerTakePresetDbMap = Record<
+  MixerTakeChannelKey,
+  { aDb: number; bDb: number }
+>;
 export type MixerTakeApplyingMap = Record<MixerTakeChannelKey, boolean>;
 export type MixerTakeTimerMap = Record<MixerTakeChannelKey, number | null>;
 export type MixerTakeRunIdMap = Record<MixerTakeChannelKey, number>;

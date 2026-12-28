@@ -1,6 +1,7 @@
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { ObservabilityModule } from '../observability/observability.module';
+import { PrismaService } from '../prisma.service';
 import { AlanaRecordingClient } from './alana-recording.client';
 import { RecordingController } from './recording.controller';
 import { RecordingModule } from './recording.module';
@@ -13,7 +14,11 @@ describe('RecordingModule', () => {
         ObservabilityModule,
         RecordingModule,
       ],
-    }).compile();
+    })
+      // The Condell recorder reads the media chain; this module test has no database.
+      .overrideProvider(PrismaService)
+      .useValue({})
+      .compile();
 
     const client = moduleRef.get(AlanaRecordingClient);
     const controller = moduleRef.get(RecordingController);

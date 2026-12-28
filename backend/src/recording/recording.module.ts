@@ -6,13 +6,16 @@ import { RecordingDownloadTicketService } from './recording-download-ticket.serv
 import { RecordingController } from './recording.controller';
 import { TapeController } from './tape.controller';
 import { RecordingMcpTools } from '../mcp/capabilities/recording';
+import { CondellModule } from '../condell/condell.module';
+import { RecordingService } from './recording.service';
 
 @Module({
-  imports: [ConfigModule],
+  imports: [ConfigModule, CondellModule],
   controllers: [RecordingController, TapeController, RecordingFileController],
   providers: [
     RecordingMcpTools,
     AlanaRecordingClient,
+    RecordingService,
     RecordingDownloadTicketService,
   ],
   exports: [AlanaRecordingClient],

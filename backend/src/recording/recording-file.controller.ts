@@ -16,7 +16,7 @@ import type { ServerResponse } from 'node:http';
 import { ALCANTARA_PERMISSIONS } from '../auth/permissions';
 import { Public } from '../auth/public.decorator';
 import { RequirePermission } from '../auth/require-permission.decorator';
-import { AlanaRecordingClient } from './alana-recording.client';
+import { RecordingService } from './recording.service';
 import { RecordingDownloadTicketService } from './recording-download-ticket.service';
 import { normalizeProgramId } from './recording.controller';
 
@@ -28,11 +28,13 @@ type DownloadReply = {
 };
 
 const RANGE = /^bytes=\d*-\d*$/;
+/** A recorded part's id, as Croccante lists it (croccante#68). */
+const PART_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 @Controller('program/:programId/recording')
 export class RecordingFileController {
   constructor(
-    private readonly alana: AlanaRecordingClient,
+    private readonly recording: RecordingService,
     private readonly tickets: RecordingDownloadTicketService,
   ) {}
 
@@ -45,8 +47,12 @@ export class RecordingFileController {
   }
 
   /**
-   * Streams the verified final MP4. Authorization is the short-lived ticket
-   * above so a normal browser download (no Authorization header) works.
+   * Streams the recorded file: Alana's verified final MP4, or, for a program
+   * recorded by Croccante (croccante#68), one part's MPEG-TS (`recording`
+   * names the part; without it, the newest one with a file). Authorization is
+   * the short-lived ticket above so a normal browser download (no
+   * Authorization header) works. The body is passed on as it arrives, never
+   * held in memory.
    */
   @Get('file')
   @Public()
@@ -55,13 +61,18 @@ export class RecordingFileController {
     @Query('ticket') ticket: string | undefined,
     @Headers('range') range: string | undefined,
     @Res() reply: DownloadReply,
+    @Query('recording') recording?: string,
   ): Promise<void> {
     const id = normalizeProgramId(programId);
     if (!this.tickets.validate(ticket, id)) {
       throw new ForbiddenException({ error: 'INVALID_DOWNLOAD_TICKET' });
     }
-    const upstream = await this.alana.openRecordingFile(
+    if (recording !== undefined && !PART_ID.test(recording)) {
+      throw new NotFoundException({ error: 'RECORDING_FILE_UNAVAILABLE' });
+    }
+    const upstream = await this.recording.openFile(
       id,
+      recording,
       range && RANGE.test(range) ? range : undefined,
     );
     if (upstream.status === 404 || !upstream.body) {

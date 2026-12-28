@@ -236,14 +236,50 @@ describe('ProgramOnAirSource (alcantara#946-3)', () => {
   it.each([
     ['a non-object manifest', 'https://cdn.example/page'],
     ['a null manifest', null],
-    ['no entrypoint', { control: { runtimeParameters: { programId: 'p', apiBaseUrl: 'a' } } }],
+    [
+      'no entrypoint',
+      { control: { runtimeParameters: { programId: 'p', apiBaseUrl: 'a' } } },
+    ],
     ['no control', { entrypointUrl: 'https://cdn.example/page' }],
-    ['no runtime parameters', { entrypointUrl: 'https://cdn.example/page', control: {} }],
-    ['a null runtime parameters', { entrypointUrl: 'https://cdn.example/page', control: { runtimeParameters: null } }],
-    ['no programId parameter name', { entrypointUrl: 'https://cdn.example/page', control: { runtimeParameters: { apiBaseUrl: 'a' } } }],
-    ['an empty apiBaseUrl parameter name', { entrypointUrl: 'https://cdn.example/page', control: { runtimeParameters: { programId: 'p', apiBaseUrl: ' ' } } }],
-    ['a relative entrypoint', { entrypointUrl: '/program/fifthbell', control: { runtimeParameters: { programId: 'p', apiBaseUrl: 'a' } } }],
-    ['a non-web entrypoint', { entrypointUrl: 'javascript:alert(1)', control: { runtimeParameters: { programId: 'p', apiBaseUrl: 'a' } } }],
+    [
+      'no runtime parameters',
+      { entrypointUrl: 'https://cdn.example/page', control: {} },
+    ],
+    [
+      'a null runtime parameters',
+      {
+        entrypointUrl: 'https://cdn.example/page',
+        control: { runtimeParameters: null },
+      },
+    ],
+    [
+      'no programId parameter name',
+      {
+        entrypointUrl: 'https://cdn.example/page',
+        control: { runtimeParameters: { apiBaseUrl: 'a' } },
+      },
+    ],
+    [
+      'an empty apiBaseUrl parameter name',
+      {
+        entrypointUrl: 'https://cdn.example/page',
+        control: { runtimeParameters: { programId: 'p', apiBaseUrl: ' ' } },
+      },
+    ],
+    [
+      'a relative entrypoint',
+      {
+        entrypointUrl: '/program/fifthbell',
+        control: { runtimeParameters: { programId: 'p', apiBaseUrl: 'a' } },
+      },
+    ],
+    [
+      'a non-web entrypoint',
+      {
+        entrypointUrl: 'javascript:alert(1)',
+        control: { runtimeParameters: { programId: 'p', apiBaseUrl: 'a' } },
+      },
+    ],
   ])(
     'maps %s to no template manifest, so the render falls back to the program page',
     (_name, manifest) => {
@@ -369,6 +405,8 @@ describe('endpoint clients and probes', () => {
       capabilities,
       apply: jest.fn(),
       stop: jest.fn(),
+      listRecordings: jest.fn(),
+      readRecording: jest.fn(),
     }));
     await expect(probe('https://alana.example')).resolves.toEqual({
       contract: 'condell/v1',

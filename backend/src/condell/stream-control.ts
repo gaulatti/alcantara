@@ -30,7 +30,7 @@ export interface OrderWire {
   distribute?: Record<string, never>;
   /** Deliver: the standby image Copacabana shows while the stream is switched on with no feed. */
   fallback?: { url: string; sha256?: string };
-  /** Opaque to condell v1; Croccante reads `slate.*` for its no-source slate. */
+  /** Opaque to condell v1; Croccante reads `slate.*` for its no-source slate and `recording.id` (croccante#68). */
   labels?: Record<string, string>;
   render?: {
     web?: { url: string };
@@ -72,6 +72,31 @@ export interface StreamStatusWire {
   outputs?: TargetStatusWire[];
 }
 
+/** croccante#68: the Distribute order label that asks Croccante to record the stream, and the output that reports it. */
+export const RECORDING_LABEL = 'recording.id';
+export const RECORDING_OUTPUT_ID = 'recording';
+
+/**
+ * croccante#68: one recorded part as the service lists it. `id` is the service's own id of the part; `label` is the
+ * order's `recording.id`. The int64 fields arrive as decimal strings.
+ */
+export interface RecordingWire {
+  id: string;
+  /** recording, finalizing, complete, partial or failed. */
+  state: string;
+  started_at?: string;
+  ended_at?: string;
+  byte_length?: string | number;
+  duration_ms?: string | number;
+  sha256?: string;
+  label?: string;
+}
+
+export interface ReadRecordingChunkWire {
+  data: Uint8Array;
+  offset?: string | number;
+}
+
 /** A refusal from a condell service: the gRPC code name and, when the contract gives one, its reason. */
 export class CondellError extends Error {
   constructor(
@@ -89,6 +114,19 @@ export interface StreamControlClient {
   /** Apply (create, update or renew) an order, authorized by a service PAT. */
   apply(order: OrderWire, token: string): Promise<StreamStatusWire>;
   stop(streamId: string, generation: number, token: string): Promise<void>;
+  /** croccante#68: the recorded parts of a stream, newest first. `UNIMPLEMENTED` from a service with no recorder. */
+  listRecordings(streamId: string, token: string): Promise<RecordingWire[]>;
+  /**
+   * croccante#68: the final MPEG-TS of one part from a byte offset, in chunks of at most 1 MiB. Nothing is sent
+   * until the first chunk is asked for; ending the iteration early, or the signal, cancels the call.
+   */
+  readRecording(
+    streamId: string,
+    recordingId: string,
+    offset: number,
+    token: string,
+    signal?: AbortSignal,
+  ): AsyncIterable<ReadRecordingChunkWire>;
 }
 
 /** The reasons condell#1's error table names; any other reason is not one this module acts on. */

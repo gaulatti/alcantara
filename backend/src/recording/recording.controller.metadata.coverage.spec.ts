@@ -7,6 +7,9 @@ describe('RecordingController decorator metadata', () => {
       jest.doMock('./alana-recording.client', () => ({
         AlanaRecordingClient: undefined,
       }));
+      jest.doMock('./recording.service', () => ({
+        RecordingService: undefined,
+      }));
       const { RecordingController } = require('./recording.controller') as {
         RecordingController: new (...args: never[]) => unknown;
       };
