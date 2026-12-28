@@ -158,6 +158,13 @@ it("turns a download ticket into a browser download URL", async () => {
   );
 });
 
+it("names the recorded part in the download URL of a program recorded by Croccante", async () => {
+  authFetch.mockImplementation(async () => answer({ ticket: "t1" }));
+  await expect(requestTapeDownloadUrl("fifthbell", "part 1")).resolves.toBe(
+    apiUrl("/program/fifthbell/recording/file?ticket=t1&recording=part%201"),
+  );
+});
+
 it("explains a download that cannot be prepared", async () => {
   const cases: [ResponseInit, unknown, number, string][] = [
     [

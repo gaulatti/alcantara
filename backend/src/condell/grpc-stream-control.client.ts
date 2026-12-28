@@ -16,6 +16,8 @@ import {
   CondellError,
   type CapabilitiesWire,
   type OrderWire,
+  type ReadRecordingChunkWire,
+  type RecordingWire,
   type StreamControlClient,
   type StreamStatusWire,
 } from './stream-control';
@@ -26,10 +28,30 @@ type UnaryMethod = (
   callback: (error: ServiceError | null, response?: unknown) => void,
 ) => void;
 
+type UnaryName = 'Capabilities' | 'Apply' | 'Stop';
+
+/** A unary call with a deadline, so a read made on every status poll cannot hang. */
+type DeadlineUnaryMethod = (
+  request: unknown,
+  metadata: Metadata,
+  options: { deadline: Date },
+  callback: (error: ServiceError | null, response?: unknown) => void,
+) => void;
+
+export const LIST_RECORDINGS_DEADLINE_MS = 10_000;
+
+/** A server-streaming call: an object stream of messages that can be cancelled. */
+type ServerStream = AsyncIterable<unknown> & { cancel(): void };
+
+type StreamControlStub = Record<UnaryName, UnaryMethod> & {
+  ListRecordings: DeadlineUnaryMethod;
+  ReadRecording(request: unknown, metadata: Metadata): ServerStream;
+};
+
 type StreamControlConstructor = new (
   target: string,
   credentials: ChannelCredentials,
-) => Record<'Capabilities' | 'Apply' | 'Stop', UnaryMethod>;
+) => StreamControlStub;
 
 /**
  * Loads the embedded proto once per process; a test passes its own proto text. The text is staged in a private
@@ -65,10 +87,7 @@ export function loadStreamControlService(
  * CondellError whose reason is one of the contract's reasons, read from the status details.
  */
 export class GrpcStreamControlClient implements StreamControlClient {
-  private readonly client: Record<
-    'Capabilities' | 'Apply' | 'Stop',
-    UnaryMethod
-  >;
+  private readonly client: StreamControlStub;
 
   constructor(
     target: string,
@@ -105,8 +124,57 @@ export class GrpcStreamControlClient implements StreamControlClient {
     await this.call('Stop', { stream_id: streamId, generation }, bearer(token));
   }
 
+  async listRecordings(
+    streamId: string,
+    token: string,
+  ): Promise<RecordingWire[]> {
+    const response = await new Promise<
+      { recordings?: RecordingWire[] } | undefined
+    >((resolve, reject) => {
+      this.client.ListRecordings(
+        { stream_id: streamId },
+        bearer(token),
+        { deadline: new Date(Date.now() + LIST_RECORDINGS_DEADLINE_MS) },
+        (error, answer) => {
+          if (error) reject(toCondellError(error));
+          else resolve(answer as { recordings?: RecordingWire[] });
+        },
+      );
+    });
+    return Array.isArray(response?.recordings) ? response.recordings : [];
+  }
+
+  async *readRecording(
+    streamId: string,
+    recordingId: string,
+    offset: number,
+    token: string,
+    signal?: AbortSignal,
+  ): AsyncGenerator<ReadRecordingChunkWire> {
+    const call = this.client.ReadRecording(
+      {
+        stream_id: streamId,
+        recording_id: recordingId,
+        offset: String(offset),
+      },
+      bearer(token),
+    );
+    const cancel = () => call.cancel();
+    signal?.addEventListener('abort', cancel, { once: true });
+    if (signal?.aborted) cancel();
+    try {
+      // The call is read one message at a time, so a slow reader holds back the service, not this process.
+      for await (const chunk of call) yield chunk as ReadRecordingChunkWire;
+    } catch (error) {
+      throw toCondellError(error as ServiceError);
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+      call.cancel();
+    }
+  }
+
   private call(
-    method: 'Capabilities' | 'Apply' | 'Stop',
+    method: UnaryName,
     request: unknown,
     metadata: Metadata,
   ): Promise<unknown> {

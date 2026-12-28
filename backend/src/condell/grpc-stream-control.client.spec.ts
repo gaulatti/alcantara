@@ -24,13 +24,7 @@ function fakeService(
     this.Capabilities = make('Capabilities');
     this.Apply = make('Apply');
     this.Stop = make('Stop');
-  }) as unknown as new (
-    target: string,
-    creds: unknown,
-  ) => Record<
-    'Stop' | 'Capabilities' | 'Apply',
-    (...args: unknown[]) => unknown
-  >;
+  }) as unknown as new (target: string, creds: unknown) => never;
   return { Service, calls };
 }
 

@@ -66,6 +66,63 @@ const baseStatus = (state: RecordingState = "idle"): RecordingStatus => ({
   },
 });
 
+describe("RecordingStatusView: parts recorded by Croccante", () => {
+  const part = (id: string, downloadable: boolean) => ({
+    id,
+    recordingId: "rec-1",
+    state: downloadable ? ("complete" as const) : ("recording" as const),
+    startedAt: "2026-12-27T15:30:20Z",
+    endedAt: downloadable ? "2026-12-27T16:30:20Z" : null,
+    bytes: 2_500_000,
+    durationSeconds: 3600,
+    sha256: null,
+    downloadable,
+  });
+
+  it("lists the recorded files and downloads only those that have one", () => {
+    const onDownload = vi.fn();
+    render(
+      <RecordingStatusView
+        status={{
+          ...baseStatus("active"),
+          recorder: "croccante",
+          recordingId: "rec-1",
+          recordings: [part("p2", false), part("p1", true)],
+        }}
+        busy={null}
+        message=""
+        onStart={vi.fn()}
+        onStop={vi.fn()}
+        onRefresh={vi.fn()}
+        onDownload={onDownload}
+      />,
+    );
+    const items = screen.getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("Recording · 1:00:00 · 2.5 MB");
+    expect(items[1]).toHaveTextContent("Complete · 1:00:00 · 2.5 MB");
+    const buttons = screen.getAllByRole("button", { name: "Download .ts" });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(onDownload).toHaveBeenCalledWith("p1");
+  });
+
+  it("shows no list for a program recorded by Alana", () => {
+    render(
+      <RecordingStatusView
+        status={baseStatus("complete")}
+        busy={null}
+        message=""
+        onStart={vi.fn()}
+        onStop={vi.fn()}
+        onRefresh={vi.fn()}
+        onDownload={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+});
+
 describe("RecordingStatusView", () => {
   it.each([
     ["requested", "Start requested"],
@@ -279,7 +336,9 @@ describe("RecordingStatusView details", () => {
     status.restarts = 2;
     status.disk = null;
     showStatus(status);
-    expect(screen.getByText(/1:02:05 · 512 B · 1 segment · 2 restarts/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/1:02:05 · 512 B · 1 segment · 2 restarts/),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Disk warning")).toBeNull();
   });
 
@@ -298,7 +357,9 @@ describe("RecordingStatusView details", () => {
       minimumFreeBytes: 1_000_000_000,
     };
     showStatus(status);
-    expect(screen.getByText("Unclassified recording failure")).toBeInTheDocument();
+    expect(
+      screen.getByText("Unclassified recording failure"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Disk warning")).toBeInTheDocument();
   });
 
@@ -368,7 +429,9 @@ describe("RecordingPanel status failures", () => {
       new RecordingApiError(409, "Already finalizing."),
     );
     // Earlier tests queue "Once" keys that this one must not inherit.
-    vi.mocked(newRecordingCommandKey).mockReset().mockReturnValue("recording-command-1");
+    vi.mocked(newRecordingCommandKey)
+      .mockReset()
+      .mockReturnValue("recording-command-1");
     vi.spyOn(window, "confirm").mockReturnValue(true);
     render(<RecordingPanel programId="modoitaliano" />);
     fireEvent.click(
@@ -395,9 +458,13 @@ describe("RecordingPanel refresh paths", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
       render(<RecordingPanel programId="modoitaliano" />);
-      await waitFor(() => expect(fetchRecordingStatus).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(fetchRecordingStatus).toHaveBeenCalledTimes(1),
+      );
       vi.advanceTimersByTime(2_500);
-      await waitFor(() => expect(fetchRecordingStatus).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(fetchRecordingStatus).toHaveBeenCalledTimes(2),
+      );
     } finally {
       vi.useRealTimers();
     }
@@ -409,7 +476,9 @@ describe("RecordingPanel refresh paths", () => {
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValue(baseStatus("idle"));
     render(<RecordingPanel programId="modoitaliano" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Retry status" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry status" }),
+    );
     await waitFor(() => expect(fetchRecordingStatus).toHaveBeenCalledTimes(2));
   });
 });

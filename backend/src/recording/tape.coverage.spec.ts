@@ -1,3 +1,4 @@
+import { RecordingService } from './recording.service';
 import { HttpException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Readable } from 'node:stream';
@@ -176,7 +177,7 @@ describe('Controllers delegate to the client', () => {
 
   it('RecordingFileController issues a ticket for the normalized program', () => {
     const controller = new RecordingFileController(
-      {} as unknown as AlanaRecordingClient,
+      new RecordingService({} as unknown as AlanaRecordingClient),
       new RecordingDownloadTicketService(),
     );
     expect(controller.issue('main').ticket).toEqual(expect.any(String));
@@ -192,7 +193,9 @@ describe('Controllers delegate to the client', () => {
       abort: jest.fn(),
     });
     const controller = new RecordingFileController(
-      { openRecordingFile: open } as unknown as AlanaRecordingClient,
+      new RecordingService({
+        openRecordingFile: open,
+      } as unknown as AlanaRecordingClient),
       tickets,
     );
     const reply = {

@@ -90,6 +90,9 @@ model MediaChain {
   broadcast       Boolean  @default(false)
   // Owner, 2026-12-24: the program's no-source slate (src/program/slate.ts), sent to Croccante as order labels.
   slate           Json     @default("{}")
+  // croccante#68: the recording the program wants while on air through Condell, sent to Croccante as the Distribute
+  // order's `recording.id` label. Null: none. Kept here so a backend restart re-sends the same label.
+  recordingId     String?
   updatedAt       DateTime @updatedAt
 }
 

@@ -1,11 +1,12 @@
 import { wireTargetId, type MediaChainConfig } from '../program/media-chain';
 import { MCP_PUBLIC_ORIGIN } from '../mcp/mcp.constants';
 import { condellStreamId } from './stream-id';
-import type {
-  CondellRole,
-  OrderWire,
-  SecretRefWire,
-  TargetWire,
+import {
+  RECORDING_LABEL,
+  type CondellRole,
+  type OrderWire,
+  type SecretRefWire,
+  type TargetWire,
 } from './stream-control';
 
 /**
@@ -77,6 +78,19 @@ export interface ProgramChain {
   slateLabels?: Record<string, string>;
   /** The standby image for Copacabana (the slate's image); empty or absent: Copacabana's bars. */
   standbyImageUrl?: string;
+  /**
+   * croccante#68: the recording the program wants, sent to Croccante as the Distribute order's `recording.id` label.
+   * Null or absent: no recording. It is not part of the chain: changing it re-sends the Distribute order only.
+   */
+  recordingId?: string | null;
+}
+
+/** The Distribute order's labels: the slate's, and `recording.id` while a recording is wanted. */
+function distributeLabels(program: ProgramChain): Record<string, string> {
+  return {
+    ...(program.slateLabels ?? {}),
+    ...(program.recordingId ? { [RECORDING_LABEL]: program.recordingId } : {}),
+  };
 }
 
 export interface PlanInput {
@@ -154,6 +168,7 @@ export function planOrders(input: PlanInput): OrderPlan {
   let distributeSent = false;
   if (chain.distributeUrl) {
     const copacabanaIngest = ingest.DELIVER;
+    const labels = distributeLabels(program);
     if (!available.has('DISTRIBUTE')) {
       skipped.push({ role: 'DISTRIBUTE', reason: 'legacy' });
     } else if (chain.deliverUrl && (!deliverSent || !copacabanaIngest)) {
@@ -188,9 +203,7 @@ export function planOrders(input: PlanInput): OrderPlan {
           lease_seconds: leaseSeconds,
           distribute: {},
           outputs,
-          ...(program.slateLabels && Object.keys(program.slateLabels).length > 0
-            ? { labels: program.slateLabels }
-            : {}),
+          ...(Object.keys(labels).length > 0 ? { labels } : {}),
         },
       });
     }

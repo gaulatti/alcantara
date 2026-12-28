@@ -1,12 +1,13 @@
 import { Button } from "@gaulatti/bleecker";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RecordingStatus } from "../models/broadcast";
+import type { RecordingPart, RecordingStatus } from "../models/broadcast";
 import {
   fetchRecordingStatus,
   newRecordingCommandKey,
   RecordingApiError,
   sendRecordingCommand,
 } from "../services/recording";
+import { requestTapeDownloadUrl } from "../services/tape";
 
 const stateLabels: Record<RecordingStatus["state"], string> = {
   disabled: "Recording disabled",
@@ -59,6 +60,56 @@ function hasDiskWarning(status: RecordingStatus): boolean {
   );
 }
 
+const partLabels: Record<RecordingPart["state"], string> = {
+  recording: "Recording",
+  finalizing: "Finalizing",
+  complete: "Complete",
+  partial: "Partial",
+  failed: "Failed",
+};
+
+/** The parts Croccante recorded, newest first, each with its download when it has a file. */
+function RecordedParts({
+  parts,
+  downloading,
+  onDownload,
+}: {
+  parts: RecordingPart[];
+  downloading: string | null;
+  onDownload: (partId: string) => void;
+}) {
+  if (parts.length === 0) return null;
+  return (
+    <ul aria-label="Recorded files" className="mt-3 space-y-1">
+      {parts.map((part) => (
+        <li
+          key={part.id}
+          className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary"
+        >
+          <span>
+            {part.startedAt
+              ? new Date(part.startedAt).toLocaleString()
+              : part.id}{" "}
+            · {partLabels[part.state]} · {formatDuration(part.durationSeconds)}{" "}
+            · {formatBytes(part.bytes)}
+          </span>
+          {part.downloadable ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={downloading !== null}
+              onClick={() => onDownload(part.id)}
+            >
+              {downloading === part.id ? "Preparing…" : "Download .ts"}
+            </Button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function recordingErrorMessage(error: unknown): string {
   return error instanceof RecordingApiError
     ? error.message
@@ -72,6 +123,8 @@ export function RecordingStatusView({
   onStart,
   onStop,
   onRefresh,
+  downloading = null,
+  onDownload,
 }: {
   status: RecordingStatus | null;
   busy: "start" | "stop" | null;
@@ -79,6 +132,8 @@ export function RecordingStatusView({
   onStart: () => void;
   onStop: () => void;
   onRefresh: () => void;
+  downloading?: string | null;
+  onDownload?: (partId: string) => void;
 }) {
   const canStart =
     status?.enabled === true &&
@@ -181,6 +236,13 @@ export function RecordingStatusView({
           ) : null}
         </div>
       </div>
+      {status?.recordings && onDownload ? (
+        <RecordedParts
+          parts={status.recordings}
+          downloading={downloading}
+          onDownload={onDownload}
+        />
+      ) : null}
     </section>
   );
 }
@@ -189,6 +251,7 @@ export function RecordingPanel({ programId }: { programId: string }) {
   const [status, setStatus] = useState<RecordingStatus | null>(null);
   const [busy, setBusy] = useState<"start" | "stop" | null>(null);
   const [message, setMessage] = useState("");
+  const [downloading, setDownloading] = useState<string | null>(null);
   const retryCommand = useRef<{
     action: "start" | "stop";
     key: string;
@@ -234,7 +297,9 @@ export function RecordingPanel({ programId }: { programId: string }) {
     if (
       action === "stop" &&
       !window.confirm(
-        "Stop recording and begin finalization? Recording cannot resume, and the media is not complete until Alana verifies the final artifact.",
+        status?.recorder === "croccante"
+          ? "Stop recording and begin finalization? Recording cannot resume, and the file can be downloaded once Croccante has closed it."
+          : "Stop recording and begin finalization? Recording cannot resume, and the media is not complete until Alana verifies the final artifact.",
       )
     ) {
       return;
@@ -261,6 +326,17 @@ export function RecordingPanel({ programId }: { programId: string }) {
     }
   };
 
+  const download = async (partId: string) => {
+    setDownloading(partId);
+    try {
+      window.location.assign(await requestTapeDownloadUrl(programId, partId));
+    } catch {
+      setMessage("Could not prepare the download.");
+    } finally {
+      setDownloading(null);
+    }
+  };
+
   return (
     <RecordingStatusView
       status={status}
@@ -269,6 +345,8 @@ export function RecordingPanel({ programId }: { programId: string }) {
       onStart={() => void command("start")}
       onStop={() => void command("stop")}
       onRefresh={() => void refresh()}
+      downloading={downloading}
+      onDownload={(partId) => void download(partId)}
     />
   );
 }

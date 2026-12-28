@@ -1,3 +1,4 @@
+import { RecordingService } from './recording.service';
 import { BadRequestException } from '@nestjs/common';
 import type { AlanaRecordingClient } from './alana-recording.client';
 import { RecordingController } from './recording.controller';
@@ -9,10 +10,12 @@ describe('RecordingController coverage', () => {
   const command = jest.fn() as jest.MockedFunction<
     AlanaRecordingClient['command']
   >;
-  const controller = new RecordingController({
-    status,
-    command,
-  } as unknown as AlanaRecordingClient);
+  const controller = new RecordingController(
+    new RecordingService({
+      status,
+      command,
+    } as unknown as AlanaRecordingClient),
+  );
 
   beforeEach(() => jest.clearAllMocks());
 

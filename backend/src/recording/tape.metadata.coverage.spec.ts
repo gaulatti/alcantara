@@ -21,6 +21,9 @@ describe('Tape controllers decorator metadata', () => {
       jest.doMock('./alana-recording.client', () => ({
         AlanaRecordingClient: undefined,
       }));
+      jest.doMock('./recording.service', () => ({
+        RecordingService: undefined,
+      }));
       jest.doMock('./recording-download-ticket.service', () => ({
         RecordingDownloadTicketService: undefined,
       }));
@@ -36,7 +39,7 @@ describe('Tape controllers decorator metadata', () => {
         RecordingFileController.prototype as object,
         'file',
       ) as unknown[];
-      expect(handlerTypes).toEqual([String, Object, Object, Object]);
+      expect(handlerTypes).toEqual([String, Object, Object, Object, String]);
     });
   });
 });
@@ -49,7 +52,6 @@ describe('RecordingFileController return metadata', () => {
     jest.isolateModules(() => {
       globals.Promise = undefined;
       try {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         loaded = require('./recording-file.controller');
       } finally {
         globals.Promise = originalPromise;

@@ -23,6 +23,13 @@ const messages: Record<string, string> = {
   "segment-corrupt": "Alana found a corrupt recording segment.",
   "finalize-failed": "Alana could not finalize the recording.",
   "final-artifact-invalid": "Alana could not verify the final recording.",
+  // A program on air through Condell orders is recorded by Croccante.
+  "not-on-air": "The program is not on air, so there is nothing to record.",
+  "recorder-not-implemented": "Croccante does not have a recorder yet.",
+  "recorder-not-reported":
+    "Croccante took the order but did not report a recording for it.",
+  "recorder-unreachable": "The recorder in Croccante could not be reached.",
+  "token-unavailable": "The service credential could not be read.",
 };
 
 async function parseResponse(response: Response): Promise<RecordingStatus> {

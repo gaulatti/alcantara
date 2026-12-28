@@ -91,6 +91,8 @@ export function newTapeCommandKey(action: "start" | "stop"): string {
 /** Returns a short-lived URL a normal browser download can follow. */
 export async function requestTapeDownloadUrl(
   programId: string,
+  /** A part recorded by Croccante; without it, the program's final file. */
+  recordingPartId?: string,
 ): Promise<string> {
   const response = await authFetch(
     `/program/${encodeURIComponent(programId)}/recording/download-ticket`,
@@ -108,6 +110,8 @@ export async function requestTapeDownloadUrl(
     );
   }
   return apiUrl(
-    `/program/${encodeURIComponent(programId)}/recording/file?ticket=${encodeURIComponent(payload.ticket)}`,
+    `/program/${encodeURIComponent(programId)}/recording/file?ticket=${encodeURIComponent(payload.ticket)}${
+      recordingPartId ? `&recording=${encodeURIComponent(recordingPartId)}` : ""
+    }`,
   );
 }

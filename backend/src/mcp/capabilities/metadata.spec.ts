@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument -- modules are loaded inside jest.isolateModules with their dependencies mocked away. */
+/* eslint-disable @typescript-eslint/no-require-imports -- modules are loaded inside jest.isolateModules with their dependencies mocked away. */
 describe('capability provider decorator metadata under unresolved circular imports', () => {
   it('records Object for dependencies whose modules are not yet defined', () => {
     jest.isolateModules(() => {
@@ -33,6 +33,7 @@ describe('capability provider decorator metadata under unresolved circular impor
         '../../broadcast-destinations/destination-test.service',
         '../../filler/filler.service',
         '../../recording/alana-recording.client',
+        '../../recording/recording.service',
         '../../radio/radio.service',
         '../../radio/now-playing-publisher.service',
         '../../radio/palazzo-telemetry.service',

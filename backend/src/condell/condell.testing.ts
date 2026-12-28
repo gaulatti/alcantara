@@ -2,7 +2,11 @@ import type { ProgramChain } from './order-plan';
 import {
   CondellError,
   type CapabilitiesWire,
+  RECORDING_LABEL,
+  RECORDING_OUTPUT_ID,
   type OrderWire,
+  type ReadRecordingChunkWire,
+  type RecordingWire,
   type StreamControlClient,
   type StreamStatusWire,
 } from './stream-control';
@@ -36,6 +40,36 @@ export class FakeCondell {
   /** Extra status fields an endpoint answers an order with (state, input, outputs). */
   readonly answers = new Map<string, Partial<StreamStatusWire>>();
   readonly stopRefusals = new Map<string, CondellError>();
+  /**
+   * croccante#68: the endpoints that have a recorder. One that is not listed here answers ListRecordings and
+   * ReadRecording with UNIMPLEMENTED and never reports a `recording` output, like a Croccante without the feature.
+   */
+  readonly recorders = new Set<string>();
+  /** Recorders that take the label and report no `recording` output (the contract's "no entry after the label"). */
+  readonly silentRecorders = new Set<string>();
+  /** The state the `recording` output is reported with while the order carries the label (default ACCEPTED). */
+  readonly recordingOutput = new Map<
+    string,
+    { state: string; last_error?: string }
+  >();
+  /** What ListRecordings answers, by endpoint; newest first, as the contract lists them. */
+  readonly recordings = new Map<string, RecordingWire[]>();
+  /** The final file of a part, by part id. A part with no file answers ReadRecording with NOT_FOUND. */
+  readonly files = new Map<string, Buffer>();
+  /** An error an endpoint refuses ListRecordings and ReadRecording with. */
+  readonly recordingRefusals = new Map<string, CondellError>();
+  readonly listed: { endpoint: string; streamId: string; token: string }[] = [];
+  readonly reads: {
+    endpoint: string;
+    streamId: string;
+    recordingId: string;
+    offset: number;
+    token: string;
+    chunks: number;
+    cancelled: boolean;
+  }[] = [];
+  /** The chunk size ReadRecording answers with (the contract allows at most 1 MiB). */
+  chunkBytes = 1024 * 1024;
 
   constructor(
     /** A service's capabilities, or 'down' when it does not answer (a legacy or unreachable endpoint). */
@@ -59,11 +93,33 @@ export class FakeCondell {
       const refusal = this.refusals.get(endpoint);
       if (refusal) return Promise.reject(refusal);
       this.applied.push({ endpoint, order: structuredClone(order), token });
+      const answer = this.answers.get(endpoint);
+      // The label echo: a service with a recorder reports a `recording` output while the order carries the label.
+      const recording =
+        this.recorders.has(endpoint) &&
+        !this.silentRecorders.has(endpoint) &&
+        order.labels?.[RECORDING_LABEL]
+          ? [
+              {
+                id: RECORDING_OUTPUT_ID,
+                state: 'ACCEPTED',
+                ...this.recordingOutput.get(endpoint),
+              },
+            ]
+          : [];
       return Promise.resolve({
         stream_id: order.stream_id,
         generation: order.generation,
         state: 'ACCEPTED',
-        ...this.answers.get(endpoint),
+        ...answer,
+        ...(recording.length > 0
+          ? {
+              outputs: [
+                ...(Array.isArray(answer?.outputs) ? answer.outputs : []),
+                ...recording,
+              ],
+            }
+          : {}),
       });
     },
     stop: (streamId, generation, token) => {
@@ -72,7 +128,64 @@ export class FakeCondell {
       this.stopped.push({ endpoint, streamId, generation, token });
       return Promise.resolve();
     },
+    listRecordings: (streamId, token) => {
+      const refusal = this.recorderRefusal(endpoint);
+      if (refusal) return Promise.reject(refusal);
+      this.listed.push({ endpoint, streamId, token });
+      return Promise.resolve(
+        structuredClone(this.recordings.get(endpoint) ?? []),
+      );
+    },
+    readRecording: (streamId, recordingId, offset, token, signal) =>
+      this.read(endpoint, streamId, recordingId, offset, token, signal),
   });
+
+  private recorderRefusal(endpoint: string): CondellError | undefined {
+    return (
+      this.recordingRefusals.get(endpoint) ??
+      (this.recorders.has(endpoint)
+        ? undefined
+        : new CondellError('UNIMPLEMENTED', null))
+    );
+  }
+
+  private async *read(
+    endpoint: string,
+    streamId: string,
+    recordingId: string,
+    offset: number,
+    token: string,
+    signal?: AbortSignal,
+  ): AsyncGenerator<ReadRecordingChunkWire> {
+    // A network hop: nothing is answered in the caller's own turn.
+    await Promise.resolve();
+    const refusal = this.recorderRefusal(endpoint);
+    if (refusal) throw refusal;
+    const file = this.files.get(recordingId);
+    if (!file) throw new CondellError('NOT_FOUND', null);
+    const read = {
+      endpoint,
+      streamId,
+      recordingId,
+      offset,
+      token,
+      chunks: 0,
+      cancelled: false,
+    };
+    this.reads.push(read);
+    try {
+      for (let at = offset; at < file.length; at += this.chunkBytes) {
+        if (signal?.aborted) throw new CondellError('CANCELLED', null);
+        read.chunks += 1;
+        yield {
+          data: file.subarray(at, Math.min(at + this.chunkBytes, file.length)),
+          offset: at,
+        };
+      }
+    } finally {
+      read.cancelled = read.chunks * this.chunkBytes + offset < file.length;
+    }
+  }
 }
 
 /** A condell/v1 answer for a service that serves these roles and ingests on this RTMP address. */

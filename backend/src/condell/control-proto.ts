@@ -8,6 +8,9 @@ service StreamControl {
   rpc Get(GetRequest)       returns (StreamStatus);                   // condell:stream:read
   rpc List(ListRequest)     returns (ListResponse);                   // condell:stream:read
   rpc Stop(StopRequest)     returns (StreamStatus);                   // condell:stream:stop
+  // croccante#68 (pinned): the recordings of a stream. A service without them answers UNIMPLEMENTED.
+  rpc ListRecordings(ListRecordingsRequest) returns (ListRecordingsResponse);   // condell:stream:apply
+  rpc ReadRecording(ReadRecordingRequest)   returns (stream ReadRecordingChunk); // condell:stream:apply
 }
 
 message Capabilities { string contract = 1;            // "condell/v1"
@@ -49,4 +52,12 @@ message ListRequest { bool all_holders = 1; }  // all_holders needs condell:stre
 message ListResponse { repeated StreamStatus streams = 1; }
 message StopRequest { string stream_id = 1; int64 generation = 2; }
 message CapabilitiesRequest {}
+message ListRecordingsRequest { string stream_id = 1; }
+message ListRecordingsResponse { repeated Recording recordings = 1; }   // newest first
+message Recording { string id = 1; string state = 2;                  // recording, finalizing, complete, partial, failed
+  string started_at = 3; string ended_at = 4;                         // RFC 3339, empty when unknown
+  int64 byte_length = 5; int64 duration_ms = 6; string sha256 = 7;
+  string label = 8; }                                                 // the order's recording.id
+message ReadRecordingRequest { string stream_id = 1; string recording_id = 2; int64 offset = 3; }
+message ReadRecordingChunk { bytes data = 1; int64 offset = 2; }      // data at most 1 MiB
 `;
