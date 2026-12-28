@@ -42,7 +42,7 @@ test("owns only the Alcantara application permissions needed on Cumulus", () => 
     .filter((statement) =>
       JSON.stringify(statement.Action).includes("secretsmanager:"),
     );
-  expect(secretStatements).toHaveLength(2);
+  expect(secretStatements).toHaveLength(3);
   expect(secretStatements[0].Action).toEqual([
     "secretsmanager:CreateSecret",
     "secretsmanager:PutSecretValue",
@@ -60,6 +60,13 @@ test("owns only the Alcantara application permissions needed on Cumulus", () => 
   ]);
   expect(JSON.stringify(secretStatements[1].Resource)).toContain(
     ":secret:alcantara/condell/*",
+  );
+  expect(secretStatements[2].Action).toEqual([
+    "secretsmanager:GetSecretValue",
+    "secretsmanager:DescribeSecret",
+  ]);
+  expect(JSON.stringify(secretStatements[2].Resource)).toContain(
+    ":secret:media/condell/publish-pat-??????",
   );
   expect(policies).toContain("s3:PutObject");
   expect(policies).toContain("example-alcantara-assets");

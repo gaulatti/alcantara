@@ -104,6 +104,25 @@ export class AlcantaraInfrastructureStack extends Stack {
             ),
           ],
         }),
+        // The desktop studio's takeover: the backend hands the chain's publish credential to a signed-in operator
+        // (docs/broadcast-destinations.md). It is the one Alana publishes with (media/condell/publish-pat). Read only.
+        new PolicyStatement({
+          actions: [
+            "secretsmanager:GetSecretValue",
+            "secretsmanager:DescribeSecret",
+          ],
+          resources: [
+            Arn.format(
+              {
+                service: "secretsmanager",
+                resource: "secret",
+                resourceName: "media/condell/publish-pat-??????",
+                arnFormat: ArnFormat.COLON_RESOURCE_NAME,
+              },
+              this,
+            ),
+          ],
+        }),
       ],
     });
     hostPolicy.attachToRole(hostRole);
