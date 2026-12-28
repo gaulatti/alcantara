@@ -20,8 +20,8 @@ export const YOUTUBE_INGEST_URL = 'rtmps://a.rtmps.youtube.com:443/live2';
 
 /**
  * The services whose ingest address is the same for every account. Twitch's is its global entry point, which
- * routes to the nearest ingest. A service not listed here (TikTok, custom) gives each stream its own address,
- * so the operator pastes it.
+ * routes to the nearest ingest. A service not listed here asks for its address: Kick shows one per account
+ * (pasted once), TikTok gives a new one for each stream, and a custom service is whatever the operator runs.
  */
 export const FIXED_INGEST_URLS: Readonly<Record<string, string>> = {
   youtube: YOUTUBE_INGEST_URL,
@@ -29,14 +29,27 @@ export const FIXED_INGEST_URLS: Readonly<Record<string, string>> = {
   facebook: 'rtmps://live-api-s.facebook.com:443/rtmp',
 };
 
-/** Every service a destination can be added as; `tiktok` and `custom` need their address. */
+/** Every service a destination can be added as; `kick`, `tiktok` and `custom` need their address. */
 export const DESTINATION_SERVICES = [
   'youtube',
   'twitch',
+  'kick',
   'facebook',
   'tiktok',
   'custom',
 ] as const;
+
+/**
+ * The address as the service's own dashboard shows it, made complete. Kick shows the server without the
+ * application (`rtmps://<id>.global-contribute.live-video.net`); its application is always `app`.
+ */
+export function completeIngestUrl(service: string, ingestUrl: string): string {
+  const trimmed = ingestUrl.trim();
+  if (service === 'kick' && /^rtmps?:\/\/[^/?#@\s]+\/?$/i.test(trimmed)) {
+    return `${trimmed.replace(/\/$/, '')}/app`;
+  }
+  return trimmed;
+}
 
 const FIELDS = new Set(['scheme', 'host', 'port', 'application', 'streamKey']);
 const HOST_PATTERN =

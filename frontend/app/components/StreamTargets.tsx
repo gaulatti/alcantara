@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { fetchStreamTargets, reconnectStreamTarget, saveStreamTarget, type StreamTarget } from '../services/program';
 
 /**
- * Where else a program streams to (YouTube, Twitch, Facebook, TikTok, custom): one switch per saved destination.
+ * Where else a program streams to (YouTube, Twitch, Kick, Facebook, TikTok, custom): one switch per saved destination.
  * On, Croccante relays the program's feed there while it broadcasts. Keys are set once, under Broadcasts.
  */
 export function StreamTargets({ programId }: { programId: string }) {

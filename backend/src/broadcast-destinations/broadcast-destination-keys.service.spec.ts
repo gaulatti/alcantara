@@ -24,6 +24,8 @@ function harness(
     createSecretError?: boolean;
     putError?: boolean;
     discardError?: boolean;
+    chains?: object[];
+    chainError?: boolean;
   } = {},
 ) {
   const rows = (options.taken ?? []).map((id) => ({ id }));
@@ -58,6 +60,12 @@ function harness(
     },
     broadcastDestinationKeyChange: {
       create: jest.fn((args: any) => args.data),
+    },
+    mediaChain: {
+      findMany: options.chainError
+        ? jest.fn().mockRejectedValue(new Error('db'))
+        : jest.fn().mockResolvedValue(options.chains ?? []),
+      update: jest.fn().mockResolvedValue({}),
     },
     $transaction: jest.fn((ops: Promise<unknown>[]) =>
       options.txError ? Promise.reject(options.txError) : Promise.all(ops),
@@ -272,6 +280,30 @@ describe('BroadcastDestinationKeysService.add', () => {
   });
 });
 
+describe('BroadcastDestinationKeysService.add (Kick)', () => {
+  it('completes the server address Kick shows and needs one', async () => {
+    const { service, secrets } = harness();
+    await service.add(
+      {
+        service: 'kick',
+        name: 'Kick',
+        ingestUrl: 'rtmps://fa723fc1b171.global-contribute.live-video.net',
+        streamKey: KEY,
+      },
+      7,
+      'u',
+    );
+    expect(secrets.create.mock.calls[0][1]).toMatchObject({
+      scheme: 'rtmps',
+      host: 'fa723fc1b171.global-contribute.live-video.net',
+      application: 'app',
+    });
+    await expect(
+      service.add({ service: 'kick', name: 'K2', streamKey: KEY }, 7, 'u'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
 describe('BroadcastDestinationKeysService.replaceKey', () => {
   const row = {
     id: 'youtube-main',
@@ -365,6 +397,99 @@ describe('BroadcastDestinationKeysService.replaceKey', () => {
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(secrets.put).not.toHaveBeenCalled();
+  });
+
+  describe('a service that asks for its address', () => {
+    const tiktok = {
+      ...row,
+      id: 'tiktok',
+      service: 'tiktok',
+      ingestUrl: 'rtmp://push.old.example/live',
+    };
+
+    it('takes a new address with the key, and keeps the saved one without', async () => {
+      const first = harness({ existing: tiktok });
+      await first.service.replaceKey(
+        'tiktok',
+        { streamKey: KEY, ingestUrl: 'rtmps://push.new.example:443/stage' },
+        7,
+        'u',
+      );
+      expect(first.secrets.put.mock.calls[0][1]).toMatchObject({
+        host: 'push.new.example',
+        application: 'stage',
+      });
+      expect(
+        first.prisma.broadcastDestination.update.mock.calls[0][0].data
+          .ingestUrl,
+      ).toBe('rtmps://push.new.example:443/stage');
+
+      const second = harness({ existing: tiktok });
+      await second.service.replaceKey('tiktok', { streamKey: KEY }, 7, 'u');
+      expect(
+        second.prisma.broadcastDestination.update.mock.calls[0][0].data
+          .ingestUrl,
+      ).toBe('rtmp://push.old.example/live');
+    });
+
+    it('refuses an empty address', async () => {
+      const { service } = harness({ existing: tiktok });
+      await expect(
+        service.replaceKey('tiktok', { streamKey: KEY, ingestUrl: ' ' }, 7, 'u'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('programs streaming to the destination', () => {
+    const chains = [
+      {
+        programId: 'modoitaliano.tv',
+        externalTargets: [
+          { id: 'other', url: 'rtmp://o.example/a', keyRef: {} },
+          { id: 'youtube-main', url: row.ingestUrl, keyRef: {}, reconnects: 2 },
+        ],
+      },
+      { programId: 'main', externalTargets: [{ id: 'other', url: 'x' }] },
+      { programId: 'odd', externalTargets: null },
+    ];
+
+    it('reconnects only that output of only those programs, and names them', async () => {
+      const { service, prisma } = harness({ existing: row, chains });
+      const out = await service.replaceKey(
+        'youtube-main',
+        { streamKey: KEY },
+        7,
+        'u',
+      );
+      expect(out.appliedTo).toEqual(['modoitaliano.tv']);
+      expect(prisma.mediaChain.update).toHaveBeenCalledTimes(1);
+      expect(prisma.mediaChain.update).toHaveBeenCalledWith({
+        where: { programId: 'modoitaliano.tv' },
+        data: {
+          externalTargets: [
+            { id: 'other', url: 'rtmp://o.example/a', keyRef: {} },
+            {
+              id: 'youtube-main',
+              url: row.ingestUrl,
+              keyRef: {},
+              reconnects: 3,
+            },
+          ],
+        },
+      });
+    });
+
+    it('keeps the saved key when the programs cannot be reached', async () => {
+      const { service } = harness({ existing: row, chainError: true });
+      const out = await service.replaceKey(
+        'youtube-main',
+        { streamKey: KEY },
+        7,
+        'u',
+      );
+      expect(out.appliedTo).toEqual([]);
+      expect(out.keyLast4).toBe('7d6c');
+    });
   });
 
   it('refuses a missing or invalid key', async () => {

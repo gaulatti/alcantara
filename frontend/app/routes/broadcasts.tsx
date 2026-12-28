@@ -49,12 +49,13 @@ interface CatalogDestination extends DestinationSummary {
   retiredAt: string | null;
 }
 
-type DestinationService = "youtube" | "twitch" | "facebook" | "tiktok" | "custom";
+type DestinationService = "youtube" | "twitch" | "kick" | "facebook" | "tiktok" | "custom";
 
 /** The services a destination can be added as, in the order the dialog offers them. */
 const SERVICE_LABELS: Record<DestinationService, string> = {
   youtube: "YouTube",
   twitch: "Twitch",
+  kick: "Kick",
   facebook: "Facebook",
   tiktok: "TikTok",
   custom: "Custom RTMP(S)",
@@ -74,11 +75,20 @@ const FIXED_INGEST_URLS: Partial<Record<DestinationService, string>> = {
   facebook: "rtmps://live-api-s.facebook.com:443/rtmp",
 };
 const INGEST_URL_PATTERN = /^rtmps?:\/\/[^\s/?#@]+\/[^\s?#]+$/i;
+/** Kick's dashboard shows the server without its application; the backend adds it. */
+const KICK_SERVER_PATTERN = /^rtmps?:\/\/[^\s/?#@]+\/?$/i;
+const urlFits = (service: DestinationService, url: string) =>
+  INGEST_URL_PATTERN.test(url) || (service === "kick" && KICK_SERVER_PATTERN.test(url));
+/** What the address field is called, and what to paste, for a service that asks for one. */
+const URL_LABELS: Partial<Record<DestinationService, string>> = {
+  kick: "Stream URL (from your Kick dashboard, the same for every stream)",
+  tiktok: "Server URL (TikTok gives a new one for each stream)",
+};
 
 /** Inline checks for the add and replace-key forms; empty strings mean the field is fine. */
 function validateDestinationForm(
   form: { service: DestinationService; name: string; ingestUrl: string; streamKey: string },
-  options: { needsName: boolean; needsService: boolean; otherNames: string[] },
+  options: { needsName: boolean; needsService: boolean; otherNames: string[]; urlOptional?: boolean },
 ) {
   const errors = { name: "", ingestUrl: "", streamKey: "" };
   const name = form.name.trim();
@@ -88,7 +98,13 @@ function validateDestinationForm(
     else if (options.otherNames.some((other) => other.trim().toLowerCase() === name.toLowerCase()))
       errors.name = "A destination with this name already exists.";
   }
-  if (options.needsService && !FIXED_INGEST_URLS[form.service] && !INGEST_URL_PATTERN.test(form.ingestUrl.trim())) {
+  const url = form.ingestUrl.trim();
+  if (
+    (options.needsService || options.urlOptional) &&
+    !FIXED_INGEST_URLS[form.service] &&
+    !(options.urlOptional && !url) &&
+    !urlFits(form.service, url)
+  ) {
     errors.ingestUrl = "Use an rtmp:// or rtmps:// address with a host and an application, for example rtmps://host/live.";
   }
   if (!form.streamKey) errors.streamKey = "Enter the stream key.";
@@ -279,7 +295,8 @@ export default function Broadcasts() {
 
   const openDialog = (next: DestinationDialog) => {
     setForm({
-      service: "youtube",
+      // A key replaced on a saved destination keeps its service; its address field starts empty (keep the saved one).
+      service: (next.kind === "key" && next.destination.service) || "youtube",
       name: next.kind === "rename" ? next.destination.displayName : "",
       ingestUrl: "",
       streamKey: "",
@@ -296,6 +313,8 @@ export default function Broadcasts() {
       needsName: dialog.kind === "add",
       // A destination added by hand has no service yet: replacing its key names one.
       needsService: dialog.kind === "add" || target?.service === null,
+      // A saved Kick, TikTok or custom destination may get a new address with its key; empty keeps the saved one.
+      urlOptional: dialog.kind === "key" && target?.service != null,
       otherNames: catalog.map((entry) => entry.displayName),
     });
   }, [dialog, form, catalog]);
@@ -325,7 +344,8 @@ export default function Broadcasts() {
         showAlert("Destination added.", "success");
       } else {
         const legacy = dialog.destination.service === null;
-        await api.put(
+        const newUrl = !legacy && !FIXED_INGEST_URLS[form.service] ? form.ingestUrl.trim() : "";
+        const saved = await api.put<{ appliedTo?: string[] }>(
           `/broadcast/destinations/${encodeURIComponent(dialog.destination.id)}/key`,
           {
             streamKey: form.streamKey,
@@ -334,10 +354,18 @@ export default function Broadcasts() {
                   service: form.service,
                   ...(FIXED_INGEST_URLS[form.service] ? {} : { ingestUrl: form.ingestUrl.trim() }),
                 }
-              : {}),
+              : newUrl
+                ? { ingestUrl: newUrl }
+                : {}),
           },
         );
-        showAlert("Key replaced. It applies from the next start.", "success");
+        const programs = saved?.data?.appliedTo ?? [];
+        showAlert(
+          programs.length
+            ? `Key replaced. ${programs.join(", ")} reconnects to it with the new key in about 15 seconds.`
+            : "Key replaced. It is used as soon as a program streams to it.",
+          "success",
+        );
       }
       // The key is dropped from the page as soon as it is sent.
       setForm((current) => ({ ...current, streamKey: "" }));
@@ -788,8 +816,8 @@ export default function Broadcasts() {
           {dialog?.kind === "key" ? (
             <p className="text-sm text-text-secondary">
               {dialog.destination.displayName}: the current key ends in {"••••"}
-              {dialog.destination.keyLast4 ?? ""}. A new key applies from the next
-              start; a broadcast already on air keeps the one it started with.
+              {dialog.destination.keyLast4 ?? ""}. A program streaming to it
+              reconnects with the new key by itself; nothing else is interrupted.
             </p>
           ) : null}
           {dialog?.kind === "add" ||
@@ -815,7 +843,7 @@ export default function Broadcasts() {
                 </p>
               ) : (
                 <label className="block text-sm font-medium text-text-primary">
-                  {form.service === "tiktok" ? "Server URL (TikTok gives a new one for each stream)" : "Ingest URL"}
+                  {URL_LABELS[form.service] ?? "Ingest URL"}
                   <Input
                     className="mt-1"
                     value={form.ingestUrl}
@@ -832,6 +860,27 @@ export default function Broadcasts() {
                 </label>
               )}
             </fieldset>
+          ) : null}
+          {dialog?.kind === "key" && dialog.destination.service !== null && !FIXED_INGEST_URLS[form.service] ? (
+            <label className="block text-sm font-medium text-text-primary">
+              {URL_LABELS[form.service] ?? "Ingest URL"}
+              <Input
+                className="mt-1"
+                value={form.ingestUrl}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, ingestUrl: event.target.value }))
+                }
+                placeholder={dialog.destination.ingestUrl ?? "rtmps://ingest.example.com/live"}
+              />
+              <span className="mt-1 block text-xs text-text-secondary">
+                Leave empty to keep {dialog.destination.ingestUrl ?? "the saved address"}.
+              </span>
+              {formErrors?.ingestUrl && form.ingestUrl ? (
+                <span role="alert" className="mt-1 block text-xs text-red-500">
+                  {formErrors.ingestUrl}
+                </span>
+              ) : null}
+            </label>
           ) : null}
           {dialog?.kind === "add" || dialog?.kind === "rename" ? (
             <label className="block text-sm font-medium text-text-primary">

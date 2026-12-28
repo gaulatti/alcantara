@@ -67,20 +67,26 @@ name and entering the stream key; they never type a Secrets Manager name or vers
 (gaulatti/alcantara#376).
 
 - `POST /broadcast/destinations` with
-  `{service: "youtube" | "twitch" | "facebook" | "tiktok" | "custom", name, ingestUrl?, streamKey}`.
+  `{service: "youtube" | "twitch" | "kick" | "facebook" | "tiktok" | "custom", name, ingestUrl?, streamKey}`.
   YouTube, Twitch and Facebook have a fixed address (`rtmps://a.rtmps.youtube.com:443/live2`,
   `rtmps://ingest.global-contribute.live-video.net:443/app`,
   `rtmps://live-api-s.facebook.com:443/rtmp`), and sending `ingestUrl` for them is refused.
+  Kick shows one Stream URL per account in its dashboard, without the application: it is pasted
+  once and `/app` is added when missing.
   TikTok gives each stream its own server URL and key, so both are pasted (and replaced for the
-  next stream); a custom service
+  next stream, in the Key dialog); a custom service
   needs an `rtmp://` or `rtmps://` address with a host and an application path. The name is
   unique within the team (case-insensitive); the id is its slug, made unique with a numeric
   suffix. The backend creates one secret per destination named
   `alcantara/destinations/<team>/<id>` holding the payload the ingest route and Croccante
   read, pins the version Secrets Manager returns, stamps the caller's team and records who
   added it. If the row cannot be saved the secret it just created is deleted.
-- `PUT /broadcast/destinations/:destinationId/key` with `{streamKey}` writes a new version of
-  that secret and re-pins it; a destination whose reference was typed by hand names its
+- `PUT /broadcast/destinations/:destinationId/key` with `{streamKey, ingestUrl?}` writes a new version of
+  that secret and re-pins it. `ingestUrl` replaces the address of a Kick, TikTok or custom destination
+  (refused for a service with a fixed address; without it the saved address stays). Every program that
+  streams to the destination then takes the new address and reconnects that one output (as its
+  Reconnect does), so the new key is on air within one reconcile, about 15 seconds; the answer lists
+  those programs as `appliedTo`. A destination whose reference was typed by hand names its
   `service` (and `ingestUrl`) once, and its key moves under a secret this backend owns. The
   pinned version means a failed write leaves the running destinations untouched.
 - `PUT /broadcast/destinations/:destinationId` renames (`{displayName}`); the secret and key
@@ -119,11 +125,11 @@ saved destination of the caller's team (not retired, and added by service and ke
   chain changes. MCP: `program_list_stream_targets` and `program_set_stream_target`.
 - While the program broadcasts (Broadcast on and a scene on air), the reconciler puts each
   external target in the DISTRIBUTE order within about 15 seconds. Croccante reads the key from
-  Secrets Manager itself and relays the same feed Copacabana gets. Switching a destination on or
-  off while the program broadcasts restarts Croccante's other outputs for that program too: they
-  carry its test pattern for about 25 seconds, then the feed again (seen on `main`, 2026-12-25).
-- The reference names the secret, not a version, so a replaced key is used the next time
-  Croccante starts that output.
+  Secrets Manager itself and relays the same feed Copacabana gets. Any number of destinations (up to
+  20 outputs per program, Copacabana included) run side by side, each on its own connection: switching
+  one on or off, or reconnecting it, leaves the others and Copacabana untouched (croccante `9ec757d`).
+- The reference names the secret, not a version. Replacing a key reconnects that output of every
+  program streaming to it, so Croccante reads the new key at once.
 - IAM: Croccante runs on Helix as `onprem-server-user`, which macondo grants `GetSecretValue`
   and `DescribeSecret` on `alcantara/destinations/*` (`lib/iam/on-premises.ts`).
 - The picture is the program's 16:9 feed. TikTok accepts it but shows it letterboxed; a

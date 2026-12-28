@@ -634,7 +634,7 @@ it("adds, renames, replaces keys, reorders, retires and restores catalog destina
   expect(within(dialog).getByText(/ends in ••••7d6c/)).toBeInTheDocument();
   fireEvent.change(key(), { target: { value: "live_Replaced-0000aaaa" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save key" }));
-  await toast("Key replaced. It applies from the next start.");
+  await toast("Key replaced. It is used as soon as a program streams to it.");
   expect(api.put).toHaveBeenLastCalledWith("/broadcast/destinations/backup/key", {
     streamKey: "live_Replaced-0000aaaa",
   });
@@ -644,7 +644,7 @@ it("adds, renames, replaces keys, reorders, retires and restores catalog destina
   dialog = await screen.findByRole("dialog", { name: "Set key" });
   fireEvent.change(key(), { target: { value: "live_Hand-1234abcd" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save key" }));
-  await toast("Key replaced. It applies from the next start.");
+  await toast("Key replaced. It is used as soon as a program streams to it.");
   expect(api.put).toHaveBeenLastCalledWith("/broadcast/destinations/primary/key", {
     streamKey: "live_Hand-1234abcd",
     service: "youtube",
@@ -804,7 +804,7 @@ it("sends the custom address with a hand-added destination's first key, and refu
     target: { value: "live_First-5566" },
   });
   fireEvent.click(within(keyDialog).getByRole("button", { name: "Save key" }));
-  await toast("Key replaced. It applies from the next start.");
+  await toast("Key replaced. It is used as soon as a program streams to it.");
   expect(api.put).toHaveBeenLastCalledWith("/broadcast/destinations/primary/key", {
     streamKey: "live_First-5566",
     service: "custom",

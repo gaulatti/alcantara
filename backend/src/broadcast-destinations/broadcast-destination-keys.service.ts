@@ -15,6 +15,7 @@ import {
   IngestPayloadError,
   DESTINATION_SERVICES,
   FIXED_INGEST_URLS,
+  completeIngestUrl,
   payloadFromIngestUrl,
 } from './ingest-payload';
 import { forTeam } from '../tenancy/scoped-prisma';
@@ -116,17 +117,21 @@ export class BroadcastDestinationKeysService {
     // A row added by hand has no service yet: replacing its key moves it under a secret this
     // backend owns, so the request names the service as it does when adding.
     const legacy = existing.service === null || existing.ingestUrl === null;
-    if (
-      !legacy &&
-      (body.service !== undefined || body.ingestUrl !== undefined)
-    ) {
+    if (!legacy && body.service !== undefined) {
       throw new BadRequestException(
         'The service of a destination cannot be changed',
       );
     }
     const target = legacy
       ? ingestTarget(body)
-      : { service: existing.service, url: existing.ingestUrl as string };
+      : {
+          service: existing.service as string,
+          url: replacedUrl(
+            existing.service as string,
+            existing.ingestUrl as string,
+            body.ingestUrl,
+          ),
+        };
     const { payload, ingestUrl } = payloadFor(target.url, body.streamKey);
     let secretId = existing.secretId;
     let versionId: string;
@@ -170,7 +175,8 @@ export class BroadcastDestinationKeysService {
         }),
       ]);
       this.metrics.recordBroadcastDestination('replace_key', 'succeeded');
-      return catalogRow(updated);
+      const appliedTo = await this.applyToPrograms(existing.id, ingestUrl);
+      return { ...catalogRow(updated), appliedTo };
     } catch {
       if (created) await this.secrets.discard(secretId).catch(() => undefined);
       this.metrics.recordBroadcastDestination('replace_key', 'failed');
@@ -178,6 +184,52 @@ export class BroadcastDestinationKeysService {
         'The destination could not be saved',
       );
     }
+  }
+
+  /**
+   * Hands a replaced key or address to the programs that stream to this destination: each one's output takes the
+   * new address and is reconnected (media-chain.ts, `reconnects`), so Croccante opens it again with the new key
+   * within one reconcile. The program's other outputs are not touched. Returns the programs, for the operator.
+   * A failure here leaves the saved key in place; the program's Reconnect does the same by hand.
+   */
+  private async applyToPrograms(
+    destinationId: string,
+    ingestUrl: string,
+  ): Promise<string[]> {
+    const applied: string[] = [];
+    try {
+      const chains = await this.prisma.mediaChain.findMany({
+        select: { programId: true, externalTargets: true },
+      });
+      for (const chain of chains) {
+        const targets = Array.isArray(chain.externalTargets)
+          ? (chain.externalTargets as unknown as Array<Record<string, unknown>>)
+          : [];
+        if (!targets.some((target) => target?.id === destinationId)) continue;
+        const next = targets.map((target) =>
+          target?.id === destinationId
+            ? {
+                ...target,
+                url: ingestUrl,
+                reconnects:
+                  ((typeof target.reconnects === 'number'
+                    ? target.reconnects
+                    : 0) +
+                    1) %
+                    10000 || 1,
+              }
+            : target,
+        );
+        await this.prisma.mediaChain.update({
+          where: { programId: chain.programId },
+          data: { externalTargets: next as unknown as object[] },
+        });
+        applied.push(chain.programId);
+      }
+    } catch {
+      this.metrics.recordBroadcastDestination('replace_key', 'failed');
+    }
+    return applied;
   }
 
   /**
@@ -235,7 +287,7 @@ function ingestTarget(body: Body): { service: string; url: string } {
   const service = body.service;
   if (typeof service !== 'string' || !SERVICES.has(service)) {
     throw new BadRequestException(
-      'Choose YouTube, Twitch, Facebook, TikTok or a custom RTMP(S) service',
+      'Choose YouTube, Twitch, Kick, Facebook, TikTok or a custom RTMP(S) service',
     );
   }
   const fixed = FIXED_INGEST_URLS[service];
@@ -246,13 +298,30 @@ function ingestTarget(body: Body): { service: string; url: string } {
     return { service, url: fixed };
   }
   if (typeof body.ingestUrl !== 'string' || !body.ingestUrl.trim()) {
-    throw new BadRequestException(
-      service === 'tiktok'
-        ? 'TikTok gives each stream its own server URL: paste it'
-        : 'A custom destination needs an ingest URL',
-    );
+    throw new BadRequestException(NEEDS_URL[service] ?? NEEDS_URL.custom);
   }
-  return { service, url: body.ingestUrl };
+  return { service, url: completeIngestUrl(service, body.ingestUrl) };
+}
+
+const NEEDS_URL: Record<string, string> = {
+  tiktok: 'TikTok gives each stream its own server URL: paste it',
+  kick: 'Paste the Stream URL from your Kick dashboard',
+  custom: 'A custom destination needs an ingest URL',
+};
+
+/**
+ * The address a replaced key goes with. A service with one address for every account keeps it. The others may
+ * send a new one with the key (TikTok does for each stream); without one the saved address stays.
+ */
+function replacedUrl(service: string, current: string, sent: unknown): string {
+  if (sent === undefined) return current;
+  if (FIXED_INGEST_URLS[service]) {
+    throw new BadRequestException('The ingest URL of this service is fixed');
+  }
+  if (typeof sent !== 'string' || !sent.trim()) {
+    throw new BadRequestException(NEEDS_URL[service] ?? NEEDS_URL.custom);
+  }
+  return completeIngestUrl(service, sent);
 }
 
 function payloadFor(url: string, key: unknown) {
