@@ -5,6 +5,7 @@ import {
   type CapabilitiesWire,
   type CondellRole,
   type StreamControlClient,
+  type StreamStatusWire,
   type SecretRefWire,
 } from './stream-control';
 import { planOrders, type ProgramChain } from './order-plan';
@@ -81,6 +82,54 @@ interface Hold {
   /** The endpoint each role was last applied to, for the stop that follows. */
   applied: Partial<Record<CondellRole, string>>;
   blocked: Set<CondellRole>;
+  /** What each service answered to the last order sent to it. */
+  observed: Partial<Record<CondellRole, ChainRoleState>>;
+}
+
+/**
+ * One role of a program's chain as its service last reported it: the answer to the last order (a start, a change
+ * or a renewal), so it is at most one renewal old. `error` is set when that order was refused or did not arrive;
+ * `state` and the outputs are then absent.
+ */
+export interface ChainRoleState {
+  role: CondellRole;
+  endpoint: string;
+  generation: number;
+  observedAt: string;
+  state: string | null;
+  inputConnected: boolean | null;
+  outputs: { id: string; state: string; lastError: string | null }[];
+  error: string | null;
+}
+
+/** The safe fields of a service's status; a holder id, a lease and a publish address are not carried. */
+function observedState(
+  role: CondellRole,
+  endpoint: string,
+  generation: number,
+  at: number,
+  status: StreamStatusWire | null | undefined,
+  error: string | null,
+): ChainRoleState {
+  return {
+    role,
+    endpoint,
+    generation,
+    observedAt: new Date(at).toISOString(),
+    state: typeof status?.state === 'string' ? status.state : null,
+    inputConnected:
+      typeof status?.input_connected === 'boolean'
+        ? status.input_connected
+        : null,
+    outputs: (Array.isArray(status?.outputs) ? status.outputs : []).map(
+      (output) => ({
+        id: String(output.id),
+        state: String(output.state),
+        lastError: output.last_error ? String(output.last_error) : null,
+      }),
+    ),
+    error,
+  };
 }
 
 export function renewalIntervalMs(leaseSeconds: number): number {
@@ -125,6 +174,16 @@ export class CondellReconciler {
   }
 
   /**
+   * A program's chain as its services last reported it, in signal order (render, distribute, deliver). Null when
+   * this process holds no orders for the program: it is not on air, or the reconciler is off.
+   */
+  chainState(programId: string): ChainRoleState[] | null {
+    const hold = this.holds.get(programId);
+    if (!hold) return null;
+    return DOWNSTREAM_FIRST.flatMap((role) => hold.observed[role] ?? []);
+  }
+
+  /**
    * One pass: stops the programs that have left the air, and reconciles those that are on air and either new,
    * changed, or due for renewal.
    */
@@ -160,6 +219,7 @@ export class CondellReconciler {
             nextRenewAt: 0,
             applied: {},
             blocked: new Set(),
+            observed: {},
           };
     this.holds.set(program.programId, hold);
     const { generation } = hold;
@@ -231,10 +291,18 @@ export class CondellReconciler {
       if (!planned) continue;
       if (hold.blocked.has(role)) continue;
       try {
-        await this.options
+        const status = await this.options
           .endpoint(planned.endpoint)
           .apply(planned.order, token);
         hold.applied[role] = planned.endpoint;
+        hold.observed[role] = observedState(
+          role,
+          planned.endpoint,
+          generation,
+          now,
+          status,
+          null,
+        );
         this.options.log.info(
           line({
             event: 'condell.order',
@@ -246,6 +314,14 @@ export class CondellReconciler {
           }),
         );
       } catch (error) {
+        hold.observed[role] = observedState(
+          role,
+          planned.endpoint,
+          generation,
+          now,
+          null,
+          reasonOf(error),
+        );
         if (
           error instanceof CondellError &&
           error.reason === 'stream-claimed'

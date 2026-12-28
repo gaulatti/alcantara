@@ -54,11 +54,22 @@ export interface CapabilitiesWire {
   output_schemes?: string[];
 }
 
+/** One output of a stream as the service reports it. `last_error` never carries a key (the contract). */
+export interface TargetStatusWire {
+  id: string;
+  state: string;
+  last_error?: string;
+}
+
 export interface StreamStatusWire {
   stream_id: string;
   generation: number;
   state: string;
   holder_principal_id?: string;
+  lease_expires_at?: string;
+  input_connected?: boolean;
+  input_since?: string;
+  outputs?: TargetStatusWire[];
 }
 
 /** A refusal from a condell service: the gRPC code name and, when the contract gives one, its reason. */

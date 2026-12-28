@@ -4,6 +4,7 @@ import {
   type CapabilitiesWire,
   type OrderWire,
   type StreamControlClient,
+  type StreamStatusWire,
 } from './stream-control';
 
 /**
@@ -32,6 +33,8 @@ export class FakeCondell {
   readonly probes: string[] = [];
   /** An error an endpoint refuses every Apply or Stop with. */
   readonly refusals = new Map<string, CondellError>();
+  /** Extra status fields an endpoint answers an order with (state, input, outputs). */
+  readonly answers = new Map<string, Partial<StreamStatusWire>>();
   readonly stopRefusals = new Map<string, CondellError>();
 
   constructor(
@@ -60,6 +63,7 @@ export class FakeCondell {
         stream_id: order.stream_id,
         generation: order.generation,
         state: 'ACCEPTED',
+        ...this.answers.get(endpoint),
       });
     },
     stop: (streamId, generation, token) => {
@@ -94,7 +98,8 @@ export const CROCCANTE_INGEST = 'rtmp://croccante.example/ingest';
 export const TEMPLATE_URL = 'https://templates.example/overlay';
 
 /** Fifth Bell's verified template manifest: its entrypoint is Brokaw's page, parameters as the manifest declares them. */
-export const FIFTH_BELL_ENTRYPOINT = 'https://cdn.fifthbell.com/html/program-releases/0.1.90/index.html';
+export const FIFTH_BELL_ENTRYPOINT =
+  'https://cdn.fifthbell.com/html/program-releases/0.1.90/index.html';
 
 export function fifthBellManifest(
   entrypointUrl = FIFTH_BELL_ENTRYPOINT,

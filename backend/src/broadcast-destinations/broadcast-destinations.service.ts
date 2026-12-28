@@ -1,3 +1,8 @@
+import { CondellReconciler } from '../condell/condell-reconciler';
+import {
+  COPACABANA_TARGET_ID,
+  CROCCANTE_TARGET_ID,
+} from '../condell/order-plan';
 import {
   BadGatewayException,
   BadRequestException,
@@ -51,6 +56,7 @@ export class BroadcastDestinationsService {
     private readonly fillers: FillerBindingService,
     private readonly secrets: DestinationSecretsService,
     @Optional() private readonly teams?: ProgramTeamAccess,
+    @Optional() private readonly condell?: CondellReconciler,
   ) {}
 
   /**
@@ -276,6 +282,22 @@ export class BroadcastDestinationsService {
             activeDestinations: confineIds(state.activeDestinations),
             pendingDestinations: confineIds(state.pendingDestinations),
           };
+    // The chain the program is on air through (render, distribute, deliver), as each service answered the last
+    // order: null when no orders are held for it. It does not depend on the lifecycle API read below, which a
+    // renderer that only publishes its order port does not answer. A team sees the chain's own links and its own
+    // destinations among the outputs.
+    const chainIds = new Set([COPACABANA_TARGET_ID, CROCCANTE_TARGET_ID]);
+    const chain =
+      this.condell?.chainState(programId)?.map((role) =>
+        callerTeam === 0
+          ? role
+          : {
+              ...role,
+              outputs: role.outputs.filter(
+                (output) => chainIds.has(output.id) || visible.has(output.id),
+              ),
+            },
+      ) ?? null;
     try {
       const downstream = await this.alana.status(programId);
       await this.reconcileRuntime(programId, downstream, callerTeam);
@@ -284,6 +306,7 @@ export class BroadcastDestinationsService {
         available: true,
         destinations,
         downstream: this.decorateState(confine(downstream), destinations),
+        chain,
       };
     } catch (error) {
       if (!(error instanceof AlanaRequestError)) throw error;
@@ -292,6 +315,7 @@ export class BroadcastDestinationsService {
         available: false,
         destinations,
         downstream: this.decorateState(confine(error.state), destinations),
+        chain,
       };
     }
   }
