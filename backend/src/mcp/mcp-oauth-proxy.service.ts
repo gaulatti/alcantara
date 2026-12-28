@@ -12,6 +12,14 @@ import {
   MCP_PUBLIC_ORIGIN,
   MCP_SHARED_CLIENT_ID,
 } from './mcp.constants';
+import {
+  htmlEscape,
+  renderConsentPage,
+  renderRefusedPage,
+  SIGN_IN_PRODUCT,
+} from './mcp-sign-in-page';
+
+export { htmlEscape };
 
 /**
  * Sign-in for MCP clients whose callback no Cognito list can hold
@@ -236,16 +244,6 @@ export function same(left: string, right: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function htmlEscape(text: string): string {
-  return text.replace(
-    /[&<>"']/g,
-    (c) =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
-        c
-      ] as string,
-  );
-}
-
 /** Whether a taken code may be redeemed now. */
 export function verifies(
   issued: Issued,
@@ -402,7 +400,7 @@ export class McpOAuthProxyService {
         result: 'refused',
         status: 400,
         headers: { 'cache-control': 'no-store' },
-        html: refusedPage(),
+        html: renderRefusedPage(SIGN_IN_PRODUCT),
       };
     const registered = registeredClient(clientId);
     if (
@@ -416,7 +414,7 @@ export class McpOAuthProxyService {
         'redirect_uri was not registered by this client',
       );
     if (!consented && !isLoopbackCallback(redirectUri))
-      return this.consentPage(params, registered?.name);
+      return this.consentPage(params);
     const nonce = randomToken();
     const verifier = randomToken();
     const binding = randomToken();
@@ -452,30 +450,15 @@ export class McpOAuthProxyService {
     };
   }
 
-  private consentPage(params: Params, name: string | undefined): ProxyAnswer {
+  private consentPage(params: Params): ProxyAnswer {
     const nonce = randomToken();
     const mac = consentMac(this.consentKey, nonce, params);
     const callback = new URL(params.redirect_uri);
-    const who = name
-      ? `${htmlEscape(name)} (a name the app chose) at`
-      : 'An app at';
-    const fields = CONSENT_FIELDS.filter((field) => params[field] !== undefined)
-      .map(
-        (field) =>
-          `<input type="hidden" name="${field}" value="${htmlEscape(params[field])}">`,
-      )
-      .join('');
-    const html =
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sign in to Alcántara?</title></head>` +
-      `<body style="font-family:system-ui;max-width:36rem;margin:4rem auto;line-height:1.5">` +
-      `<h1 style="font-size:1.4rem">${who} <b>${htmlEscape(callback.hostname)}</b> wants to use Alcántara as you</h1>` +
-      `<p>If you continue, it receives access to Alcántara with your account at this address:</p>` +
-      `<p style="font-family:ui-monospace,monospace;word-break:break-all;background:#f3f3f3;padding:.6rem">${htmlEscape(callback.toString())}</p>` +
-      `<p>Continue only if you added Alcántara to this app yourself just now.</p>` +
-      `<form method="post" action="/oauth/authorize">${fields}` +
-      `<input type="hidden" name="consent_nonce" value="${nonce}"><input type="hidden" name="consent_mac" value="${mac}">` +
-      `<button type="submit" name="decision" value="continue">Continue</button> ` +
-      `<button type="submit" name="decision" value="cancel">Cancel</button></form></body></html>`;
+    const hidden: [string, string][] = CONSENT_FIELDS.filter(
+      (field) => params[field] !== undefined,
+    ).map((field) => [field, params[field]]);
+    hidden.push(['consent_nonce', nonce], ['consent_mac', mac]);
+    const html = renderConsentPage(SIGN_IN_PRODUCT, callback.hostname, hidden);
     return {
       result: 'consent',
       status: 200,
@@ -671,16 +654,4 @@ export class McpOAuthProxyService {
       };
     }
   }
-}
-
-function refusedPage(): string {
-  return (
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sign-in refused</title></head>` +
-    `<body style="font-family:system-ui;max-width:36rem;margin:4rem auto;line-height:1.5">` +
-    `<h1 style="font-size:1.4rem">This app's sign-in address is not accepted</h1>` +
-    `<p>Alcántara signs MCP clients in only when they return to this computer (127.0.0.1, localhost or [::1]) ` +
-    `or to one of these sites over https: ${ALLOWED_HTTPS_HOSTS.join(', ')}.</p>` +
-    `<p>The app asked to return somewhere else, so nothing was sent to it. Add Alcántara again from a supported client.</p>` +
-    `</body></html>`
-  );
 }

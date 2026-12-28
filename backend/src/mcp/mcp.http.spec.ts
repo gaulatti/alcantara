@@ -980,7 +980,7 @@ describe('MCP endpoint', () => {
     expect(consent.headers['set-cookie']?.[0]).toContain('SameSite=Strict');
     expect(consent.headers.location).toBeUndefined();
     expect(consent.text).toContain(
-      'Fixture plugin (a name the app chose) at <b>chatgpt.com</b>',
+      '<p><strong>chatgpt.com</strong> is asking to use Alcántara as you.</p>',
     );
     const fields = Object.fromEntries(
       [
@@ -1013,7 +1013,7 @@ describe('MCP endpoint', () => {
       `/oauth/authorize?${new URLSearchParams({ ...Object.fromEntries(query), client_id: MCP_SHARED_CLIENT_ID, redirect_uri: 'https://evil.example.test/cb' })}`,
     );
     expect(unlisted.status).toBe(400);
-    expect(unlisted.text).toContain('not accepted');
+    expect(unlisted.text).toContain('did not start this sign-in');
     const callback = await request(server).get(
       '/oauth/callback?state=unknown&code=c',
     );

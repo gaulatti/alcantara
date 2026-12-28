@@ -248,8 +248,10 @@ describe('MCP sign-in through the API (bastille#34)', () => {
       );
       expect(answer.status).toBe(400);
       expect(answer.location).toBeUndefined();
-      expect(answer.html).toContain('not accepted');
-      expect(answer.html).toContain('chatgpt.com');
+      expect(answer.html).toContain(
+        '<title>Sign-in refused · Alcántara</title>',
+      );
+      expect(answer.html).toContain('did not start this sign-in');
     }
   });
 
@@ -258,10 +260,11 @@ describe('MCP sign-in through the API (bastille#34)', () => {
     const callback = 'https://chatgpt.com/connector/oauth/attacker42';
     const clientId = proxiedClientId([callback], 'Notes <b>Helper</b>')!;
     const page = service.authorize(authorizeParams(clientId, callback));
-    expect(page.html).toContain('<b>chatgpt.com</b>');
-    expect(page.html).toContain('connector/oauth/attacker42');
     expect(page.html).toContain(
-      'Notes &lt;b&gt;Helper&lt;/b&gt; (a name the app chose)',
+      '<title>Connect chatgpt.com to Alcántara · Alcántara</title>',
+    );
+    expect(page.html).toContain(
+      '<p><strong>chatgpt.com</strong> is asking to use Alcántara as you.</p>',
     );
     const { form, cookie } = consentForm(page);
     expect(
@@ -297,10 +300,10 @@ describe('MCP sign-in through the API (bastille#34)', () => {
     const back = new URL(cancelled.location!);
     expect(back.searchParams.get('error')).toBe('access_denied');
     expect(back.searchParams.get('state')).toBe('fictional-client-state');
-    // An anonymous registration names nobody.
+    // An anonymous registration gets the same consent page.
     expect(
       service.authorize(authorizeParams(MCP_SHARED_CLIENT_ID, callback)).html,
-    ).toContain('An app at');
+    ).toContain('<strong>chatgpt.com</strong> is asking to use');
   });
 
   it('refuses requests without code, state or S256, and callbacks the client did not register', () => {
