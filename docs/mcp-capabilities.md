@@ -895,7 +895,7 @@ Clock names, proposed cues and the reason an hour cannot be filled are user text
 | `scene_create` | `alcantara:scene:manage` | W | Creates a scene on a layout. |
 | `scene_draw_modo_italiano_bracket` | `alcantara:scene:operate` | A | Starts the animated draw that fills the next open opening slot of the scene bracket from its random song pool. |
 | `scene_open_modo_italiano_bracket_voting` | `alcantara:scene:operate` | A | Opens voting for one match of the scene bracket (both songs set, no winner yet). |
-| `scene_update` | `alcantara:scene:manage` | W | Changes the name, layout, chyron text, metadata or external source of a scene; only the fields given change. |
+| `scene_update` | `alcantara:scene:manage` | W | Changes the name, layout, chyron text, metadata or external source of a scene; only the fields given change. `metadata` replaces the whole object; `metadata_merge` changes only the keys given. |
 | `scene_update_chyron` | `alcantara:scene:operate` | A | Sets the chyron (lower-third) text of a scene; where the scene is on air, viewers see it at once. |
 | `scene_vote_modo_italiano_bracket` | `alcantara:scene:operate` | A | Records one registered voter's vote (a song of the match, or null to withdraw it) in the scene bracket; a majority decides the match. |
 | `song_create` | `alcantara:song:manage` | W | Adds a song to the catalog (artist or title, and an audio address) and creates its media asset; an intro Instant may be set for a program (default main). With no title, an artist of the form "Artist - Title" (one " - ") is stored as both. |
