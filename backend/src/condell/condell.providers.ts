@@ -33,7 +33,7 @@ export const PUBLISH_PAT_SECRET_ID = 'alcantara/condell/publish-pat';
 export const PUBLISH_PAT_FIELD = 'token';
 
 /** How often the scheduler runs a pass. A pass re-applies only the orders that are new, changed or due. */
-export const RECONCILER_TICK_MS = 15_000;
+export const RECONCILER_TICK_MS = 5_000;
 /** How long a read secret is kept before it is read again (a rotated PAT is picked up within this). */
 export const SECRET_CACHE_MS = 5 * 60 * 1000;
 

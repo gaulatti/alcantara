@@ -240,13 +240,15 @@ describe('CondellReconciler (alcantara#946-3, #946-4)', () => {
     );
   });
 
-  it('renews every leaseSeconds/3 under the same generation', async () => {
+  it('renews every leaseSeconds/3, ten seconds apart at most, under the same generation', async () => {
     const { clock, fake, reconciler } = build();
     await reconciler.runDue();
     const generation = fake.applied[0].order.generation;
-    expect(renewalIntervalMs(90)).toBe(30_000);
+    expect(renewalIntervalMs(90)).toBe(10_000);
+    expect(renewalIntervalMs(30)).toBe(10_000);
+    expect(renewalIntervalMs(15)).toBe(5_000);
 
-    clock.advance(29_999);
+    clock.advance(9_999);
     await reconciler.runDue();
     expect(fake.applied).toHaveLength(3);
 

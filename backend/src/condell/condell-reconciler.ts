@@ -12,7 +12,7 @@ import { planOrders, type ProgramChain } from './order-plan';
 
 /**
  * alcantara#946-3: the desired-state reconciler. For each on-air program it derives the Deliver, Distribute and
- * Render orders from the program's media chain, applies them (upstream first), renews them every leaseSeconds/3,
+ * Render orders from the program's media chain, applies them (upstream first), renews them every leaseSeconds/3 (ten seconds apart at most),
  * raises the generation on any change and on every start, and on stop deletes them downstream-first (render,
  * distribute, deliver). A `stream-claimed` refusal blocks that role, raises a blocking alert, and is never retried
  * under another principal. The service keeps no durable state: after a restart the holds are rebuilt and the orders
@@ -144,8 +144,19 @@ function observedState(
   };
 }
 
+/** The longest an order waits for its renewal, whatever its lease. */
+export const RENEWAL_CEILING_MS = 10_000;
+
+/**
+ * How often an order is renewed: a third of its lease, and never more than ten seconds apart.
+ *
+ * The ceiling is for a promotion. A service's new copy starts with no orders and learns them from the next
+ * renewal, so that wait is time off the air: on 2026-12-27 Croccante's new copy waited 8 s for modoitaliano.tv
+ * and 38 s for fifthbell with a 90 s lease renewed every 30 s. The lease itself stays long, so a short Alcántara
+ * outage still ends no stream.
+ */
 export function renewalIntervalMs(leaseSeconds: number): number {
-  return Math.floor((leaseSeconds * 1000) / 3);
+  return Math.min(RENEWAL_CEILING_MS, Math.floor((leaseSeconds * 1000) / 3));
 }
 
 function fingerprintOf(program: ProgramChain): string {
