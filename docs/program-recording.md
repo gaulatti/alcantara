@@ -22,7 +22,7 @@ the same for both.
 (`MediaChain.recordingId`), and sends the Distribute order again with the label `recording.id` set to that id.
 The program must be on air: a start off air is refused (`not-on-air`).
 
-If the recording that is wanted has failed (Croccante answers `FAILED`), a start replaces it: the label changes to a
+If the recording that is wanted has failed (Croccante answers `FAILED` or `EXPIRED`), a start replaces it: the label changes to a
 new id, which closes the failed recording and opens another.
 
 **Stop.** Alcántara clears the stored id and sends the Distribute order again without the label. Croccante then
@@ -43,14 +43,14 @@ cleared. The recording does not start again by itself the next time the program 
 **State.** Read from the `recording` entry among the outputs Croccante answers the Distribute order with (the same
 answers `chain` shows in the broadcast state), and from the list of recorded parts:
 
-| Console state | Meaning                                                                                                                                         |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `idle`        | Nothing is wanted and nothing was recorded.                                                                                                     |
-| `requested`   | The label is set. Croccante answered `ACCEPTED` (armed, no media yet), or has not answered yet.                                                 |
-| `active`      | Croccante answered `LIVE`, or lists a part of this recording as `recording`.                                                                    |
-| `failed`      | Croccante answered `FAILED`. `error` is its error code when it is one the console knows, else `unknown`. Also: the last recording left no file. |
-| `finalizing`  | Nothing is wanted and the newest recording still has a part being written or closed.                                                            |
-| `complete`    | Nothing is wanted and the newest recording has at least one file.                                                                               |
+| Console state | Meaning                                                                                                                                                                    |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `idle`        | Nothing is wanted and nothing was recorded.                                                                                                                                |
+| `requested`   | The label is set. Croccante answered `ACCEPTED` (armed, no media yet), or has not answered yet.                                                                            |
+| `active`      | Croccante answered `LIVE`, or lists a part of this recording as `recording`.                                                                                               |
+| `failed`      | Croccante answered `FAILED` or `EXPIRED`. For `FAILED`, `error` is its error code when it is one the console knows, else `unknown`. Also: the last recording left no file. |
+| `finalizing`  | Nothing is wanted and the newest recording still has a part being written or closed.                                                                                       |
+| `complete`    | Nothing is wanted and the newest recording has at least one file.                                                                                                          |
 
 The order's answer is as old as the last renewal (a third of the lease, 30 seconds by default), so `requested` can
 show for up to that long after media arrives unless a part is already listed.
@@ -58,8 +58,7 @@ show for up to that long after media arrives unless a part is already listed.
 **Recorded parts.** The status also carries `recordingId` (the recording wanted now, or `null`) and `recordings`:
 the parts Croccante lists for the program's stream, newest first. Each has `id` (Croccante's id of the part),
 `recordingId` (the label it was recorded under), `state` (`recording`, `finalizing`, `complete`, `partial`,
-`failed`), `startedAt`, `endedAt`, `bytes`, `durationSeconds`, `sha256` and `downloadable`. One recording has more
-than one part when Croccante was deployed while it was open. Parts are kept by Croccante (50 GiB, 7 days) and can be
+`failed`), `startedAt`, `endedAt`, `bytes`, `durationSeconds`, `sha256` and `downloadable`. One recording normally has several parts: Croccante starts a new one every hour, after the stream's source returns, and after a deploy or a takeover. They are all listed, each with its own download. Parts are kept by Croccante (50 GiB, 7 days) and can be
 listed and downloaded after the program has left the air.
 
 **Download.** `POST /program/{programId}/recording/download-ticket` issues the ticket as before.
@@ -68,15 +67,21 @@ listed and downloaded after the program has left the air.
 (`bytes=N-`, `bytes=N-M`, `bytes=-N`): Alcántara asks Croccante to read from that byte. The file is passed on chunk by
 chunk as the browser takes it; it is never held in memory. A part with no file yet answers 404, a range past the end 416. The console lists the parts under the recording status, each with a **Download .ts** button.
 
+**Busy and refused downloads.** Croccante sends at most two downloads at once. A download it is too busy to start is
+tried three times, 0.7 seconds apart, and then answers 503 `recorder-busy`. An offset Croccante says is outside the
+file answers 416.
+
 **Unavailable.** When the recorder cannot be used, the routes answer 503 with
 `{"error":"RECORDING_UNAVAILABLE","reason":…,"message":…}`:
 
-| `reason`                   | `message`                                                       |
-| -------------------------- | --------------------------------------------------------------- |
-| `recorder-not-implemented` | Croccante does not have a recorder yet.                         |
-| `recorder-not-reported`    | Croccante took the order but did not report a recording for it. |
-| `recorder-unreachable`     | The recorder in Croccante could not be reached.                 |
-| `token-unavailable`        | The service credential could not be read.                       |
+| `reason`                   | `message`                                                               |
+| -------------------------- | ----------------------------------------------------------------------- |
+| `recorder-not-implemented` | Croccante does not have a recorder yet.                                 |
+| `recorder-not-reported`    | Croccante took the order but did not report a recording for it.         |
+| `recorder-busy`            | Croccante is sending other recordings right now. Try again in a moment. |
+| `recorder-refused`         | Croccante refused to give the recordings of this program.               |
+| `recorder-unreachable`     | The recorder in Croccante could not be reached.                         |
+| `token-unavailable`        | The service credential could not be read.                               |
 
 A Croccante that answered `UNIMPLEMENTED` is not asked again for a minute. A stop still works while the recorder
 is unavailable (the stop route, and `recording_stop` over MCP): it takes the label off the order.

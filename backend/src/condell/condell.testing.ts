@@ -58,6 +58,8 @@ export class FakeCondell {
   readonly files = new Map<string, Buffer>();
   /** An error an endpoint refuses ListRecordings and ReadRecording with. */
   readonly recordingRefusals = new Map<string, CondellError>();
+  /** Errors the next ReadRecording calls are refused with, one each, before any is served. */
+  readonly readRefusals: CondellError[] = [];
   readonly listed: { endpoint: string; streamId: string; token: string }[] = [];
   readonly reads: {
     endpoint: string;
@@ -159,7 +161,7 @@ export class FakeCondell {
   ): AsyncGenerator<ReadRecordingChunkWire> {
     // A network hop: nothing is answered in the caller's own turn.
     await Promise.resolve();
-    const refusal = this.recorderRefusal(endpoint);
+    const refusal = this.readRefusals.shift() ?? this.recorderRefusal(endpoint);
     if (refusal) throw refusal;
     const file = this.files.get(recordingId);
     if (!file) throw new CondellError('NOT_FOUND', null);

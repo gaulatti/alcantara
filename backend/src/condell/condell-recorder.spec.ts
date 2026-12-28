@@ -2,6 +2,7 @@ import { CapabilityDetector } from './capability-detector';
 import { CondellReconciler } from './condell-reconciler';
 import {
   CondellRecorder,
+  READ_BUSY_WAIT_MS,
   RECORDER_ABSENT_TTL_MS,
   RecorderRejectedError,
   RecorderUnavailableError,
@@ -258,6 +259,41 @@ describe('CondellRecorder (croccante#68)', () => {
       expect(row.recordingId).toBe(second.recordingId);
       expect(second.state).toBe('requested');
       expect(distributeOrders().slice(-1)).toEqual([second.recordingId]);
+    });
+
+    it('reads an EXPIRED recording as over, and lists every part of one recording under it', async () => {
+      const { clock, fake, reconciler, recorder, target } = build();
+      await reconciler.runDue();
+      const { recordingId } = await recorder.start(PROGRAM, await target());
+      // One label, several parts: a new part every hour, after a deploy, after the bus returns.
+      fake.recordings.set(CROCCANTE, [
+        part('h3', 'recording', recordingId!, 100),
+        part('h2', 'complete', recordingId!, 200),
+        part('h1', 'complete', recordingId!, 300),
+      ]);
+      const live = await recorder.status(PROGRAM, await target());
+      expect(live).toMatchObject({
+        state: 'active',
+        segmentCount: 3,
+        bytes: 600,
+      });
+      expect(
+        live.recordings.map((entry) => [entry.id, entry.downloadable]),
+      ).toEqual([
+        ['h3', false],
+        ['h2', true],
+        ['h1', true],
+      ]);
+
+      fake.recordingOutput.set(CROCCANTE, { state: 'EXPIRED' });
+      clock.advance(30_000);
+      await reconciler.runDue();
+      await expect(
+        recorder.status(PROGRAM, await target()),
+      ).resolves.toMatchObject({ state: 'failed', error: 'unknown' });
+      fake.recordingOutput.delete(CROCCANTE);
+      const next = await recorder.start(PROGRAM, await target());
+      expect(next.recordingId).not.toBe(recordingId);
     });
 
     it('stops by taking the label off, and reports the closing recording, then the complete one', async () => {
@@ -609,6 +645,67 @@ describe('CondellRecorder (croccante#68)', () => {
       await new Promise((resolve) => setImmediate(resolve));
       expect(fake.reads[0].chunks).toBeLessThanOrEqual(3);
       expect(fake.reads[0].cancelled).toBe(true);
+    });
+
+    it('tries again when Croccante is busy with other downloads, then says so', async () => {
+      const built = withFile();
+      const waits: number[] = [];
+      const recorder = new CondellRecorder({
+        enabled: true,
+        store: {
+          read: () =>
+            Promise.resolve({ distributeUrl: CROCCANTE, recordingId: null }),
+          write: () => Promise.resolve(),
+        },
+        detector: new CapabilityDetector(built.fake.probe, built.clock.now),
+        endpoint: built.fake.endpoint,
+        tokens: built.tokens,
+        reconciler: built.reconciler,
+        now: built.clock.now,
+        sleep: (ms) => {
+          waits.push(ms);
+          return Promise.resolve();
+        },
+      });
+      const busy = () => new CondellError('RESOURCE_EXHAUSTED', null);
+      built.fake.readRefusals.push(busy(), busy());
+      const file = await recorder.open(await built.target(), 'p1', undefined);
+      expect(file.status).toBe(200);
+      expect((await drain(file.body!)).equals(FILE)).toBe(true);
+      expect(waits).toEqual([READ_BUSY_WAIT_MS, READ_BUSY_WAIT_MS]);
+
+      built.fake.readRefusals.push(busy(), busy(), busy());
+      const refusal = new RecorderUnavailableError('recorder-busy');
+      expect(refusal.message).toBe(
+        'Croccante is sending other recordings right now. Try again in a moment.',
+      );
+      await expect(
+        recorder.open(await built.target(), 'p1', undefined),
+      ).rejects.toEqual(refusal);
+      expect(built.fake.readRefusals).toEqual([]);
+    });
+
+    it('answers 416 when Croccante says the offset is outside the file, and says when it refuses the stream', async () => {
+      const { fake, recorder, target } = withFile();
+      fake.readRefusals.push(new CondellError('INVALID_ARGUMENT', null));
+      await expect(
+        recorder.open(await target(), 'p1', 'bytes=900-'),
+      ).resolves.toMatchObject({
+        status: 416,
+        body: null,
+        headers: { 'content-range': 'bytes */1000' },
+      });
+      fake.readRefusals.push(new CondellError('PERMISSION_DENIED', null));
+      await expect(
+        recorder.open(await target(), 'p1', undefined),
+      ).rejects.toEqual(new RecorderUnavailableError('recorder-refused'));
+      fake.recordingRefusals.set(
+        CROCCANTE,
+        new CondellError('PERMISSION_DENIED', null),
+      );
+      await expect(recorder.list(await target())).rejects.toEqual(
+        new RecorderUnavailableError('recorder-refused'),
+      );
     });
 
     it('fails the answer when Croccante sends fewer bytes than the part has', async () => {

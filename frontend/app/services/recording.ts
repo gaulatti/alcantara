@@ -28,6 +28,10 @@ const messages: Record<string, string> = {
   "recorder-not-implemented": "Croccante does not have a recorder yet.",
   "recorder-not-reported":
     "Croccante took the order but did not report a recording for it.",
+  "recorder-busy":
+    "Croccante is sending other recordings right now. Try again in a moment.",
+  "recorder-refused":
+    "Croccante refused to give the recordings of this program.",
   "recorder-unreachable": "The recorder in Croccante could not be reached.",
   "token-unavailable": "The service credential could not be read.",
 };

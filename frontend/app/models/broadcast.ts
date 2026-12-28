@@ -63,7 +63,7 @@ export interface TapeStatus {
   };
 }
 
-/** One recorded part of a program recorded by Croccante (a recording has several when Croccante was deployed during it). */
+/** One recorded part of a program recorded by Croccante (a recording normally has several: one an hour, and one more after a deploy). */
 export interface RecordingPart {
   id: string;
   recordingId: string;

@@ -30,6 +30,8 @@ import {
 export type RecorderUnavailableReason =
   | 'recorder-not-implemented'
   | 'recorder-not-reported'
+  | 'recorder-busy'
+  | 'recorder-refused'
   | 'recorder-unreachable'
   | 'token-unavailable';
 
@@ -40,6 +42,10 @@ export const RECORDER_UNAVAILABLE_TEXT: Record<
   'recorder-not-implemented': 'Croccante does not have a recorder yet.',
   'recorder-not-reported':
     'Croccante took the order but did not report a recording for it.',
+  'recorder-busy':
+    'Croccante is sending other recordings right now. Try again in a moment.',
+  'recorder-refused':
+    'Croccante refused to give the recordings of this program.',
   'recorder-unreachable': 'The recorder in Croccante could not be reached.',
   'token-unavailable': 'The service credential could not be read.',
 };
@@ -73,7 +79,7 @@ export const RECORDING_PART_STATES = [
 ] as const;
 export type RecordingPartState = (typeof RECORDING_PART_STATES)[number];
 
-/** One recorded part, as listed to an operator. A recording has more than one when Croccante was deployed during it. */
+/** One recorded part, as listed to an operator. A recording normally has several (one an hour, more after a deploy). */
 export interface RecordingPart {
   /** Croccante's id of the part: what a download names. */
   id: string;
@@ -133,6 +139,8 @@ export interface CondellRecorderOptions {
   now: () => number;
   /** A new `recording.id`; the default is `rec-<UTC time>-<6 hex>`. */
   newId?: (now: number) => string;
+  /** The wait between tries of a download Croccante is too busy to start; a test passes its own. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 const partStates = new Set<string>(RECORDING_PART_STATES);
@@ -231,6 +239,13 @@ export function byteRange(
  */
 export const RECORDER_ABSENT_TTL_MS = 60_000;
 
+/** Croccante sends at most two downloads at once (RESOURCE_EXHAUSTED): a download is tried this often, this far apart. */
+export const READ_BUSY_TRIES = 3;
+export const READ_BUSY_WAIT_MS = 700;
+
+/** The recording output states that mean the wanted recording is over without being asked to stop. */
+const ENDED_OUTPUT_STATES = new Set(['FAILED', 'EXPIRED']);
+
 export class CondellRecorder {
   private readonly absentUntil = new Map<string, number>();
 
@@ -321,7 +336,9 @@ export class CondellRecorder {
       // The label is on the order and Croccante says nothing of a recording: it has no recorder for this stream.
       if (applied === wanted && !output)
         throw new RecorderUnavailableError('recorder-not-reported');
-      const failed = applied === wanted && output?.state === 'FAILED';
+      // ACCEPTED is armed (media is a few seconds away), never a failure. FAILED and EXPIRED are.
+      const failed =
+        applied === wanted && ENDED_OUTPUT_STATES.has(output?.state ?? '');
       // The order's status is as old as the last renewal; a part listed as recording is newer.
       const live =
         applied === wanted &&
@@ -338,7 +355,11 @@ export class CondellRecorder {
         durationSeconds: sum(mine, 'durationSeconds'),
         finalizationState: 'not-requested',
         finalBytes: 0,
-        error: failed ? failureReason(output?.lastError) : null,
+        error: failed
+          ? output?.state === 'FAILED'
+            ? failureReason(output.lastError)
+            : 'unknown'
+          : null,
       };
     }
     // No recording is wanted: the newest recording listed is the last one, being closed or already closed.
@@ -397,7 +418,7 @@ export class CondellRecorder {
    * Starts a recording: asks Croccante for its recordings first (a Croccante without a recorder is refused here,
    * before the order is touched), stores a new id as the wanted recording, and has the reconciler send the
    * Distribute order with the label. A wanted recording that Croccante reports as FAILED is replaced by the new
-   * one: the label changes, which closes the failed recording and opens another.
+   * one (so is an EXPIRED one): the label changes, which closes the failed recording and opens another.
    */
   async start(
     programId: string,
@@ -405,7 +426,8 @@ export class CondellRecorder {
   ): Promise<CondellRecordingStatus> {
     const applied = this.options.reconciler.appliedRecording(programId);
     const failed =
-      applied === target.wanted && this.output(programId)?.state === 'FAILED';
+      applied === target.wanted &&
+      ENDED_OUTPUT_STATES.has(this.output(programId)?.state ?? '');
     if (target.wanted && !failed)
       throw new RecorderRejectedError('already-active');
     if (applied === undefined) throw new RecorderRejectedError('not-on-air');
@@ -481,33 +503,47 @@ export class CondellRecorder {
     const part = partId ? parts.find((entry) => entry.id === partId) : parts[0];
     if (!part) return missing;
     const span = byteRange(range, part.bytes);
-    if (!span)
-      return {
-        ...missing,
-        status: 416,
-        headers: { 'content-range': `bytes */${part.bytes}` },
-      };
+    const unsatisfiable: RecordingFile = {
+      ...missing,
+      status: 416,
+      headers: { 'content-range': `bytes */${part.bytes}` },
+    };
+    if (!span) return unsatisfiable;
     const token = await this.token();
-    const controller = new AbortController();
-    const chunks = this.options
-      .endpoint(target.endpoint)
-      .readRecording(
-        target.streamId,
-        part.id,
-        span.start,
-        token,
-        controller.signal,
-      )
-      [Symbol.asyncIterator]();
+    const sleep =
+      this.options.sleep ??
+      ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+    let controller = new AbortController();
+    let chunks: AsyncIterator<ReadRecordingChunkWire>;
     let first: IteratorResult<ReadRecordingChunkWire>;
-    try {
-      // The first chunk is read before the answer starts, so a refusal is an HTTP status and not a cut download.
-      first = await chunks.next();
-    } catch (error) {
-      if (error instanceof CondellError && error.code === 'NOT_FOUND')
-        return missing;
-      throw unavailable(error);
+    for (let attempt = 1; ; attempt += 1) {
+      controller = new AbortController();
+      chunks = this.options
+        .endpoint(target.endpoint)
+        .readRecording(
+          target.streamId,
+          part.id,
+          span.start,
+          token,
+          controller.signal,
+        )
+        [Symbol.asyncIterator]();
+      try {
+        // The first chunk is read before the answer starts, so a refusal is an HTTP status and not a cut download.
+        first = await chunks.next();
+        break;
+      } catch (error) {
+        const code = error instanceof CondellError ? error.code : '';
+        if (code === 'NOT_FOUND') return missing;
+        // The file is shorter than the list said: the offset is outside it.
+        if (code === 'INVALID_ARGUMENT') return unsatisfiable;
+        if (code !== 'RESOURCE_EXHAUSTED') throw unavailable(error);
+        if (attempt >= READ_BUSY_TRIES)
+          throw new RecorderUnavailableError('recorder-busy');
+        await sleep(READ_BUSY_WAIT_MS);
+      }
     }
+    const call = controller;
     const length = span.end - span.start + 1;
     const name = [target.streamId, part.recordingId, part.id]
       .filter((piece) => piece.length > 0)
@@ -528,7 +564,7 @@ export class CondellRecorder {
       body: Readable.from(bounded(first, chunks, length), {
         objectMode: false,
       }),
-      abort: () => controller.abort(),
+      abort: () => call.abort(),
     };
   }
 }
@@ -561,10 +597,15 @@ async function* bounded(
 
 function unavailable(error: unknown): RecorderUnavailableError {
   if (error instanceof RecorderUnavailableError) return error;
+  const code = error instanceof CondellError ? error.code : '';
   return new RecorderUnavailableError(
-    error instanceof CondellError && error.code === 'UNIMPLEMENTED'
+    code === 'UNIMPLEMENTED'
       ? 'recorder-not-implemented'
-      : 'recorder-unreachable',
+      : code === 'PERMISSION_DENIED'
+        ? 'recorder-refused'
+        : code === 'RESOURCE_EXHAUSTED'
+          ? 'recorder-busy'
+          : 'recorder-unreachable',
   );
 }
 
