@@ -5,6 +5,7 @@
   "scripts": {
     "build": "react-router build",
     "dev": "react-router dev",
+    "postinstall": "react-router typegen",
     "start": "node serve.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
