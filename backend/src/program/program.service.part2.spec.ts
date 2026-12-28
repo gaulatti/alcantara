@@ -256,6 +256,91 @@ describe('ProgramService part 2 (program lifecycle, audio, scene instants)', () 
       });
     });
 
+    it('reloads the page on air for a new version at the same page address, and only then', async () => {
+      const { service, put } = build();
+      const reload = jest
+        .spyOn(service, 'requestProgramReload')
+        .mockResolvedValue({ ok: true, programId: 'a', triggeredAt: '' });
+      const manifest = (entrypointUrl: string, bundleVersion: string) => ({
+        kind: 'alcantara.program-template',
+        contractVersion: 2,
+        entrypointUrl,
+        bundleVersion,
+        capabilities: ['audio.playback'],
+        control: { signals: ['program_state_snapshot'] },
+      });
+      const register = (entrypointUrl: string, bundleVersion: string) =>
+        service.renameProgram('a', 'a', undefined, {
+          templateUrl: 'https://cdn.test/manifest.json',
+          templateManifest: manifest(entrypointUrl, bundleVersion),
+          templateVerifiedAt: new Date(),
+        } as never);
+      const stable = 'https://cdn.test/html/program.html';
+
+      put('a', { templateManifest: manifest(stable, '1.0.0') });
+      await register(stable, '1.0.1');
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(reload).toHaveBeenCalledWith('a');
+
+      // The same version again changes nothing on air.
+      await register(stable, '1.0.0');
+      expect(reload).toHaveBeenCalledTimes(1);
+
+      // Another address is a new render order: the renderer restarts by itself.
+      await register('https://cdn.test/html/releases/2/index.html', '2.0.0');
+      expect(reload).toHaveBeenCalledTimes(1);
+
+      // Clearing the template, or changing only the type, reloads nothing.
+      await service.renameProgram('a', 'a', undefined, null);
+      await service.renameProgram('a', 'a', 'both');
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('says what a template would do to the renderer', async () => {
+      const { service, put } = build();
+      const manifest = (entrypointUrl: string, bundleVersion: string) => ({
+        kind: 'alcantara.program-template',
+        contractVersion: 2,
+        entrypointUrl,
+        bundleVersion,
+        capabilities: ['audio.playback'],
+        control: { signals: ['program_state_snapshot'] },
+      });
+      const registration = (entrypointUrl: string, bundleVersion: string) =>
+        ({
+          templateManifest: manifest(entrypointUrl, bundleVersion),
+        }) as never;
+      put('a', { templateManifest: manifest('https://cdn.test/p.html', '1') });
+      put('plain');
+      expect(
+        await service.templateChangeEffect(
+          'a',
+          registration('https://cdn.test/p.html', '2'),
+        ),
+      ).toBe('reload');
+      expect(
+        await service.templateChangeEffect(
+          'a',
+          registration('https://cdn.test/p.html', '1'),
+        ),
+      ).toBe('none');
+      expect(
+        await service.templateChangeEffect(
+          'a',
+          registration('https://cdn.test/v2/index.html', '2'),
+        ),
+      ).toBe('restart');
+      expect(await service.templateChangeEffect('a', null)).toBe('restart');
+      expect(await service.templateChangeEffect('plain', null)).toBe('none');
+      expect(
+        await service.templateChangeEffect(
+          'plain',
+          registration('https://cdn.test/p.html', '1'),
+        ),
+      ).toBe('restart');
+      expect(await service.templateChangeEffect('missing', null)).toBe('none');
+    });
+
     it('applies a null template (clearing) when explicitly passed', async () => {
       const { service, prisma, put } = build();
       put('a');
