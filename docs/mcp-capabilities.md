@@ -798,7 +798,7 @@ Clock names, proposed cues and the reason an hour cannot be filled are user text
 
 | Capability | Permission | Tier | What it does |
 |---|---|---|---|
-| `destination_get_program_state` | `broadcast.view` | R | Reads the television broadcast state of a program: its selectable destinations and what the executor reports (requested and actual state, transition, readiness, active and pending destinations). |
+| `destination_get_program_state` | `broadcast.view` | R | Reads the television broadcast state of a program: its selectable destinations and what the executor reports (requested and actual state, transition, readiness, active and pending destinations), and `chain`: the state the renderer, the distributor and the deliverer each reported to the last order, with each output's state and last error. |
 | `destination_list_catalog` | `broadcast.manage` | R | Lists the full destination catalog with the Secrets Manager reference (not the key) each destination streams with, and its retirement and update times. |
 | `destination_list_destinations` | `broadcast.view` | R | Lists the broadcast destinations an operator may select (id, display name, position, retired), in catalog order. |
 | `destination_reload` | `broadcast.operate` | A | Loads a destination selection into the stopped television executor of a program without going live. |

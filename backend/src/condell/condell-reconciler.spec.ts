@@ -123,6 +123,91 @@ describe('CondellReconciler (alcantara#946-3, #946-4)', () => {
     },
   );
 
+  it('keeps what each service answered to its last order, in signal order, with safe fields only', async () => {
+    const { clock, fake, reconciler } = build();
+    expect(reconciler.chainState('modoitaliano.tv')).toBeNull();
+    fake.answers.set(TV_ENDPOINTS.alana, {
+      state: 'LIVE',
+      holder_principal_id: 'principal-1',
+      lease_expires_at: '2026-12-28T03:00:00Z',
+      outputs: [{ id: 'croccante', state: 'LIVE' }],
+    });
+    fake.answers.set(TV_ENDPOINTS.croccante, {
+      state: 'LIVE',
+      input_connected: true,
+      outputs: [
+        { id: 'copacabana', state: 'LIVE', last_error: '' },
+        { id: 'youtube', state: 'FAILED', last_error: 'connection refused' },
+      ],
+    });
+    fake.answers.set(TV_ENDPOINTS.copacabana, {
+      state: 'WAITING_FOR_SIGNAL',
+      input_connected: false,
+      outputs: 'none' as never,
+    });
+    await reconciler.runDue();
+    const programId = 'modoitaliano.tv';
+    const at = new Date(clock.now()).toISOString();
+    expect(reconciler.chainState(programId)).toEqual([
+      {
+        role: 'RENDER',
+        endpoint: TV_ENDPOINTS.alana,
+        generation: clock.now(),
+        observedAt: at,
+        state: 'LIVE',
+        inputConnected: null,
+        outputs: [{ id: 'croccante', state: 'LIVE', lastError: null }],
+        error: null,
+      },
+      {
+        role: 'DISTRIBUTE',
+        endpoint: TV_ENDPOINTS.croccante,
+        generation: clock.now(),
+        observedAt: at,
+        state: 'LIVE',
+        inputConnected: true,
+        outputs: [
+          { id: 'copacabana', state: 'LIVE', lastError: null },
+          { id: 'youtube', state: 'FAILED', lastError: 'connection refused' },
+        ],
+        error: null,
+      },
+      {
+        role: 'DELIVER',
+        endpoint: TV_ENDPOINTS.copacabana,
+        generation: clock.now(),
+        observedAt: at,
+        state: 'WAITING_FOR_SIGNAL',
+        inputConnected: false,
+        outputs: [],
+        error: null,
+      },
+    ]);
+  });
+
+  it("reports a refused or unanswered order as that role's error, and forgets the chain off air", async () => {
+    const { fake, state, reconciler } = build();
+    fake.refusals.set(
+      TV_ENDPOINTS.alana,
+      new CondellError('RESOURCE_EXHAUSTED', 'capacity'),
+    );
+    fake.refusals.set(
+      TV_ENDPOINTS.croccante,
+      new Error('socket closed') as never,
+    );
+    fake.answers.set(TV_ENDPOINTS.copacabana, { state: undefined as never });
+    await reconciler.runDue();
+    const chain = reconciler.chainState('modoitaliano.tv')!;
+    expect(chain.map((role) => [role.role, role.state, role.error])).toEqual([
+      ['RENDER', null, 'capacity'],
+      ['DISTRIBUTE', null, 'error'],
+      ['DELIVER', null, null],
+    ]);
+    state.programs = [];
+    await reconciler.runDue();
+    expect(reconciler.chainState('modoitaliano.tv')).toBeNull();
+  });
+
   it('sends a program id that does not fit under its hashed stream id', async () => {
     const id = 'x'.repeat(200);
     const { fake, reconciler } = build({ programs: [fullTvProgram(id)] });
@@ -539,7 +624,8 @@ describe('CondellReconciler (alcantara#946-3, #946-4)', () => {
 
       // Nothing is due for renewal: only the template changed, so the pass re-sends at once.
       clock.advance(1_000);
-      const next = 'https://cdn.fifthbell.com/html/program-releases/0.2.0/index.html';
+      const next =
+        'https://cdn.fifthbell.com/html/program-releases/0.2.0/index.html';
       state.programs = [fifthBell(fifthBellManifest(next))];
       await reconciler.runDue();
 

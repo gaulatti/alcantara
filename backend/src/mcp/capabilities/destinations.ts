@@ -90,7 +90,7 @@ export class BroadcastDestinationsMcpTools {
         name: 'destination_get_program_state',
         title: 'Read the broadcast state of a program',
         description:
-          'Reads the television broadcast state of a program: its selectable destinations and what the executor reports (requested and actual state, transition, readiness, active and pending destinations). `available` is false when the executor cannot be reached.',
+          "Reads the television broadcast state of a program: its selectable destinations and what the executor reports (requested and actual state, transition, readiness, active and pending destinations). `chain` is how the program is on air right now: for the renderer, the distributor and the deliverer, the state each reported to the last order (at most one renewal old), whether its input is connected, and the state and last error of each output; it is null when the program is not on air. `available` is false when the executor's lifecycle API cannot be reached; `chain` does not depend on it.",
         permission: permissions.view,
         shape: { program_id: programIdArg },
         run: (args) =>

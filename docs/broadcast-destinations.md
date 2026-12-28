@@ -233,6 +233,17 @@ Unreachable or invalid downstream state is explicit `available: false`; it is
 never converted into Stopped. Partial or mismatched destination acknowledgement
 is degraded/failure and never Running.
 
+The same answer carries `chain`: how the program is on air through the Condell
+orders. For the renderer, the distributor and the deliverer it gives the state
+each service reported when it answered the last order (a start, a change or a
+renewal, so at most one renewal old), whether its input is connected, and the
+state and last error of each output. A refused or unanswered order is that
+role's `error`. `chain` is null when the program is not on air. It is read from
+what Alcantara already receives on its order port, so it is reported when
+Alana's lifecycle API cannot be reached, which is the case for a renderer that
+publishes only its order port (Alana on the Helix cluster): there `available`
+is false and `chain` is the state to read.
+
 An explicit destination reload is allowed only when Alana reports requested and
 actual Stopped with no transition. An active broadcast must be explicitly
 Stopped before a changed selection can be reloaded. After an Alcantara restart,

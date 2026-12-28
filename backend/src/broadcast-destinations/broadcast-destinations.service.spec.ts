@@ -438,6 +438,63 @@ describe('BroadcastDestinationsService catalog and immutable command lifecycle',
     );
   });
 
+  it('reports the chain the program is on air through, whether or not the lifecycle API answers', async () => {
+    const f = makeHarness();
+    const role = (name: string, outputs: string[]) => ({
+      role: name,
+      endpoint: `https://${name.toLowerCase()}.test`,
+      generation: 5,
+      observedAt: '2026-12-28T03:00:00.000Z',
+      state: 'LIVE',
+      inputConnected: true,
+      outputs: outputs.map((id) => ({ id, state: 'LIVE', lastError: null })),
+      error: null,
+    });
+    const chain = [
+      role('RENDER', ['croccante']),
+      role('DISTRIBUTE', ['copacabana', 'primary', 'other-team']),
+    ];
+    const chainState = jest.fn().mockReturnValue(chain);
+    const service = new BroadcastDestinationsService(
+      f.prisma as unknown as PrismaService,
+      f.alana as unknown as AlanaClient,
+      f.metrics as unknown as ManagedMetricsService,
+      {
+        televisionStartBinding: jest.fn(),
+        releaseTelevision: jest.fn(),
+      } as never,
+      { cancelDeletion: jest.fn(), scheduleDeletion: jest.fn() } as never,
+      undefined,
+      { chainState } as never,
+    );
+    expect((await service.getProgramState('main')).chain).toEqual(chain);
+    expect(chainState).toHaveBeenCalledWith('main');
+
+    // The lifecycle API does not answer: the chain is still reported.
+    f.alana.status.mockRejectedValueOnce(
+      new AlanaRequestError(503, { ...stoppedState(), error: 'unavailable' }),
+    );
+    expect(await service.getProgramState('main')).toMatchObject({
+      available: false,
+      chain,
+    });
+
+    // A team sees the chain's own links and its own destinations among the outputs.
+    jest
+      .spyOn(service, 'listDestinations')
+      .mockResolvedValue([{ id: 'primary' }] as never);
+    expect(
+      (await service.getProgramState('main', 7)).chain!.map((link) =>
+        link.outputs.map((output) => output.id),
+      ),
+    ).toEqual([['croccante'], ['copacabana', 'primary']]);
+
+    // Not on air, and no reconciler at all: no chain.
+    chainState.mockReturnValue(null);
+    expect((await service.getProgramState('main')).chain).toBeNull();
+    expect((await f.service.getProgramState('main')).chain).toBeNull();
+  });
+
   it('reports a safe unavailable downstream state but does not hide unrelated persistence failures', async () => {
     const f = makeHarness();
     const state = { ...stoppedState(), error: 'Executor unavailable' };
