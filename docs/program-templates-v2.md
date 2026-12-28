@@ -9,6 +9,12 @@ The v2 contract specifies `kind: alcantara.program-template`, `contractVersion: 
 A contract v2 manifest declares:
 
 - Template identity, package, bundle version, and relative HTML entrypoint;
+- Optionally `stableEntrypoint`: a relative path, on the manifest's origin, to a page whose address does not change
+  from one release to the next (it may climb out of the release folder with `..`). When present, renderers open this
+  page instead of the entrypoint. Registering a newer bundle version whose stable page has the same address reloads
+  the page on air and interrupts nothing; a template whose page address changes makes the renderer restart, which
+  takes a broadcasting program off air for about 20 seconds. The dry run of `program_rename_program` says which of
+  the two will happen;
 - Declared capabilities bounded to the schema enum:
   - `audio.playback`
   - `media.groups`

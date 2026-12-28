@@ -77,9 +77,11 @@ import { MAX_HIGH_ROTATION_SONGS } from '../radio/song-rotation.utils';
 import {
   projectProgramTemplateSignal,
   projectProgramTemplateState,
+  programTemplateChangeEffect,
   programTemplateSchemaVersion,
   publicCoverUrl,
   readProgramTemplateManifest,
+  type ProgramTemplateChangeEffect,
   type ProgramTemplateManifest,
   type ProgramTemplateRegistration,
 } from './program-template.service';
@@ -1758,6 +1760,7 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
         activeSceneId: true,
         fadeToBlack: true,
         activeFlightSequenceId: true,
+        templateManifest: true,
       },
     });
     if (!existingSource) {
@@ -1883,6 +1886,18 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     });
 
     if (current === next) {
+      // A new release at the same page address: the page on air is asked to load it. The renderer keeps running,
+      // so nothing goes off air (a new address is a new render order, which restarts it).
+      if (
+        template &&
+        effectiveType !== 'radio' &&
+        programTemplateChangeEffect(
+          existingSource.templateManifest,
+          template.templateManifest,
+        ) === 'reload'
+      ) {
+        await this.requestProgramReload(current);
+      }
       return this.getProgramStateWithScenes(current);
     }
 
@@ -4170,6 +4185,21 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     else this.songExecutionEngine.handleStopSong(normalizedProgramId);
 
     return { ok: true, programId: normalizedProgramId };
+  }
+
+  /** What registering this template does to the program's renderer (see programTemplateChangeEffect). */
+  async templateChangeEffect(
+    programId: string,
+    template: ProgramTemplateRegistration | null,
+  ): Promise<ProgramTemplateChangeEffect> {
+    const state = await this.prisma.programState.findUnique({
+      where: { programId: this.normalizeProgramId(programId) },
+      select: { templateManifest: true },
+    });
+    return programTemplateChangeEffect(
+      state?.templateManifest,
+      template?.templateManifest ?? null,
+    );
   }
 
   async requestProgramReload(
