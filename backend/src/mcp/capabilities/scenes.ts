@@ -18,12 +18,61 @@ const permissions = ALCANTARA_PERMISSIONS.scene;
 const nameArg = z.string().trim().min(1).max(200);
 const chyronArg = z.string().max(2000);
 const metadataArg = z.record(z.string(), z.unknown());
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The keys a patch names, as dotted paths (`fifthbell.radioStreamUrl`). */
+function patchedPaths(patch: Record<string, unknown>, prefix = ''): string[] {
+  return Object.entries(patch).flatMap(([key, value]) =>
+    isPlainObject(value) && Object.keys(value).length > 0
+      ? patchedPaths(value, `${prefix}${key}.`)
+      : [`${prefix}${key}`],
+  );
+}
+
+/** What the update does to the metadata, for the dry run. */
+function metadataNote(
+  metadata: Record<string, unknown> | undefined,
+  merge: Record<string, unknown> | undefined,
+): string {
+  if (merge !== undefined) {
+    const paths = patchedPaths(merge);
+    const shown = paths.slice(0, 20).join(', ');
+    return ` Metadata: only ${shown}${paths.length > 20 ? ` and ${paths.length - 20} more` : ''} change; every other key is kept.`;
+  }
+  return metadata !== undefined
+    ? ' Metadata is replaced whole: a key that is not given is removed. Use metadata_merge to change some keys only.'
+    : '';
+}
+
+/**
+ * The stored metadata with a patch laid over it: a key in the patch is set, a
+ * nested object is merged the same way, null removes the key, and every key
+ * the patch does not name is kept. Arrays are replaced whole.
+ */
+export function mergeMetadata(
+  stored: unknown,
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = isPlainObject(stored)
+    ? { ...stored }
+    : {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete merged[key];
+    else if (isPlainObject(value))
+      merged[key] = mergeMetadata(merged[key], value);
+    else merged[key] = value;
+  }
+  return merged;
+}
 const componentTypeArg = z.string().trim().min(1).max(200).optional();
 const matchArg = z.number().int().min(1).max(15);
 
 interface SceneRow {
   id: number;
   name: string;
+  metadata?: unknown;
 }
 
 /**
@@ -155,7 +204,7 @@ export class ScenesMcpTools {
         name: 'scene_update',
         title: 'Update a scene',
         description:
-          'Changes the name, layout, chyron text, metadata or external source of a scene; only the fields given change. Where the scene is on air the change shows at once.',
+          'Changes the name, layout, chyron text, metadata or external source of a scene; only the fields given change. metadata replaces the whole metadata object; metadata_merge changes only the keys given and keeps the rest (nested objects are merged, null removes a key). Where the scene is on air the change shows at once.',
         permission: permissions.manage,
         tier: 'W',
         shape: {
@@ -164,6 +213,7 @@ export class ScenesMcpTools {
           layout_id: rowIdArg.optional(),
           chyron_text: chyronArg.optional(),
           metadata: metadataArg.optional(),
+          metadata_merge: metadataArg.optional(),
           external_source_id: z
             .string()
             .trim()
@@ -175,7 +225,7 @@ export class ScenesMcpTools {
         load: (args) => this.sceneAndAir(args.scene_id),
         id: (args) => String(args.scene_id),
         plan: (args, { scene, onAirIn }) => ({
-          summary: `Updates scene ${scene.id}; it is on air on ${onAirIn.length} program(s) (${onAirIn.join(', ')}). The previous values are not kept: read the scene first to restore them.`,
+          summary: `Updates scene ${scene.id}; it is on air on ${onAirIn.length} program(s) (${onAirIn.join(', ')}). The previous values are not kept: read the scene first to restore them.${metadataNote(args.metadata, args.metadata_merge)}`,
           affects: [
             { kind: 'scene', id: String(scene.id), name: scene.name },
             ...programsAffected(onAirIn),
@@ -183,18 +233,31 @@ export class ScenesMcpTools {
           recoverable: true,
         }),
         onAir: (_args, { onAirIn }) => onAirIn.length > 0,
-        run: (args) =>
-          this.scenes.update(
+        run: async (args) => {
+          if (args.metadata !== undefined && args.metadata_merge !== undefined)
+            throw new McpToolError(
+              'invalid',
+              'Give metadata (replaces everything) or metadata_merge (changes only the keys given), not both',
+            );
+          return this.scenes.update(
             args.scene_id,
             {
               name: args.name,
               layoutId: args.layout_id,
               chyronText: args.chyron_text,
-              metadata: args.metadata,
+              // Read at run time, so a merge never writes back a stale copy of the other keys.
+              metadata:
+                args.metadata_merge === undefined
+                  ? args.metadata
+                  : mergeMetadata(
+                      (await this.requireScene(args.scene_id)).metadata,
+                      args.metadata_merge,
+                    ),
               externalSourceId: args.external_source_id,
             },
             this.pompeii.teamId,
-          ),
+          );
+        },
       }),
       this.operate({
         name: 'scene_update_chyron',

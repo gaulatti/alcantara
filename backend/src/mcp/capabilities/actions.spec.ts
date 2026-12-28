@@ -745,6 +745,72 @@ describe('write, on-air and destructive capabilities', () => {
     expect((await plan()).summary).toContain(sentence);
   });
 
+  it('merges scene metadata into what is stored, or replaces it, never both', async () => {
+    const { f, specs } = build();
+    const spec = specNamed(specs, 'scene_update');
+    const stored = {
+      fifthbell: { language: 'en', radioStreamUrl: 'https://old.test/a' },
+      list: [1, 2],
+      note: 'keep',
+    };
+    f.scenes.findOne.mockResolvedValue({ id: 3, name: 'S', metadata: stored });
+
+    await spec.run(
+      {
+        scene_id: 3,
+        metadata_merge: {
+          fifthbell: { radioStreamUrl: 'https://new.test/b', language: null },
+          list: [3],
+          added: { deep: { value: 1 } },
+        },
+      },
+      ctx,
+    );
+    expect(f.scenes.update.mock.calls.at(-1)![1].metadata).toEqual({
+      fifthbell: { radioStreamUrl: 'https://new.test/b' },
+      list: [3],
+      note: 'keep',
+      added: { deep: { value: 1 } },
+    });
+    // The stored object is not changed in place.
+    expect(stored.fifthbell.language).toBe('en');
+
+    // A scene with no metadata yet starts from nothing.
+    f.scenes.findOne.mockResolvedValue({ id: 3, name: 'S', metadata: null });
+    await spec.run({ scene_id: 3, metadata_merge: { a: { b: 1 } } }, ctx);
+    expect(f.scenes.update.mock.calls.at(-1)![1].metadata).toEqual({
+      a: { b: 1 },
+    });
+
+    const calls = f.scenes.update.mock.calls.length;
+    await expect(
+      spec.run({ scene_id: 3, metadata: {}, metadata_merge: {} }, ctx),
+    ).rejects.toMatchObject({ code: 'invalid' });
+    expect(f.scenes.update).toHaveBeenCalledTimes(calls);
+
+    const plan = async (args: Record<string, unknown>) =>
+      (
+        (await spec.dryRun!({ scene_id: 3, ...args }, ctx)) as {
+          summary: string;
+        }
+      ).summary;
+    expect(await plan({ name: 'N' })).not.toContain('Metadata');
+    expect(await plan({ metadata: { a: 1 } })).toContain(
+      'Metadata is replaced whole',
+    );
+    expect(
+      await plan({
+        metadata_merge: { fifthbell: { radioStreamName: 'R' }, empty: {} },
+      }),
+    ).toContain(
+      'only fifthbell.radioStreamName, empty change; every other key is kept',
+    );
+    const many = Object.fromEntries(
+      Array.from({ length: 23 }, (_, index) => [`k${index}`, index]),
+    );
+    expect(await plan({ metadata_merge: many })).toContain('and 3 more change');
+  });
+
   it('says up front whether a template change takes the program off air', async () => {
     const { f, specs } = build();
     const plan = async (args: Record<string, unknown> = {}) =>
