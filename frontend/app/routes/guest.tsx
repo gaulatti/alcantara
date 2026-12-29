@@ -386,6 +386,7 @@ export default function GuestRoute() {
         sessionToken: string;
         /** Whether the studio takes a shared screen from this guest; absent from an older backend. */
         canShareScreen?: boolean;
+        programMonitorToken?: string | null;
         reconnectWindowSeconds?: number;
         displayName: string;
         programId: string;
@@ -458,6 +459,8 @@ export default function GuestRoute() {
       // (gaulatti/alexandria#9: the desktop's feed when present, otherwise Alana's).
       const programTracks = new Map<string, RemoteTrack>();
       let shownVideo: RemoteTrack | null = null;
+      // The real picture on air, from distribution: shown when no program feed is in the call room.
+      let monitorTrack: RemoteTrack | null = null;
       const show = (next: RemoteTrack | null) => {
         if (next === shownVideo) return;
         // Attach the new track before detaching the old one, so the switch shows
@@ -471,7 +474,7 @@ export default function GuestRoute() {
         if (!programReturn) return;
         const present = [...programTracks.keys()];
         const preferred = programTracks.get(preferredProgramFeed(credentials.programId, present));
-        show(preferred ?? programTracks.values().next().value ?? null);
+        show(preferred ?? programTracks.values().next().value ?? monitorTrack ?? null);
       };
       const attach = (track: RemoteTrack, publication: RemoteTrackPublication, participant: RemoteParticipant) => {
         if (peerCamera(publication, participant)) {
@@ -512,7 +515,7 @@ export default function GuestRoute() {
           programTracks.delete(participant.identity);
           if (shownVideo === track) {
             // Fall back to the other program feed, if any, before letting go of this one.
-            const fallback = programTracks.get(preferredProgramFeed(credentials.programId, programTracks.keys())) ?? null;
+            const fallback = programTracks.get(preferredProgramFeed(credentials.programId, programTracks.keys())) ?? monitorTrack ?? null;
             show(fallback);
           }
           return;
@@ -611,6 +614,26 @@ export default function GuestRoute() {
         autoSubscribe: false
       });
       room.remoteParticipants.forEach((participant) => participant.trackPublications.forEach((publication) => subscribe(publication, participant)));
+      if (programReturn && credentials.programMonitorToken) {
+        // A second, subscribe-only room: its failure never touches the call.
+        const monitorRoom = new Room({ adaptiveStream: true });
+        monitorRoom.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
+          if (track.kind !== Track.Kind.Video) return;
+          monitorTrack = track;
+          showPreferredProgram();
+        });
+        monitorRoom.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
+          if (track !== monitorTrack) return;
+          monitorTrack = null;
+          if (shownVideo === track) {
+            shownVideo = null;
+            track.detach();
+            showPreferredProgram();
+          }
+        });
+        room.on(RoomEvent.Disconnected, () => void monitorRoom.disconnect());
+        void monitorRoom.connect(credentials.serverUrl, credentials.programMonitorToken).catch(() => undefined);
+      }
       await room.localParticipant.setCameraEnabled(cameraEnabled, cameraId ? { deviceId: cameraId } : undefined);
       await room.localParticipant.setMicrophoneEnabled(microphoneEnabled, microphoneId ? { deviceId: microphoneId } : undefined);
       const cameraPublication = room.localParticipant.getTrackPublication(Track.Source.Camera);

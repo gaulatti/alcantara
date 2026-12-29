@@ -663,9 +663,30 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.guestEvent.create({
       data: { invitationId: invitation.id, type: 'token_issued' },
     });
+    // An admitted guest whose return is the program also gets the real picture on air (Croccante's monitor room), so
+    // they see the program when no program feed is in the call room. Subscribe-only and hidden, as the desk's monitor.
+    let programMonitorToken: string | null = null;
+    if (admitted && invitation.returnVideo === 'program') {
+      const monitor = new AccessToken(this.apiKey, this.apiSecret, {
+        identity: `monitor-${identity}-${randomUUID()}`,
+        name: 'Alcantara guest program monitor',
+        ttl: JOIN_TOKEN_TTL,
+        metadata: JSON.stringify({ role: 'program-monitor' }),
+      });
+      monitor.addGrant({
+        room: programMonitorRoomName(invitation.programId),
+        roomJoin: true,
+        canPublish: false,
+        canSubscribe: true,
+        canPublishData: false,
+        hidden: true,
+      });
+      programMonitorToken = await monitor.toJwt();
+    }
     return {
       serverUrl: this.wsUrl,
       token: await token.toJwt(),
+      programMonitorToken,
       sessionToken: this.signSessionToken(invitation.id, sessionId),
       roomName,
       admission: admitted ? 'admitted' : 'waiting',
