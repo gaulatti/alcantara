@@ -12,6 +12,7 @@ import { GuestChat } from '../components/call-chat/GuestChat';
 import { mediaErrorHelp, type MediaHelp } from '../utils/guestMediaHelp';
 import { GUEST_RETURN_COPY, RETURN_STALL_MS, guestReturnState, returnFeedHealthFor } from '../components/guest/guestReturnCopy';
 import { GuestOnAirState, guestOnAirBannerVisible, type GuestCue } from '../components/guest/GuestOnAirState';
+import { GuestPeers, type GuestPeer } from '../components/guest/GuestPeers';
 import { GuestReturnLevel } from '../components/guest/GuestReturnLevel';
 import { createReturnLevel, type ReturnLevel } from '../components/guest/returnLevel';
 import type { Route } from './+types/guest';
@@ -102,6 +103,8 @@ export default function GuestRoute() {
   const [network, setNetwork] = useState('Checking network…');
   const [quality, setQuality] = useState('unknown');
   const [returnFeed, setReturnFeed] = useState(false);
+  // The other guests' cameras, shown beside the program picture.
+  const [peers, setPeers] = useState<GuestPeer[]>([]);
   const [canShare, setCanShare] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [shareHelp, setShareHelp] = useState('');
@@ -420,6 +423,7 @@ export default function GuestRoute() {
       roomRef.current = room;
       // A new room has no return feed and no quality reading yet: a rejoin does not report the last room's.
       setReturnFeed(false);
+      setPeers([]);
       setReturnEverPlayed(false);
       setSharing(false);
       setShareHelp('');
@@ -432,7 +436,11 @@ export default function GuestRoute() {
         isProgramFeed(participant.identity, credentials.programId) ||
         participant.identity === `preview-feed-${credentials.programId}` ||
         participant.identity.startsWith('return-router-');
+      // Another guest's camera: picture only, their voice already comes in the mix-minus return.
+      const peerCamera = (publication: RemoteTrackPublication, participant: RemoteParticipant) =>
+        participant.identity.startsWith('guest-') && publication.kind === Track.Kind.Video && publication.source === Track.Source.Camera;
       const wantedTrack = (publication: RemoteTrackPublication, participant: RemoteParticipant) => {
+        if (peerCamera(publication, participant)) return true;
         if (!wantedParticipant(participant)) return false;
         if (publication.kind === Track.Kind.Video) {
           if (credentials.returnVideo === 'none') return false;
@@ -466,6 +474,11 @@ export default function GuestRoute() {
         show(preferred ?? programTracks.values().next().value ?? null);
       };
       const attach = (track: RemoteTrack, publication: RemoteTrackPublication, participant: RemoteParticipant) => {
+        if (peerCamera(publication, participant)) {
+          const peer = { identity: participant.identity, name: participant.name || 'Guest', track };
+          setPeers((current) => [...current.filter((other) => other.identity !== peer.identity), peer]);
+          return;
+        }
         if (!wantedTrack(publication, participant)) return;
         if (track.kind === Track.Kind.Video) {
           if (programReturn && isProgramFeed(participant.identity, credentials.programId)) {
@@ -491,6 +504,10 @@ export default function GuestRoute() {
       room.on(RoomEvent.RecordingStatusChanged, (recorded: boolean) => setRecording(recorded));
       room.on(RoomEvent.TrackSubscribed, attach);
       room.on(RoomEvent.TrackUnsubscribed, (track, _publication, participant) => {
+        if (participant?.identity.startsWith('guest-')) {
+          setPeers((current) => current.filter((other) => other.track !== track));
+          return;
+        }
         if (track.kind === Track.Kind.Video && participant && programTracks.get(participant.identity) === track) {
           programTracks.delete(participant.identity);
           if (shownVideo === track) {
@@ -816,6 +833,7 @@ export default function GuestRoute() {
             </div>
           ) : null}
         </div>
+        {status === 'live' || status === 'reconnecting' ? <GuestPeers peers={peers} /> : null}
         {/* Under the picture, never over it; pinned to the top on a phone held sideways. Nothing is asked of a guest
           who has left. */}
         {notice && status !== 'left' && status !== 'ended' ? (
