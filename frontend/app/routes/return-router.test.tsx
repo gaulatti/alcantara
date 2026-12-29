@@ -195,6 +195,10 @@ const guestMixes = () => room().published.filter((p) => p.name.startsWith("mixmi
 const sourceOf = (label: string) =>
   nodes.find((n) => n.label === `source:${label}`)!;
 /** The guests' mixes, each as the list of what reaches its destination. */
+/** The studio-sound stage of a mix: the one level stage that feeds its destination, set by the guest. */
+function busInto(destination: unknown) {
+  return nodes.find((n) => n.label === "gain" && n.feeds.includes(destination as never))!;
+}
 function mixFor(guest: string) {
   // The live mix: a rebuild unpublishes the old track and publishes a new one.
   const published = room()
@@ -411,19 +415,19 @@ it("feeds the program bus from the desktop's feed while it is present, and from 
   emit("trackSubscribed", ...audioTrack("alana-feed", "t1", "program", "program-feed-main"));
   emit("trackSubscribed", ...audioTrack("anna-mic", "t2", "mic", "guest-anna"));
   await settle();
-  expect(sourceOf("alana-feed").feeds).toContain(mixFor("guest-anna")!);
+  expect(sourceOf("alana-feed").feeds).toContain(busInto(mixFor("guest-anna")!));
 
   // The desktop joins: its feed replaces Alana's on the bus.
   emit("trackSubscribed", ...audioTrack("desktop-feed", "t3", "program", "desktop-program-feed-main"));
   await settle();
   const withDesktop = mixFor("guest-anna")!;
-  expect(sourceOf("desktop-feed").feeds).toContain(withDesktop);
-  expect(sourceOf("alana-feed").feeds).not.toContain(withDesktop);
+  expect(sourceOf("desktop-feed").feeds).toContain(busInto(withDesktop));
+  expect(sourceOf("alana-feed").feeds).not.toContain(busInto(withDesktop));
 
   // The desktop leaves: Alana's feed is back on the bus.
   emit("trackUnsubscribed", null, { trackSid: "t3" });
   await settle();
-  expect(sourceOf("alana-feed").feeds).toContain(mixFor("guest-anna")!);
+  expect(sourceOf("alana-feed").feeds).toContain(busInto(mixFor("guest-anna")!));
 });
 
 // The desktop console publishes the program's sound as a microphone-source track named
@@ -524,13 +528,13 @@ it("publishes one N-1 mix per connected guest with each guest's own level and de
 
   // Anna hears the program bus and her talkback, not herself; Bo is muted.
   const anna = mixFor("guest-anna")!;
-  expect(sourceOf("program-feed").feeds).toContain(anna);
+  expect(sourceOf("program-feed").feeds).toContain(busInto(anna));
   expect(sourceOf("talk-anna").feeds).toContain(anna);
   expect(sourceOf("talk-all").feeds).toContain(anna);
   expect(sourceOf("anna-mic").feeds).not.toContain(anna);
   // Bo's master return also takes the program feed, and Anna at her level and delay.
   const bo = mixFor("guest-bo")!;
-  expect(sourceOf("program-feed").feeds).toContain(bo);
+  expect(sourceOf("program-feed").feeds).toContain(busInto(bo));
   const annaGain = sourceOf("anna-mic").feeds.find(
     (n) => n.label === "gain",
   ) as unknown as {
@@ -788,17 +792,17 @@ describe("the server-run return router", () => {
     room().remoteParticipants.set("guest-cy", { identity: "guest-cy" });
     emit("trackSubscribed", ...audioTrack("anna-mic", "t1", "mic", "guest-anna"));
     await settle();
-    expect(elementSource()!.feeds).toContain(mixFor("guest-anna")!);
+    expect(elementSource()!.feeds).toContain(busInto(mixFor("guest-anna")!));
     // Another bus does not take the program audio.
-    expect(elementSource()!.feeds).not.toContain(mixFor("guest-cy")!);
+    expect(elementSource()!.feeds).not.toContain(busInto(mixFor("guest-cy")!));
     expect(sourceOf("anna-mic").feeds).not.toContain(mixFor("guest-anna")!);
 
     // A program feed joins: it is the program bus, and the fallback steps aside.
     emit("trackSubscribed", ...audioTrack("alana-feed", "t2", "program", "program-feed-main"));
     await settle();
     const withFeed = mixFor("guest-anna")!;
-    expect(sourceOf("alana-feed").feeds).toContain(withFeed);
-    expect(elementSource()!.feeds).not.toContain(withFeed);
+    expect(sourceOf("alana-feed").feeds).toContain(busInto(withFeed));
+    expect(elementSource()!.feeds).not.toContain(busInto(withFeed));
   });
 
   it("refuses a grant that does not point at the program audio, and asks again later", async () => {

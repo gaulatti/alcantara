@@ -36,6 +36,9 @@ function releaseInput(input: InputTrack) {
   input.keepAlive.srcObject = null;
 }
 
+/** The data topic a guest page uses to set the studio sound level of its own return. */
+export const GUEST_RETURN_LEVEL_TOPIC = 'alcantara-guest-return-level';
+
 type PublishedMix = {
   /** The published track's name, `mixminus:<guest>:<bus>`: a mix is kept while the guest stays on that bus. */
   name: string;
@@ -43,6 +46,8 @@ type PublishedMix = {
   stages: AudioNode[];
   track: LocalAudioTrack;
   destination: MediaStreamAudioDestinationNode;
+  /** The studio sound (the bus) on its way into this mix, at the level the guest chose for their own ears. */
+  program: GainNode;
   /** Listens to the published track itself, for the levels line. */
   meter: AnalyserNode;
   metered: MediaStreamAudioSourceNode;
@@ -147,6 +152,22 @@ export default function ReturnRouterRoute() {
     const runner = new URLSearchParams(window.location.search).get('runner') === '1';
     reportState('starting', 0);
 
+    // What each guest set for the studio sound in their own ears (0 to 1). It changes their return only: never the
+    // broadcast, never what another guest hears. Forgotten when the guest leaves the room.
+    const musicLevels = new Map<string, number>();
+    const onGuestLevel = (payload: Uint8Array, participant?: { identity: string }, _kind?: unknown, topic?: string) => {
+      if (topic !== GUEST_RETURN_LEVEL_TOPIC || !participant?.identity.startsWith('guest-')) return;
+      try {
+        const level = Number((JSON.parse(new TextDecoder().decode(payload)) as { level?: unknown }).level);
+        if (!Number.isFinite(level)) return;
+        const bounded = Math.min(1, Math.max(0, level));
+        musicLevels.set(participant.identity, bounded);
+        mixes.get(participant.identity)?.program.gain.setTargetAtTime(bounded, context.currentTime, 0.05);
+      } catch {
+        // Malformed data from a guest page is ignored.
+      }
+    };
+
     const releaseMix = async (key: string, mix: PublishedMix) => {
       mixes.delete(key);
       await releaseTrack(mix);
@@ -156,6 +177,7 @@ export default function ReturnRouterRoute() {
       mix.stages.forEach((stage) => stage.disconnect());
       await room.localParticipant.unpublishTrack(mix.track);
       mix.track.stop();
+      mix.program.disconnect();
       mix.destination.disconnect();
       mix.metered.disconnect();
     };
@@ -175,6 +197,8 @@ export default function ReturnRouterRoute() {
       meter.fftSize = 2048;
       const metered = context.createMediaStreamSource(created.stream);
       metered.connect(meter);
+      const program = context.createGain();
+      program.connect(created);
       const track = new LocalAudioTrack(created.stream.getAudioTracks()[0]);
       try {
         await room.localParticipant.publishTrack(track, { name, source: Track.Source.Microphone });
@@ -182,10 +206,11 @@ export default function ReturnRouterRoute() {
         // Not kept: the next rebuild publishes it again.
         track.stop();
         metered.disconnect();
+        program.disconnect();
         created.disconnect();
         throw error;
       }
-      return { name, stages: [], track, destination: created, meter, metered };
+      return { name, stages: [], track, destination: created, program, meter, metered };
     };
 
     const rebuild = async () => {
@@ -239,6 +264,7 @@ export default function ReturnRouterRoute() {
           mixes.set(route.participantIdentity, mix);
         }
         const { destination } = mix;
+        mix.program.gain.value = musicLevels.get(route.participantIdentity) ?? 1;
         for (const input of heard) {
           const isOwnGuest = input.participantIdentity === route.participantIdentity;
           const isOtherGuest = input.participantIdentity.startsWith('guest-') && !isOwnGuest;
@@ -252,8 +278,11 @@ export default function ReturnRouterRoute() {
           const isTargetedTalkback =
             input.participantIdentity.startsWith('operator-') &&
             (input.trackName === `talkback:${route.participantIdentity.replace(/^guest-/, '')}` || input.trackName === 'talkback:all');
-          if ((isSelectedBus && !(programBus && anyoneOnAir)) || isTargetedTalkback || isHost) {
+          if (isTargetedTalkback || isHost) {
             input.source.connect(destination);
+          } else if (isSelectedBus && !(programBus && anyoneOnAir)) {
+            // The studio sound goes through the guest's own level; voices spoken to them never do.
+            input.source.connect(mix.program);
           } else if (isOtherGuest) {
             const sourceRoute = routes.find((candidate) => candidate.participantIdentity === input.participantIdentity);
             if (sourceRoute?.sourceMuted) continue;
@@ -267,7 +296,7 @@ export default function ReturnRouterRoute() {
         }
         // No program feed carries audio: the program bus is the program's own audio, when the program has it.
         const programBus = route.returnAudioBus === 'master' || route.returnAudioBus === 'program';
-        if (programBus && !anyoneOnAir && programFeedsWithAudio.size === 0 && programAudio) programAudio.source.connect(destination);
+        if (programBus && !anyoneOnAir && programFeedsWithAudio.size === 0 && programAudio) programAudio.source.connect(mix.program);
       }
       // Each bus: every source its route puts on it, at its gain (the same per-source gain and mute as the returns).
       for (const name of AUDIO_BUSES) {
@@ -435,7 +464,11 @@ export default function ReturnRouterRoute() {
       room.on(RoomEvent.TrackSubscribed, addTrack);
       room.on(RoomEvent.TrackUnsubscribed, removeTrack);
       room.on(RoomEvent.ParticipantConnected, scheduleRebuild);
-      room.on(RoomEvent.ParticipantDisconnected, scheduleRebuild);
+      room.on(RoomEvent.ParticipantDisconnected, (participant) => {
+        if (participant) musicLevels.delete(participant.identity);
+        scheduleRebuild();
+      });
+      room.on(RoomEvent.DataReceived, onGuestLevel);
       room.on(RoomEvent.Reconnecting, () => {
         setProblem(null);
         setStatus('Reconnecting return router…');

@@ -103,6 +103,19 @@ export default function GuestRoute() {
   const [network, setNetwork] = useState('Checking network…');
   const [quality, setQuality] = useState('unknown');
   const [returnFeed, setReturnFeed] = useState(false);
+  // How loud the studio sound (the music) is in this guest's own ears. It changes nothing on air.
+  const [musicLevel, setMusicLevel] = useState(1);
+  const sendMusicLevel = (level: number) => {
+    const room = roomRef.current;
+    if (room?.state !== ConnectionState.Connected) return;
+    void room.localParticipant
+      .publishData(new TextEncoder().encode(JSON.stringify({ level })), { reliable: true, topic: 'alcantara-guest-return-level' })
+      .catch(() => undefined);
+  };
+  // A return that comes back (a rejoin, a new router) starts at full level, so the chosen level is sent again.
+  useEffect(() => {
+    if (returnFeed && musicLevel !== 1) sendMusicLevel(musicLevel);
+  }, [returnFeed]);
   // The other guests' cameras, shown beside the program picture.
   const [peers, setPeers] = useState<GuestPeer[]>([]);
   const [canShare, setCanShare] = useState(false);
@@ -838,6 +851,22 @@ export default function GuestRoute() {
               <GuestReturnLevel
                 read={() => returnLevelMeter.current?.read(returnLevelTrack.current) ?? 0}
               />
+              <label className='flex items-center gap-2 border-l border-white/20 pl-3'>
+                <span>Music in your ears</span>
+                <input
+                  type='range'
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={Math.round(musicLevel * 100)}
+                  aria-label='Music level in your ears. It does not change what goes on air.'
+                  onChange={(event) => {
+                    const level = Number(event.target.value) / 100;
+                    setMusicLevel(level);
+                    sendMusicLevel(level);
+                  }}
+                />
+              </label>
             </div>
           ) : null}
           {status === 'waiting' ? (
