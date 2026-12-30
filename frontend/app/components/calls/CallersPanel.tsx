@@ -10,16 +10,35 @@ import { useGuestOnAir } from './useGuestOnAir';
  * keeps everything else (admitting, cues, talkback).
  */
 export function CallersPanel({ programId, canOperate }: { programId: string; canOperate: boolean }) {
-  const { callers, busy, error, setMuted } = useConnectedCallers(programId);
+  const { callers, waiting, admit, busy, error, setMuted } = useConnectedCallers(programId);
   const air = useGuestOnAir(programId, callers.length > 0);
-  // Always there, so the operator knows where callers will show up; the links are sent from the Guest calls page.
+  const waitingRows = waiting.length ? (
+    <ul className='on-screen-guests' aria-label='Waiting to join'>
+      {waiting.map((caller) => (
+        <li key={caller.slot} aria-label={caller.name}>
+          <span className='on-screen-name' title={caller.name}>
+            {caller.name}
+          </span>
+          <span className='text-xs text-amber-300'>waiting</span>
+          <Button size='xs' variant='primary' disabled={!canOperate} onClick={() => void admit(caller)}>
+            Admit
+          </Button>
+        </li>
+      ))}
+    </ul>
+  ) : null;
+  // Always there, so the operator knows where callers show up; nobody has to leave this page to let them in.
   if (!callers.length)
     return (
       <section className='mt-3 border-t border-sand/30 pt-3 text-sm' aria-label='Callers'>
         <span className='font-semibold'>Callers · 0</span>
-        <span className='ml-3 text-text-secondary'>
-          Nobody is connected. They appear here once they open their link and are admitted on <a className='underline' href='/calls'>Guest calls</a>.
-        </span>
+        {waiting.length ? null : <span className='ml-3 text-text-secondary'>Nobody is connected. They appear here as soon as they open their link.</span>}
+        {error ? (
+          <p role='alert' className='on-screen-error'>
+            {error}
+          </p>
+        ) : null}
+        {waitingRows}
       </section>
     );
   const allMuted = callers.every((caller) => caller.invitation.sourceMuted);
@@ -53,6 +72,7 @@ export function CallersPanel({ programId, canOperate }: { programId: string; can
           </p>
         ) : null}
       </div>
+      {waitingRows}
       <ul className='on-screen-guests'>
         {callers.map((caller) => {
           const { slot, name } = caller;

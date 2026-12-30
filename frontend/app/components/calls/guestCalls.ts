@@ -144,6 +144,10 @@ export async function cueLive(programId: string, identity: string): Promise<void
 
 export interface ConnectedCallersApi {
   callers: readonly Caller[];
+  /** Joined and not let in yet: they wait for Admit. */
+  waiting: readonly Caller[];
+  /** Lets a waiting caller in. */
+  admit(caller: Caller): Promise<void>;
   /** A mute is being sent. */
   busy: boolean;
   /** Why the last mute did nothing. */
@@ -155,6 +159,7 @@ export interface ConnectedCallersApi {
 /** The show's callers who are admitted and connected, read every 3 seconds like the Guest calls page. */
 export function useConnectedCallers(programId: string): ConnectedCallersApi {
   const [callers, setCallers] = useState<readonly Caller[]>([]);
+  const [waiting, setWaiting] = useState<readonly Caller[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // A read that started before a mute (or for another show) must not overwrite what the mute left.
@@ -165,21 +170,36 @@ export function useConnectedCallers(programId: string): ConnectedCallersApi {
     // A read that fails keeps the last list: the Guest calls page is where a broken desk is reported.
     const calls = await loadGuestCalls(programId).catch(() => null);
     if (!calls || started !== generation.current) return;
-    if (!calls.enabled) return setCallers([]);
-    setCallers(
+    if (!calls.enabled) {
+      setWaiting([]);
+      return setCallers([]);
+    }
+    const listed = (screening: boolean) =>
       calls.participants
-        .filter((participant) => participant.connectionState === 'connected' && !participant.screening)
+        .filter((participant) => (screening ? participant.screening === true : participant.connectionState === 'connected' && !participant.screening))
         .flatMap((participant) => {
           const invitation = calls.invitations.find((item) => item.id === participant.invitationId);
           return invitation ? [{ slot: participant.slotNumber, name: participant.name, invitation, identity: participant.identity }] : [];
         })
-        .sort((a, b) => a.slot - b.slot)
-    );
+        .sort((a, b) => a.slot - b.slot);
+    setCallers(listed(false));
+    setWaiting(listed(true));
   }, [programId]);
+
+  const admit = useCallback(
+    async (caller: Caller) => {
+      setError(null);
+      const response = await authFetch(`/webrtc/invitations/${caller.invitation.id}/admit`, { method: 'POST' }).catch(() => null);
+      if (!response?.ok) setError(response ? await readError(response) : 'That did not work. Try again.');
+      void refresh();
+    },
+    [refresh]
+  );
 
   useEffect(() => {
     generation.current += 1;
     setCallers([]);
+    setWaiting([]);
     setError(null);
     void refresh();
     const timer = window.setInterval(() => void refresh(), 3000);
@@ -203,5 +223,5 @@ export function useConnectedCallers(programId: string): ConnectedCallersApi {
     [refresh]
   );
 
-  return { callers, busy, error, setMuted };
+  return { callers, waiting, admit, busy, error, setMuted };
 }

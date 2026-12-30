@@ -80,15 +80,16 @@ afterEach(() => {
 const show = (canOperate = true) => render(<CallersPanel programId='main' canOperate={canOperate} />);
 const row = (name: string) => within(screen.getByRole('listitem', { name }));
 
-it('lists only callers who are admitted and connected, by slot', async () => {
+it('lists callers who are admitted and connected by slot, and the one waiting apart', async () => {
   show();
   await screen.findByRole('region', { name: 'Callers' });
-  expect(screen.getAllByRole('listitem').map((item) => item.getAttribute('aria-label'))).toEqual(['Ada', 'Bruno']);
+  expect(screen.getAllByRole('listitem').map((item) => item.getAttribute('aria-label'))).toEqual(['Carla', 'Ada', 'Bruno']);
+  expect(within(screen.getByRole('list', { name: 'Waiting to join' })).getAllByRole('listitem')).toHaveLength(1);
   expect(screen.getByRole('heading', { name: 'Callers · 2' })).toBeVisible();
 });
 
 it('says nobody is connected when no caller is admitted and connected, or calls are not deployed', async () => {
-  participants = [participant(3, 'Carla', { screening: true })];
+  participants = [];
   const { container } = show();
   await waitFor(() => expect(api.authFetch).toHaveBeenCalledTimes(2));
   expect(container).toHaveTextContent('Nobody is connected');
@@ -177,4 +178,12 @@ it('lets a viewer see the callers without changing them', async () => {
   show(false);
   await screen.findByRole('region', { name: 'Callers' });
   for (const button of screen.getAllByRole('button')) expect(button).toBeDisabled();
+});
+
+it('admits a caller who is waiting, from the panel itself', async () => {
+  participants = [participant(3, 'Carla', { screening: true })];
+  show();
+  const waitingList = await screen.findByRole('list', { name: 'Waiting to join' });
+  fireEvent.click(within(waitingList).getByRole('button', { name: 'Admit' }));
+  await waitFor(() => expect(vi.mocked(api.authFetch).mock.calls.some(([url, init]) => /\/webrtc\/invitations\/.+\/admit$/.test(String(url)) && (init as RequestInit | undefined)?.method === 'POST')).toBe(true));
 });
