@@ -3737,27 +3737,26 @@ export default function Control() {
           <RotationLoadNotice onRetry={() => void fetchProgramAudioBusSettings(activeProgramId)} />
         </div>
       ) : null}
-      {consoleWorkspace === "audio" && (
-        <div className="tv-audio-transport relative z-20 shrink-0">
-          <PlaybackBar
-            sequence={programAudioBusSongSequence}
-            programSongPlayback={programSongPlaybackState}
-            onChange={(nextSequence) => {
-              // A refused save is shown on screen and the stored rotation is loaded again.
-              void saveProgramAudioBusSongSequence(nextSequence).catch(() => {});
-            }}
-            onTakeSelection={async (nextSequence) => {
-              await takeProgramSongSelection(nextSequence);
-            }}
-            onTakeOffAir={async () => {
-              await takeProgramSongOffAir();
-            }}
-            onStopAllInstants={() => {
-              void stopAllInstants();
-            }}
-          />
-        </div>
-      )}
+      {/* The playback bar is on every tab of TV control, pinned at the bottom as on Audio. */}
+      <div className="tv-audio-transport relative z-20 shrink-0">
+        <PlaybackBar
+          sequence={programAudioBusSongSequence}
+          programSongPlayback={programSongPlaybackState}
+          onChange={(nextSequence) => {
+            // A refused save is shown on screen and the stored rotation is loaded again.
+            void saveProgramAudioBusSongSequence(nextSequence).catch(() => {});
+          }}
+          onTakeSelection={async (nextSequence) => {
+            await takeProgramSongSelection(nextSequence);
+          }}
+          onTakeOffAir={async () => {
+            await takeProgramSongOffAir();
+          }}
+          onStopAllInstants={() => {
+            void stopAllInstants();
+          }}
+        />
+      </div>
       <PlaylistSheetPanel
         programId={activeProgramId}
         isOpen={isPlaylistSheetOpen}
