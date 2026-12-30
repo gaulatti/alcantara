@@ -1837,7 +1837,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                 };
                 const shared = sceneGuestScreen(props);
                 const screen = shared && shownOnProgram(shared.slot) ? shared : null;
-                return (
+                const guests = (
                   <GuestsTogether
                     key={componentType}
                     slots={sceneGuestSlots(props)}
@@ -1850,6 +1850,14 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                     hidden={(slotNumber) => !shownOnProgram(slotNumber)}
                     renderGuest={(slotNumber) => guestSource(slotNumber)}
                   />
+                );
+                // On a scene that keeps its own full-frame picture the guests are heard, not seen: they stay mounted
+                // (their sound plays) in a box nobody can see.
+                if (props.audioOnly !== true) return guests;
+                return (
+                  <div key={componentType} data-guests-audio-only aria-hidden='true' style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0, pointerEvents: 'none' }}>
+                    {guests}
+                  </div>
                 );
               }
               case 'scoreboard':

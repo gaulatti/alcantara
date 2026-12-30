@@ -25,6 +25,8 @@ import { TAKE_GATE, type TakeGate } from './take-gate';
 /** The component a guest scene draws, and the metadata key of the scenes built here. */
 const GUEST_COMPONENT = 'webrtc-guest';
 const BUILT_IN = 'builtInGuest';
+/** Components that fill the frame with a picture of their own. */
+const PICTURE = /slideshow|video|stream/;
 
 interface BuiltInGuest {
   programId: string;
@@ -655,22 +657,17 @@ export class GuestOnAirService implements OnModuleInit {
     const teamId = (await readProgramTeam(this.prisma, programId)) ?? 0;
     const suffix = teamId > 0 ? `, team ${teamId}` : '';
     const own = metadataOf(scene);
-    const kept = {
-      [GUEST_COMPONENT]: own[GUEST_COMPONENT],
-      [BUILT_IN]: own[BUILT_IN],
-    };
     const carried =
       active && !builtInOf(active) ? (active as SceneRow & CarriedLook) : null;
-    const components = (carried?.layout.componentType ?? '')
+    const carriedComponents = (carried?.layout.componentType ?? '')
       .split(',')
       .map((component) => component.trim())
-      // The guest is the picture: a full-frame picture of the scene would only cover them.
-      .filter(
-        (component) =>
-          component &&
-          component !== GUEST_COMPONENT &&
-          !/slideshow|video|stream/.test(component),
-      );
+      .filter((component) => component && component !== GUEST_COMPONENT);
+    // A scene with a full-frame picture (slideshow, video, stream) keeps it: its guests are heard, not seen.
+    const heardOnly = carriedComponents.some((component) =>
+      PICTURE.test(component),
+    );
+    const components = carriedComponents;
     const layout = components.length
       ? await this.layoutFor(
           library,
@@ -682,6 +679,15 @@ export class GuestOnAirService implements OnModuleInit {
           `Guest full frame (built in${suffix})`,
           GUEST_COMPONENT,
         );
+    const kept = {
+      [GUEST_COMPONENT]: {
+        ...(own[GUEST_COMPONENT] as object),
+        // Absent, not false, on a scene that shows its guests. Behind everything for a page that predates audioOnly.
+        audioOnly: heardOnly || undefined,
+        zIndex: heardOnly ? -1 : undefined,
+      },
+      [BUILT_IN]: own[BUILT_IN],
+    };
     const {
       [GUEST_COMPONENT]: _guest,
       [BUILT_IN]: _built,

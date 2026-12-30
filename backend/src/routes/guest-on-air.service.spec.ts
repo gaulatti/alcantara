@@ -504,13 +504,13 @@ describe('a guest card: put on air and take off air', () => {
     expect(h.layoutApi.create).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps the graphics and text of the scene on air, and leaves its full-frame picture out', async () => {
-    const dressed = row(
+  it('shows the guest behind the graphics of a scene that has no picture of its own', async () => {
+    const gc = row(
       1,
-      { 'modoitaliano-giorgia-chyron': { show: true }, slideshow: { a: 1 } },
-      'modoitaliano-giorgia-clock,slideshow,modoitaliano-giorgia-chyron',
+      { 'modoitaliano-giorgia-chyron': { show: true } },
+      'modoitaliano-giorgia-clock,modoitaliano-giorgia-chyron',
     );
-    const h = harness({ scenes: [dressed], active: 1 });
+    const h = harness({ scenes: [gc], active: 1 });
     await h.service.set('main', 1, on);
     expect(h.layouts[1].componentType).toBe(
       'webrtc-guest,modoitaliano-giorgia-clock,modoitaliano-giorgia-chyron',
@@ -518,7 +518,39 @@ describe('a guest card: put on air and take off air', () => {
     const metadata = JSON.parse(h.scenes[1].metadata!);
     expect(metadata['modoitaliano-giorgia-chyron']).toEqual({ show: true });
     expect(metadata['webrtc-guest'].slotNumbers).toEqual([1]);
+    expect(metadata['webrtc-guest'].audioOnly).toBeUndefined();
     expect(metadata.builtInGuest.previousSceneId).toBe(1);
+  });
+
+  it('keeps the picture of a slideshow scene: its guests are heard, not seen', async () => {
+    const slideshow = row(
+      1,
+      { slideshow: { a: 1 } },
+      'modoitaliano-giorgia-clock,slideshow,modoitaliano-giorgia-chyron',
+    );
+    const h = harness({ scenes: [slideshow], active: 1 });
+    await h.service.set('main', 1, on);
+    expect(h.layouts[1].componentType).toBe(
+      'webrtc-guest,modoitaliano-giorgia-clock,slideshow,modoitaliano-giorgia-chyron',
+    );
+    const metadata = JSON.parse(h.scenes[1].metadata!);
+    expect(metadata.slideshow).toEqual({ a: 1 });
+    expect(metadata['webrtc-guest']).toEqual(
+      expect.objectContaining({ audioOnly: true, zIndex: -1 }),
+    );
+  });
+
+  it('shows the guest again on a scene without a picture after a slideshow', async () => {
+    const h = harness({
+      scenes: [row(1, { slideshow: {} }, 'slideshow'), row(2)],
+      active: 1,
+    });
+    await h.service.set('main', 1, on);
+    h.setActive(2);
+    await h.service.set('main', 1, on);
+    const metadata = JSON.parse(h.scenes[2].metadata!);
+    expect(metadata['webrtc-guest'].audioOnly).toBeUndefined();
+    expect(metadata['webrtc-guest'].zIndex).toBeUndefined();
   });
 
   it('is the plain full-frame guest when nothing is on air', async () => {
