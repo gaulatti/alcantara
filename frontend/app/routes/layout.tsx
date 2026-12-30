@@ -1,3 +1,4 @@
+import { SimulcastSwitch } from '../components/SimulcastSwitch';
 import { getDesktopHost } from '../platform/desktopHost';
 import { Tooltip } from '@gaulatti/bleecker/components/tooltip';
 import { BrandLockup, IconButton, CommandSpotlight, HeaderSelect, Input, Button, Modal, Sidebar, type CommandSpotlightAction, type SidebarItem } from '@gaulatti/bleecker';
@@ -1085,6 +1086,7 @@ function ConsoleShell() {
                 <Search size={14} />
                 <span className='hidden lg:inline'>Commands</span>
               </Button>
+              {resolvedSelectedProgram && selectedProgramType !== 'radio' ? <SimulcastSwitch programId={selectedProgramId} /> : null}
               {onRadioDesk ? null : renderOpenProgramButton()}
               {renderRefreshProgramButton()}
               {(getDesktopHost()?.topBarControls ?? []).map((Control, index) => (
