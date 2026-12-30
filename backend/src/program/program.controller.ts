@@ -515,6 +515,12 @@ export class ProgramController {
     return this.programService.requestProgramReload();
   }
 
+  /** The rundown cues that failed lately, with why: a failed cue is otherwise silent on air. */
+  @Get(':programId/flight/failures')
+  recentCueFailures(@Param('programId') programId: string) {
+    return this.flightService.recentCueFailures(programId);
+  }
+
   @Get(':programId/flight')
   @RequirePermission(ALCANTARA_PERMISSIONS.flight.read)
   async listFlightSequencesById(@Param('programId') programId: string) {

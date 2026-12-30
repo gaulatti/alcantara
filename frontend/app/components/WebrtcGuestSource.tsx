@@ -1,4 +1,3 @@
-import { useCallback } from 'react';
 import { useProgramWidgets, type WebrtcCredentials } from '../program/sceneLibrary';
 import { apiUrl } from '../utils/apiBaseUrl';
 import { noteRendererKeyAnswer, pageRendererKey } from '../utils/rendererKey';
@@ -23,6 +22,17 @@ async function requestRoomCredentials(programId: string): Promise<WebrtcCredenti
   return (await response.json()) as WebrtcCredentials;
 }
 
+const credentialsByProgram = new Map<string, () => Promise<WebrtcCredentials>>();
+/** The program's room credentials, as one stable function per program. */
+export function roomCredentialsOf(programId: string): () => Promise<WebrtcCredentials> {
+  let known = credentialsByProgram.get(programId);
+  if (!known) {
+    known = () => requestRoomCredentials(programId);
+    credentialsByProgram.set(programId, known);
+  }
+  return known;
+}
+
 /** One guest slot, or one external source, of the program's WebRTC room, authorized through the API. */
 export function WebrtcGuestSource({
   programId,
@@ -41,6 +51,8 @@ export function WebrtcGuestSource({
   onScreenLive?: (live: boolean) => void;
 }) {
   const { WebrtcGuestSource: BrandWebrtcGuestSource } = useProgramWidgets();
-  const getCredentials = useCallback(() => requestRoomCredentials(programId), [programId]);
+  // One reference per program for the whole page: the brand package keeps one room open per reference, so every
+  // scene's guests come from the same connection, already received when the scene goes on air.
+  const getCredentials = roomCredentialsOf(programId);
   return <BrandWebrtcGuestSource getCredentials={getCredentials} {...display} />;
 }

@@ -2415,6 +2415,7 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
         return;
       }
       console.error(`Flight cue execution failed (${cue.kind})`, err);
+      this.noteCueFailure(programId, cue, err);
       if (runtime.scheduledAtMs !== null) {
         if (
           this.enginesDown.has(programId) ||
@@ -2841,18 +2842,64 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
     return state.stagedSceneId ?? null;
   }
 
-  /** A rundown's take keeps the guests who are on air, like the operator's own. */
-  private take(sceneId: number, programId: string, transitionId: string | null) {
-    return typeof this.programService.takeKeepingGuests === 'function'
-      ? this.programService.takeKeepingGuests(sceneId, programId, transitionId)
-      : this.programService.activateScene(sceneId, programId, transitionId);
+  /** The last cues that failed, per program: a failed cue is otherwise silent, and the run goes on. */
+  private readonly cueFailures = new Map<
+    string,
+    { at: string; cueId: string; kind: string; label: string; error: string }[]
+  >();
+  private noteCueFailure(programId: string, cue: FlightCue, err: unknown) {
+    const key = this.normalizeProgramId(programId);
+    const body = (err as { response?: unknown })?.response;
+    this.cueFailures.set(key, [
+      ...(this.cueFailures.get(key) ?? []).slice(-19),
+      {
+        at: new Date().toISOString(),
+        cueId: String(cue.id),
+        kind: cue.kind,
+        label: typeof cue.label === 'string' ? cue.label : '',
+        error: `${err instanceof Error ? err.message : String(err)}${body ? ` ${JSON.stringify(body).slice(0, 600)}` : ''}`,
+      },
+    ]);
+  }
+  recentCueFailures(programId: string) {
+    return this.cueFailures.get(this.normalizeProgramId(programId)) ?? [];
+  }
+
+  /**
+   * A rundown's take keeps the guests who are on air, like the operator's own. The take itself comes first: if
+   * keeping the guests fails, the scene still goes on air.
+   */
+  private async take(
+    sceneId: number,
+    programId: string,
+    transitionId: string | null,
+  ) {
+    if (typeof this.programService.takeKeepingGuests !== 'function')
+      return this.programService.activateScene(sceneId, programId, transitionId);
+    try {
+      return await this.programService.takeKeepingGuests(
+        sceneId,
+        programId,
+        transitionId,
+      );
+    } catch (err) {
+      this.noteCueFailure(
+        programId,
+        { id: `take:${sceneId}`, kind: 'scene' } as FlightCue,
+        err,
+      );
+      return this.programService.activateScene(sceneId, programId, transitionId);
+    }
   }
 
   private async executeCue(programId: string, cue: FlightCue): Promise<void> {
     switch (cue.kind) {
       case 'scene':
         if (typeof cue.sceneId === 'number') {
-          await this.rememberSceneBeforeUse(programId, cue);
+          // Remembering the way back never stops the take.
+          await this.rememberSceneBeforeUse(programId, cue).catch((err) =>
+            this.noteCueFailure(programId, cue, err),
+          );
           await this.take(
             cue.sceneId,
             programId,
