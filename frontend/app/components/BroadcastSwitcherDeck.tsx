@@ -557,6 +557,8 @@ interface Props {
   callers?: ReactNode;
   /** The rundown's on-air controls (GO, the Show pad), shown under the callers in the Director tab. */
   rundown?: ReactNode;
+  /** The show-wide look (clock options for every scene), shown under the rundown in the Director tab. */
+  look?: ReactNode;
 }
 
 /** Which leg a row of controls acts on. */
@@ -970,6 +972,7 @@ export function BroadcastSwitcherDeck(props: Props) {
             )}
             {props.callers}
             {props.rundown}
+            {props.look}
           </div>
         </div>
       )}

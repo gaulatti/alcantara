@@ -59,6 +59,7 @@ import { RecordingPanel } from "../components/RecordingPanel";
 import { TapePanel } from "../components/TapePanel";
 import { SimulcastStatusRail } from "../components/SimulcastStatusRail";
 import { CallersPanel } from "../components/calls/CallersPanel";
+import { ProgramLookControls, type ProgramLookChoice } from "../components/ProgramLookControls";
 // Loaded only for a TV show whose operator may see rundowns, so the Director page does not carry the editor.
 const ManualRundown = lazy(() => import("../components/ManualRundown"));
 import {
@@ -860,7 +861,7 @@ export default function Control() {
           return;
         }
 
-        if (payload.type === "fade_to_black") {
+        if (payload.type === "fade_to_black" || payload.type === "program_look") {
           const normalizedProgramState = normalizeProgramState(payload.state);
           syncProgramStateAndStagedScene(normalizedProgramState);
           return;
@@ -2252,6 +2253,29 @@ export default function Control() {
     }
   };
 
+  const setProgramLook = async (look: ProgramLookChoice) => {
+    // Like a fade answer, a look answer belongs to the program it was sent for.
+    const targetProgramId = activeProgramId;
+    try {
+      const response = await fetch(
+        apiUrl(`/program/${encodeURIComponent(targetProgramId)}/look`),
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(look),
+          signal: AbortSignal.timeout(ON_AIR_REQUEST_TIMEOUT_MS),
+        },
+      );
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const nextState = normalizeProgramState(await response.json());
+      if (targetProgramId !== activeProgramIdRef.current) return;
+      if (nextState) syncProgramStateAndStagedScene(nextState);
+    } catch (err) {
+      console.error("Failed to change the show look:", err);
+      if (targetProgramId === activeProgramIdRef.current) setTakeError(`The show look did not change: ${onAirFailureReason(err)}`);
+    }
+  };
+
   const saveStagedSceneAttributes = async () => {
     const sceneId = selectedSceneRef.current;
     /* v8 ignore start -- the editor, and its Save changes control, render only for a selected scene */
@@ -3134,7 +3158,7 @@ export default function Control() {
         return;
       }
 
-      if (data.type === "fade_to_black") {
+      if (data.type === "fade_to_black" || data.type === "program_look") {
         syncProgramStateAndStagedScene(normalizeProgramState(data.state));
         return;
       }
@@ -3583,6 +3607,16 @@ export default function Control() {
             </Suspense>
           ) : null
         }
+        look={
+          programState?.type === "tv" || programState?.type === "both" ? (
+            <ProgramLookControls
+              look={programState.look}
+              // The same permission as TAKE and fade to black.
+              canOperate={!(featuresLoading === false && !hasPermission("alcantara:program:operate"))}
+              onChange={(look) => void setProgramLook(look)}
+            />
+          ) : null
+        }
         programId={activeProgramId}
         activeScene={programState?.activeScene ?? null}
         stagedScene={stagedSceneData}
@@ -3681,6 +3715,7 @@ export default function Control() {
             data-workspace-content={consoleWorkspace}
           >
             <SceneAttributesPanel
+              programLook={programState?.look}
               selectedScene={selectedScene}
               scenes={scenes}
               stagedIsOnAir={stagedIsOnAir}
