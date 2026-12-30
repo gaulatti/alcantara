@@ -374,7 +374,10 @@ export default function ReturnRouterRoute() {
       programAudioTimer = window.setTimeout(() => void startProgramAudio(), delay);
     };
 
+    // The simulcast radio stays in the returns only while the simulcast is on: asked again every few seconds.
+    let simulcastCheck = 0;
     const stopProgramAudio = () => {
+      window.clearInterval(simulcastCheck);
       if (!programAudio) return;
       programAudio.source.disconnect();
       programAudio.meter.disconnect();
@@ -406,6 +409,24 @@ export default function ReturnRouterRoute() {
         meter.fftSize = 2048;
         source.connect(meter);
         programAudio = { element, source, meter, voiceFree: grant.voiceFree === true };
+        if (grant.voiceFree === true) {
+          simulcastCheck = window.setInterval(() => {
+            void fetch(apiUrl('/webrtc/return-audio-ticket'), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Renderer-Key': rendererKey },
+              body: JSON.stringify({ programId })
+            })
+              .then(async (check) => (check.ok ? ((await check.json()) as { voiceFree?: unknown }).voiceFree === true : check.status < 500 || check.status === 502 ? false : true))
+              .then((still) => {
+                if (still || programAudio?.element !== element) return;
+                diagnose('program-audio simulcast ended');
+                stopProgramAudio();
+                scheduleRebuild();
+                retryProgramAudio();
+              })
+              .catch(() => undefined);
+          }, 4000);
+        }
         element.addEventListener('playing', () => {
           programAudioFailures = 0;
           diagnose('program-audio playing');
