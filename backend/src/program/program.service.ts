@@ -269,6 +269,31 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     string,
     { cut: Record<string, unknown>; until: number }
   >();
+  /** The instants fired lately per program, for the guests' return router (it plays them into their ears). */
+  private readonly recentInstants = new Map<
+    string,
+    {
+      stoppedAt: string | null;
+      instants: {
+        id: number;
+        audioUrl: string;
+        volume: number;
+        triggeredAt: string;
+      }[];
+    }
+  >();
+
+  getRecentInstants(programId: string) {
+    const recent = this.recentInstants.get(this.normalizeProgramId(programId));
+    const since = Date.now() - 15 * 60_000;
+    return {
+      stoppedAt: recent?.stoppedAt ?? null,
+      instants: (recent?.instants ?? []).filter(
+        (instant) => Date.parse(instant.triggeredAt) > since,
+      ),
+    };
+  }
+
   private programSongPlaybackByProgramId = new Map<
     string,
     {
@@ -4511,6 +4536,20 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     }
 
     const normalizedProgramId = this.normalizeProgramId(programId);
+    const fired = this.recentInstants.get(normalizedProgramId) ?? {
+      stoppedAt: null,
+      instants: [],
+    };
+    fired.instants = [
+      ...fired.instants.slice(-9),
+      {
+        id: instant.id,
+        audioUrl: instant.audioUrl,
+        volume: instant.volume,
+        triggeredAt: new Date().toISOString(),
+      },
+    ];
+    this.recentInstants.set(normalizedProgramId, fired);
 
     this.broadcastUpdate(normalizedProgramId, {
       type: 'instant_play',
@@ -4535,6 +4574,11 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
 
   async stopAllInstants(programId: string = ProgramService.DEFAULT_PROGRAM_ID) {
     const normalizedProgramId = this.normalizeProgramId(programId);
+
+    this.recentInstants.set(normalizedProgramId, {
+      stoppedAt: new Date().toISOString(),
+      instants: [],
+    });
 
     this.broadcastUpdate(normalizedProgramId, {
       type: 'instant_stop_all',

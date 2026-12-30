@@ -283,6 +283,13 @@ export class ProgramController {
     return this.programService.stopProgramSceneInstant(programId);
   }
 
+  /** The instants fired lately, for the guests' return router. */
+  @Get(':programId/instant-playback')
+  @Public()
+  getRecentInstantsById(@Param('programId') programId: string) {
+    return this.programService.getRecentInstants(programId);
+  }
+
   @Get(':programId/song-playback')
   @Public()
   async getProgramSongPlaybackById(@Param('programId') programId: string) {

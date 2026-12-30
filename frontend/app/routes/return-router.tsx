@@ -228,6 +228,7 @@ export default function ReturnRouterRoute() {
       // graph behind it and never replaces the track, so the guest's return plays on without a gap.
       inputs.forEach((input) => input.source.disconnect());
       if (songBed) songBed.source.disconnect();
+      instantBus.disconnect();
       if (programAudio) {
         programAudio.source.disconnect();
         programAudio.source.connect(programAudio.meter);
@@ -310,6 +311,8 @@ export default function ReturnRouterRoute() {
         // A voice-free bed (the simulcast radio) is the studio sound whoever is on air, in place of the program feed.
         // The song the show itself plays (a rundown song): the same file, with no guest's voice in it, on air too.
         if (programBus && songBed) songBed.source.connect(mix.program);
+        // Instants the show fires (an opening theme, an effect), at the level of the show's Instants fader.
+        if (programBus) instantBus.connect(mix.program);
         if (programBus && programAudio && (voiceFreeBed || ((!anyoneOnAir || keepsProgram) && programFeedsWithAudio.size === 0))) programAudio.source.connect(mix.program);
       }
       // Each bus: every source its route puts on it, at its gain (the same per-source gain and mute as the returns).
@@ -391,6 +394,56 @@ export default function ReturnRouterRoute() {
       diagnose('song-bed stopped');
       scheduleRebuild();
     };
+    // Instants the show fires, played here from the same files: Alana sends no sound into the room.
+    const instantBus = context.createGain();
+    const instantsPlaying = new Map<string, HTMLAudioElement>();
+    const stopInstants = () => {
+      instantsPlaying.forEach((element) => {
+        element.pause();
+        element.removeAttribute('src');
+      });
+      instantsPlaying.clear();
+    };
+    let routerStartedAt = Date.now();
+    const followInstants = async () => {
+      if (cancelled) return;
+      try {
+        const [fired, bus] = await Promise.all([
+          fetch(apiUrl(`/program/${encodeURIComponent(programId)}/instant-playback`)).then((r) => (r.ok ? r.json() : null)),
+          fetch(apiUrl(`/program/${encodeURIComponent(programId)}/audio-bus`)).then((r) => (r.ok ? r.json() : null))
+        ]);
+        const mixer = (bus as { mixerSettings?: { instantMasterVolume?: unknown; instantMuted?: unknown; mainMasterVolume?: unknown } } | null)?.mixerSettings;
+        if (mixer) {
+          const level = mixer.instantMuted === true ? 0 : Number(mixer.instantMasterVolume ?? 1) * Number(mixer.mainMasterVolume ?? 1);
+          if (Number.isFinite(level)) instantBus.gain.setTargetAtTime(Math.min(1, Math.max(0, level)), context.currentTime, 0.1);
+        }
+        if (!fired) return;
+        const { instants, stoppedAt } = fired as { instants: { id: number; audioUrl: string; volume: number; triggeredAt: string }[]; stoppedAt: string | null };
+        const stopped = stoppedAt ? Date.parse(stoppedAt) : 0;
+        for (const [key] of instantsPlaying) if (Date.parse(key.split('|')[1]) <= stopped) { instantsPlaying.get(key)?.pause(); instantsPlaying.delete(key); }
+        for (const instant of instants) {
+          const key = `${instant.id}|${instant.triggeredAt}`;
+          const at = Date.parse(instant.triggeredAt);
+          // Only what was fired while this router runs: a restart never replays an old instant from its start.
+          if (instantsPlaying.has(key) || at <= stopped || !instant.audioUrl.startsWith('https://')) continue;
+          const element = new Audio();
+          element.crossOrigin = 'anonymous';
+          element.src = instant.audioUrl;
+          instantsPlaying.set(key, element);
+          const gain = context.createGain();
+          gain.gain.value = Math.min(1, Math.max(0, Number(instant.volume) || 1));
+          context.createMediaElementSource(element).connect(gain).connect(instantBus);
+          element.addEventListener('ended', () => element.removeAttribute('src'));
+          const offset = Math.max(0, (Date.now() - at) / 1000);
+          if (at < routerStartedAt && offset > 600) continue;
+          element.currentTime = offset;
+          void element.play().then(() => diagnose('instant playing')).catch(() => diagnose('instant failed'));
+        }
+      } catch {
+        diagnose('instants failed');
+      }
+    };
+
     const followSong = async () => {
       if (cancelled) return;
       try {
@@ -573,7 +626,11 @@ export default function ReturnRouterRoute() {
       if (runner && !cancelled) stopPublicForwarder = startPublicForwarder({ programId, rendererKey, programRoom: room, report: diagnose });
       await loadRoutes();
       void startProgramAudio();
-      songTimer = window.setInterval(() => void followSong(), 1000);
+      routerStartedAt = Date.now();
+      songTimer = window.setInterval(() => {
+        void followSong();
+        void followInstants();
+      }, 1000);
       keepContextRunning();
       levelsTimer = window.setInterval(() => {
         keepContextRunning();
@@ -613,6 +670,7 @@ export default function ReturnRouterRoute() {
       window.clearInterval(stateTimer);
       window.clearTimeout(programAudioTimer);
       window.clearInterval(songTimer);
+      stopInstants();
       songBed?.element.pause();
       window.clearInterval(levelsTimer);
       events?.close();
