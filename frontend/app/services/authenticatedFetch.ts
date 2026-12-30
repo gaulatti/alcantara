@@ -13,12 +13,12 @@ export const isPublicProgramRendererPath = (pathname: string): boolean =>
 export const isPublicConnectPath = (pathname: string): boolean => /^\/connect\/?$/.test(pathname);
 
 /**
- * The call pages nobody signs in to (gaulatti/alcantara#354): a guest's /guest/<invitation>, which authenticates with
+ * The call pages nobody signs in to (gaulatti/alcantara#354): a guest's /guest/<invitation> or custom link /join/<slug>, which authenticates with
  * its invitation, and the machine-only /return-router/<programId>, which sends its renderer key. With no session the
  * wrapper threw "Authenticated session has no ID token" before any request, so in production no guest could join.
  */
 export const isPublicCallPath = (pathname: string): boolean =>
-  /^\/(guest|return-router)\/[^/]+\/?$/.test(pathname);
+  /^\/(guest|join|return-router)\/[^/]+\/?$/.test(pathname);
 
 const isBackendRequest = (input: RequestInfo | URL): boolean => {
   const requestUrl =

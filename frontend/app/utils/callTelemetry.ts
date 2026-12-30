@@ -74,12 +74,13 @@ export function isDrop(reason: DisconnectReason | undefined): boolean {
 }
 
 /** Tells the API a guest could not join. A report that cannot be sent is dropped: it must not disturb the guest. */
-export async function reportJoinFailure(invitation: string, error: unknown) {
+export async function reportJoinFailure(link: string | { slug: string }, error: unknown) {
   try {
     await fetch(apiUrl('/webrtc/join/failure'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ invitation, reason: callFailureReason(error) })
+      // The private link's token, or a custom link's slug.
+      body: JSON.stringify({ ...(typeof link === 'string' ? { invitation: link } : link), reason: callFailureReason(error) })
     });
   } catch {
     // The studio is unreachable: nothing to report to.

@@ -43,6 +43,8 @@ describe("public call paths", () => {
     expect(mod.isPublicCallPath("/guest/abc.DEF-123_x")).toBe(true);
     expect(mod.isPublicCallPath("/guest/abc/")).toBe(true);
     expect(mod.isPublicCallPath("/return-router/main")).toBe(true);
+    expect(mod.isPublicCallPath("/join/morning-show")).toBe(true);
+    expect(mod.isPublicCallPath("/join/")).toBe(false);
     expect(mod.isPublicCallPath("/guest/abc/extra")).toBe(false);
     expect(mod.isPublicCallPath("/guest/")).toBe(false);
     expect(mod.isPublicCallPath("/calls")).toBe(false);

@@ -68,7 +68,9 @@ const REMOVED = 'The studio removed you from the call. You can rejoin with the s
 const AWAY_TOO_LONG = 'You were away too long, so the studio let go of the call. Rejoin to come back.';
 
 export default function GuestRoute() {
-  const { invitation = '' } = useParams();
+  // The private link carries the invitation's token (/guest/<token>); a custom link carries its slug (/join/<slug>).
+  const { invitation = '', slug = '' } = useParams();
+  const link = invitation || { slug };
   const previewRef = useRef<HTMLVideoElement | null>(null);
   const returnVideoRef = useRef<HTMLVideoElement | null>(null);
   const returnAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -370,7 +372,7 @@ export default function GuestRoute() {
         setNetwork(connection ? `${connection.effectiveType || 'network'} · ${connection.downlink || '?'} Mbps · ${connection.rtt || '?'} ms RTT` : 'Browser network check ready');
         setStatus('ready');
       } catch (reason) {
-        if (!cancelled) void reportJoinFailure(invitation, reason);
+        if (!cancelled) void reportJoinFailure(link, reason);
         setMediaHelp(mediaErrorHelp(reason, navigator.userAgent));
         setStatus('error');
       }
@@ -486,14 +488,14 @@ export default function GuestRoute() {
     setStatus('joining');
     setError('');
     intentionalEndRef.current = false;
-    const storageKey = `alcantara-guest-session:${invitation.split('.')[0] || 'unknown'}`;
+    const storageKey = `alcantara-guest-session:${invitation ? invitation.split('.')[0] || 'unknown' : `join:${slug}`}`;
     const previousSession = window.sessionStorage.getItem(storageKey);
     let response: Response;
     try {
       response = await fetch(apiUrl('/webrtc/join'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ invitation, sessionToken: previousSession })
+        body: JSON.stringify({ ...(invitation ? { invitation } : { slug }), sessionToken: previousSession })
       });
     } catch {
       setError(STUDIO_UNREACHABLE);
@@ -802,7 +804,7 @@ export default function GuestRoute() {
       heartbeatRef.current = window.setInterval(() => void heartbeat(), 20_000);
       void heartbeat();
     } catch (reason) {
-      void reportJoinFailure(invitation, reason);
+      void reportJoinFailure(link, reason);
       // Release the half-joined room, without its listeners reporting the
       // disconnect as an ended session, so a retry starts from a clean room.
       const failedRoom = roomRef.current;

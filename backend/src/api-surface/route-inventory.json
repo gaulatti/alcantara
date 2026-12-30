@@ -792,6 +792,12 @@
     "permission": "alcantara:flight:operate"
   },
   {
+    "method": "GET",
+    "path": "/program/:programId/flight/failures",
+    "public": false,
+    "permission": "alcantara:program:read"
+  },
+  {
     "method": "POST",
     "path": "/program/:programId/flight/go",
     "public": false,
@@ -844,6 +850,18 @@
     "path": "/program/:programId/guest-on-air/:slot/screen",
     "public": false,
     "permission": "alcantara:program:operate"
+  },
+  {
+    "method": "PUT",
+    "path": "/program/:programId/guests/:slot/program-audio",
+    "public": false,
+    "permission": "alcantara:program:operate"
+  },
+  {
+    "method": "GET",
+    "path": "/program/:programId/instant-playback",
+    "public": true,
+    "permission": "alcantara:program:read"
   },
   {
     "method": "GET",
@@ -1166,6 +1184,24 @@
   {
     "method": "DELETE",
     "path": "/program/:programId/stingers/:stingerId",
+    "public": false,
+    "permission": "alcantara:program:manage"
+  },
+  {
+    "method": "GET",
+    "path": "/program/:programId/stream-targets",
+    "public": false,
+    "permission": "alcantara:program:read"
+  },
+  {
+    "method": "PUT",
+    "path": "/program/:programId/stream-targets/:destinationId",
+    "public": false,
+    "permission": "alcantara:program:manage"
+  },
+  {
+    "method": "POST",
+    "path": "/program/:programId/stream-targets/:destinationId/reconnect",
     "public": false,
     "permission": "alcantara:program:manage"
   },
@@ -1640,6 +1676,12 @@
   {
     "method": "POST",
     "path": "/webrtc/invitations/:id/decline",
+    "public": false,
+    "permission": "alcantara:webrtc:operate"
+  },
+  {
+    "method": "PATCH",
+    "path": "/webrtc/invitations/:id/link",
     "public": false,
     "permission": "alcantara:webrtc:operate"
   },

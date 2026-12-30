@@ -71,7 +71,7 @@ only their SHA-256 hash. Guest and operator LiveKit credentials expire after
 five minutes and are scoped to one program room. The LiveKit API secret never
 enters either browser.
 
-Guests enter `/guest/:invitation` without Cognito, select devices, preview their
+Guests enter `/guest/:invitation` (or the invitation's custom link, `/join/:slug`: [docs/calls.md](docs/calls.md#custom-call-links)) without Cognito, select devices, preview their
 camera, test their speaker/network, and confirm headphones before explicitly
 joining. A documented acoustic-risk override is available when headphones are
 impossible. Each invitation permits one active browser session. A signed

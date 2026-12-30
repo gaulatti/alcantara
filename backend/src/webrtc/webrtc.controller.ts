@@ -97,6 +97,17 @@ export class WebrtcController {
     return this.webrtc.updateReturn(identityFrom(request), id, body);
   }
 
+  /** `{ slug }`: sets, changes or (null) clears an invitation's custom link, /join/<slug>. */
+  @Patch('invitations/:id/link')
+  @RequirePermission(ALCANTARA_PERMISSIONS.webrtc.operate)
+  setInvitationLink(
+    @Req() request: OperatorRequest,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.webrtc.setInvitationLink(identityFrom(request), id, body);
+  }
+
   /** `{ displayName }`: renames a guest, also while they are in the call. */
   @Patch('invitations/:id/name')
   @RequirePermission(ALCANTARA_PERMISSIONS.webrtc.operate)
@@ -111,13 +122,21 @@ export class WebrtcController {
   @Post('join')
   @Public()
   join(@Body() body: Record<string, unknown>) {
-    return this.webrtc.redeemInvitation(body.invitation, body.sessionToken);
+    return this.webrtc.redeemInvitation(
+      body.invitation,
+      body.sessionToken,
+      body.slug,
+    );
   }
 
   @Post('join/failure')
   @Public()
   joinFailure(@Body() body: Record<string, unknown>) {
-    return this.webrtc.reportJoinFailure(body.invitation, body.reason);
+    return this.webrtc.reportJoinFailure(
+      body.invitation,
+      body.reason,
+      body.slug,
+    );
   }
 
   @Post('operator-report')

@@ -292,7 +292,11 @@ describe('guest call reports', () => {
     const controller = new WebrtcController(webrtc as never);
     void controller.joinFailure({ invitation: token, reason: 'other' });
     void controller.operatorReport({ result: 'success', icePath: 'udp' });
-    expect(webrtc.reportJoinFailure).toHaveBeenCalledWith(token, 'other');
+    expect(webrtc.reportJoinFailure).toHaveBeenCalledWith(
+      token,
+      'other',
+      undefined,
+    );
     expect(webrtc.reportOperatorCall).toHaveBeenCalledWith('success', 'udp');
   });
 });

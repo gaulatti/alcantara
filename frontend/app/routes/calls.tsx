@@ -26,6 +26,7 @@ import {
   loadGuestCalls,
   patchInvitationReturn,
   readError,
+  slugProblem,
   type Command,
   type Invitation,
   type Participant,
@@ -37,6 +38,7 @@ import { currentCue, deskSlots, emptySlotLabel, stripState, type Cue } from '../
 import '../components/CallerDesk.css';
 import { publicOrigin } from '../utils/publicOrigin';
 import { RoutesPanel } from '../components/routes/RoutesPanel';
+import { InvitationLinks } from '../components/calls/InvitationLinks';
 
 /** A guest card's Program state: off, on through the built-in scene (`scene: null`), or on in a composed scene. */
 function airOf(guests: ReadonlyArray<{ slot: number; builtIn: boolean; sceneName: string }>, slot: number) {
@@ -119,6 +121,10 @@ function CallsDesk({ programId }: { programId: string }) {
   const [failedPolls, setFailedPolls] = useState(0);
   const [displayName, setDisplayName] = useState('');
   const [expiresInHours, setExpiresInHours] = useState('24');
+  // The custom link typed for the next invitation; empty for none.
+  const [customLink, setCustomLink] = useState('');
+  const customSlug = customLink.trim().toLowerCase();
+  const customLinkProblem = slugProblem(customSlug);
   const [createdUrl, setCreatedUrl] = useState('');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState('');
@@ -210,11 +216,12 @@ function CallsDesk({ programId }: { programId: string }) {
       const created = await pending;
       setCreatedUrl(created.url);
       setDisplayName('');
+      setCustomLink('');
       const copied = await copy;
       setNotice(
         copied
-          ? `Guest slot ${created.slotNumber} is ready. The private link is copied: send it to the guest.`
-          : `Guest slot ${created.slotNumber} is ready. Copy the private link below and send it to the guest.`
+          ? `Guest slot ${created.slotNumber} is ready. The ${created.custom ? 'custom' : 'private'} link is copied: send it to the guest.`
+          : `Guest slot ${created.slotNumber} is ready. Copy the ${created.custom ? 'custom' : 'private'} link below and send it to the guest.`
       );
     });
 
@@ -225,14 +232,16 @@ function CallsDesk({ programId }: { programId: string }) {
       body: JSON.stringify({
         programId,
         displayName,
-        expiresInHours: Number(expiresInHours)
+        expiresInHours: Number(expiresInHours),
+        ...(customSlug ? { slug: customSlug } : {})
       })
     });
     if (!response.ok) throw new Error(await readError(response));
     const created = (await response.json()) as Invitation & {
       invitationPath: string;
     };
-    return { slotNumber: created.slotNumber, url: `${publicOrigin()}${created.invitationPath}` };
+    // With a custom link, that is the one to send: it opens the same invitation.
+    return { slotNumber: created.slotNumber, custom: Boolean(created.customPath), url: `${publicOrigin()}${created.customPath ?? created.invitationPath}` };
   };
 
   const screen = (id: string, answer: 'admit' | 'decline') =>
@@ -367,7 +376,7 @@ function CallsDesk({ programId }: { programId: string }) {
   // The name is a placeholder until typed: the disabled button is the only hint, so no sentence is shown for it.
   const nameMissing = !displayName.trim();
   const createLink = (
-    <Button fullWidth disabled={createBlockedReason !== null || nameMissing} aria-describedby={createBlockedReason ? 'create-blocked-reason' : undefined} loading={busy === 'create'} onClick={() => void createInvitation()}>
+    <Button fullWidth disabled={createBlockedReason !== null || nameMissing || customLinkProblem !== null} aria-describedby={createBlockedReason ? 'create-blocked-reason' : undefined} loading={busy === 'create'} onClick={() => void createInvitation()}>
       <Link2 size={15} /> Create link
     </Button>
   );
@@ -442,7 +451,7 @@ function CallsDesk({ programId }: { programId: string }) {
         ) : null}
         {createdUrl ? (
           <Card variant='subtle' className='mb-6 p-5'>
-            <p className='consumer-section-label'>Private invitation, shown once</p>
+            <p className='consumer-section-label'>{createdUrl.includes('/join/') ? 'Custom invitation link' : 'Private invitation, shown once'}</p>
             <p className='mt-2 break-all font-mono text-xs'>{createdUrl}</p>
             <Button className='mt-3' size='sm' onClick={() => void navigator.clipboard.writeText(createdUrl).then(() => setNotice('Private invitation copied.'))}>
               <Copy size={14} /> Copy invitation
@@ -511,6 +520,18 @@ function CallsDesk({ programId }: { programId: string }) {
                     ]}
                   />
                 </Field>
+                <Field label='Custom link (optional)'>
+                  <Input value={customLink} onChange={(event) => setCustomLink(event.target.value)} placeholder='morning-show' maxLength={40} />
+                </Field>
+                {customLinkProblem ? (
+                  <p role='alert' className='text-xs text-terracotta'>
+                    {customLinkProblem}
+                  </p>
+                ) : customSlug ? (
+                  <p className='break-all font-mono text-xs text-text-secondary'>
+                    {publicOrigin()}/join/{customSlug}
+                  </p>
+                ) : null}
                 {createLink}
                 {createBlockedReason ? (
                   <p id='create-blocked-reason' className='text-xs text-text-secondary'>
@@ -519,6 +540,7 @@ function CallsDesk({ programId }: { programId: string }) {
                 ) : null}
               </div>
             </Card>
+            <InvitationLinks invitations={activeInvitations} canOperate={canOperate} onChanged={refresh} />
           </aside>
           <section className='caller-desk-strips' aria-label='Guest slots'>
             {loadState === 'loading' ? (

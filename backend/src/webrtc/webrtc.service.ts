@@ -30,7 +30,8 @@ import {
   guestProgramAudio,
 } from './public-output';
 import { ConfigService } from '@nestjs/config';
-import type { GuestCommand, GuestInvitation, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import type { GuestCommand, GuestInvitation } from '@prisma/client';
 import {
   createHash,
   createHmac,
@@ -82,6 +83,23 @@ const SESSION_LEASE_MS = 60_000;
  */
 export const REJOIN_WINDOW_MS = 5 * 60_000;
 const LOST_CALL_SWEEP_MS = 30_000;
+/** A custom call link's last part: 3 to 40 lowercase letters, digits and hyphens, starting with a letter or digit. */
+const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{2,39}$/;
+/** Words a custom link cannot be: the console's own paths, and names that would read as something else. */
+const RESERVED_SLUGS: ReadonlySet<string> = new Set([
+  'new',
+  'api',
+  'admin',
+  'guest',
+  'join',
+  'calls',
+  'login',
+  'logout',
+  'webrtc',
+]);
+export const SLUG_TAKEN = 'That link is already taken. Choose another.';
+/** Where a custom call link opens the guest page. */
+const customLinkPath = (slug: string) => `/join/${slug}`;
 /** The call-chain health's LiveKit check (alcantara#877): its bound, and how long one result is reused. */
 export const LIVEKIT_HEALTH_TIMEOUT_MS = 2_000;
 export const LIVEKIT_HEALTH_CACHE_MS = 5_000;
@@ -317,6 +335,7 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
     const sourceGain = this.normalizeSourceGain(body.sourceGain);
     const sourceMuted = this.normalizeSourceMuted(body.sourceMuted);
     const sourceDelayMs = this.normalizeSourceDelay(body.sourceDelayMs);
+    const slug = this.normalizeSlug(body.slug);
     const secret = randomBytes(32).toString('base64url');
     const id = randomUUID();
     const invitationToken = `${id}.${secret}`;
@@ -330,10 +349,12 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
         where: { programId, slotNumber, expiresAt: { lte: new Date() } },
         data: { slotNumber: null },
       });
+      await this.claimSlug(tx, slug, id);
       return tx.guestInvitation.create({
         data: {
           id,
           tokenHash: this.hash(invitationToken),
+          slug,
           programId,
           displayName,
           slotNumber,
@@ -384,6 +405,47 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /**
+   * Sets, changes or clears (`slug` null or empty) an open invitation's custom link. The private link is untouched.
+   * A slug held by a closed invitation is taken from it; one held by an open invitation is refused.
+   */
+  async setInvitationLink(
+    operator: CanonicalIdentity,
+    id: string,
+    body: Record<string, unknown>,
+  ) {
+    const slug = this.normalizeSlug(body.slug);
+    const invitation = await this.requireInvitation(id);
+    if (invitation.revokedAt || invitation.expiresAt <= new Date())
+      throw new ConflictException('This invitation is closed.');
+    try {
+      const updated = await this.prisma.$transaction(async (tx) => {
+        await this.claimSlug(tx, slug, id);
+        return tx.guestInvitation.update({
+          where: { id },
+          data: {
+            slug,
+            events: {
+              create: {
+                type: 'link_changed',
+                details: { ...this.operatorAudit(operator), slug },
+              },
+            },
+          },
+        });
+      });
+      return this.presentInvitation(updated, new Date());
+    } catch (error) {
+      // Two operators asked for the same slug at once: the unique column let one through.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      )
+        throw new ConflictException(SLUG_TAKEN);
+      throw error;
+    }
+  }
+
   async revokeInvitation(operator: CanonicalIdentity, id: string) {
     const invitation = await this.requireInvitation(id);
     if (!invitation.revokedAt) {
@@ -392,6 +454,8 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
         data: {
           revokedAt: new Date(),
           slotNumber: null,
+          // The custom link is free for another invitation, and opens nothing here.
+          slug: null,
           activeSessionId: null,
           activeSessionUntil: null,
           liveSince: null,
@@ -447,6 +511,7 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
       data: {
         revokedAt: new Date(),
         slotNumber: null,
+        slug: null,
         admittedAt: null,
         activeSessionId: null,
         activeSessionUntil: null,
@@ -604,21 +669,36 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
     return updated;
   }
 
-  async redeemInvitation(invitationValue: unknown, sessionTokenValue: unknown) {
+  /**
+   * A guest's join, by the private link's token or by a custom link's slug. Both open the same thing and pass the same
+   * checks (open, one session at a time, screening); the slug is guessable by design, so what protects the call from
+   * it is the waiting room, not the link.
+   */
+  async redeemInvitation(
+    invitationValue: unknown,
+    sessionTokenValue: unknown,
+    slugValue?: unknown,
+  ) {
     this.requireConfiguration();
-    const invitationToken = this.requireString(invitationValue, 'Invitation');
-    const invitation = await this.verifyInvitationToken(invitationToken).catch(
-      (error: unknown) => {
-        if (error instanceof UnauthorizedException)
-          this.metrics.recordWebrtcJoin('guest', 'token_rejected');
-        throw error;
-      },
-    );
+    const bySlug = !invitationValue && Boolean(slugValue);
+    const invitation = await this.invitationForLink(
+      invitationValue,
+      slugValue,
+    ).catch((error: unknown) => {
+      if (error instanceof UnauthorizedException)
+        this.metrics.recordWebrtcJoin('guest', 'token_rejected');
+      throw error;
+    });
     const now = new Date();
     this.requireOpenInvitation(invitation, now);
 
     let sessionId: string | null = null;
-    if (typeof sessionTokenValue === 'string' && sessionTokenValue) {
+    if (
+      typeof sessionTokenValue === 'string' &&
+      sessionTokenValue &&
+      // A slug can pass to another invitation: a session kept from the one before is no session of this one.
+      !(bySlug && sessionTokenValue.split('.')[0] !== invitation.id)
+    ) {
       sessionId = this.verifySessionToken(sessionTokenValue, invitation.id);
     }
     if (!sessionId) sessionId = randomUUID();
@@ -773,13 +853,15 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * A join the guest's browser saw fail, often before it asked to join (camera refused, no microphone). It needs the
-   * invitation's own token, so only an invited guest can add to the counts.
+   * invitation's own token or its custom link's slug, so only a guest holding a link can add to the counts.
    */
-  async reportJoinFailure(invitationValue: unknown, reasonValue: unknown) {
+  async reportJoinFailure(
+    invitationValue: unknown,
+    reasonValue: unknown,
+    slugValue?: unknown,
+  ) {
     this.requireConfiguration();
-    const invitation = await this.verifyInvitationToken(
-      this.requireString(invitationValue, 'Invitation'),
-    );
+    const invitation = await this.invitationForLink(invitationValue, slugValue);
     const reason = GUEST_FAILURES.find((known) => known === reasonValue);
     if (!reason) throw new BadRequestException('Unknown failure reason.');
     this.requireOpenInvitation(invitation, new Date());
@@ -2007,6 +2089,62 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
     return { invitation, sessionId };
   }
 
+  /** The invitation a link names: the private link's token when one is given, else a custom link's slug. */
+  private async invitationForLink(
+    invitationValue: unknown,
+    slugValue: unknown,
+  ) {
+    if (invitationValue || !slugValue)
+      return this.verifyInvitationToken(
+        this.requireString(invitationValue, 'Invitation'),
+      );
+    const slug = this.requireString(slugValue, 'Invitation').toLowerCase();
+    const invitation = SLUG_PATTERN.test(slug)
+      ? await this.prisma.guestInvitation.findUnique({ where: { slug } })
+      : null;
+    if (!invitation)
+      throw new UnauthorizedException('Invalid guest invitation.');
+    return invitation;
+  }
+
+  /** A custom link's slug as stored, or null for none. Refuses what cannot be a link. */
+  private normalizeSlug(value: unknown) {
+    if (value === undefined || value === null || value === '') return null;
+    const slug = typeof value === 'string' ? value.trim().toLowerCase() : '';
+    if (!SLUG_PATTERN.test(slug))
+      throw new BadRequestException(
+        'A custom link is 3 to 40 lowercase letters, digits or hyphens, and starts with a letter or digit.',
+      );
+    if (RESERVED_SLUGS.has(slug))
+      throw new BadRequestException(`"${slug}" cannot be used as a link.`);
+    return slug;
+  }
+
+  /**
+   * Makes a slug free for one invitation inside its write: a closed invitation still holding it (an expired one;
+   * revoking already clears it) gives it up, and an open one keeps it, which refuses the write.
+   */
+  private async claimSlug(
+    tx: Prisma.TransactionClient,
+    slug: string | null,
+    invitationId: string,
+  ) {
+    if (!slug) return;
+    await tx.guestInvitation.updateMany({
+      where: {
+        slug,
+        id: { not: invitationId },
+        OR: [{ revokedAt: { not: null } }, { expiresAt: { lte: new Date() } }],
+      },
+      data: { slug: null },
+    });
+    const holder = await tx.guestInvitation.findFirst({
+      where: { slug, id: { not: invitationId } },
+      select: { id: true },
+    });
+    if (holder) throw new ConflictException(SLUG_TAKEN);
+  }
+
   private async verifyInvitationToken(token: string) {
     const [id, secret, extra] = token.split('.');
     if (!id || !secret || extra)
@@ -2267,6 +2405,9 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
       programId: invitation.programId,
       displayName: invitation.displayName,
       slotNumber: invitation.slotNumber,
+      // The custom link, when one is set: the console adds its own origin to the path.
+      slug: invitation.slug ?? null,
+      customPath: invitation.slug ? customLinkPath(invitation.slug) : null,
       returnVideo: invitation.returnVideo,
       returnAudioBus: invitation.returnAudioBus,
       sourceGain: invitation.sourceGain,

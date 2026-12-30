@@ -50,6 +50,8 @@ export default [
     route('overlay', 'routes/overlay.tsx')
   ]),
   route('guest/:invitation', 'routes/guest.tsx'),
+  // A custom call link (the operator's own words in place of the private token): the same guest page.
+  route('join/:slug', 'routes/join.tsx'),
   route('connect', 'routes/connect.tsx'),
   route('return-router/:programId', 'routes/return-router.tsx'),
   route('program/:id', 'routes/program.tsx')

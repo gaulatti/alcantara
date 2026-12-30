@@ -912,7 +912,8 @@ it("shows an invited slot whose guest has not joined yet", async () => {
   serve();
   render(<CallsRoute />);
   expect(await screen.findByText("invited")).toBeVisible();
-  expect(screen.getByText("Ada")).toBeVisible();
+  // On the slot, and beside the invitation's custom link.
+  expect(within(screen.getByLabelText("Slot 1: free")).getByText("Ada")).toBeVisible();
   expect(screen.getByText("1 of 6 slots")).toBeVisible();
 });
 
@@ -1245,3 +1246,115 @@ it("names the composed scene that carries a guest, and what stopped a click", as
   fireEvent.click(within(card()).getByRole("button", { name: "Put on air" }));
   expect(await within(card()).findByText("That did not work. Try again.")).toBeVisible();
 }, 10000);
+
+// Custom call links: a short address the operator chooses for an invitation (/join/<slug>).
+const linkRow = () => screen.getByRole("listitem", { name: "Link for Ada" });
+const linkField = () => within(linkRow()).getByLabelText("Custom link for Ada");
+
+it("sets a custom link for an invitation, shows the whole address and copies it", async () => {
+  invitations = [invitation()];
+  const calls = serve({
+    "PATCH /webrtc/invitations/inv-1/link": (init) => {
+      const { slug } = JSON.parse(String(init!.body)) as { slug: string };
+      invitations = [invitation({ slug, customPath: `/join/${slug}` })];
+      return Response.json(invitations[0]);
+    },
+  });
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  render(<CallsRoute />);
+  await screen.findByText("Customize link");
+  expect(within(linkRow()).getByRole("button", { name: "Save" })).toBeDisabled();
+  fireEvent.change(linkField(), { target: { value: " Morning-Show " } });
+  // What the link will be, before it is saved.
+  expect(within(linkRow()).getByText(`${window.location.origin}/join/morning-show`)).toBeVisible();
+  fireEvent.click(within(linkRow()).getByRole("button", { name: "Save" }));
+  const copy = await within(linkRow()).findByRole("button", { name: "Copy custom link for Ada" });
+  expect(bodyOf(calls, "/webrtc/invitations/inv-1/link")).toEqual({ slug: "morning-show" });
+  expect(within(linkRow()).getByText(`${window.location.origin}/join/morning-show`)).toBeVisible();
+  expect(linkField()).toHaveValue("morning-show");
+  fireEvent.click(copy);
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/join/morning-show`));
+  expect(await within(linkRow()).findByText("Copied")).toBeVisible();
+});
+
+it("changes and removes a custom link", async () => {
+  invitations = [invitation({ slug: "morning-show", customPath: "/join/morning-show" })];
+  const sent: unknown[] = [];
+  serve({
+    "PATCH /webrtc/invitations/inv-1/link": (init) => {
+      const { slug } = JSON.parse(String(init!.body)) as { slug: string | null };
+      sent.push(slug);
+      invitations = [invitation({ slug, customPath: slug ? `/join/${slug}` : null })];
+      return Response.json(invitations[0]);
+    },
+  });
+  render(<CallsRoute />);
+  await screen.findByText("Customize link");
+  expect(linkField()).toHaveValue("morning-show");
+  fireEvent.change(linkField(), { target: { value: "evening-show" } });
+  fireEvent.click(within(linkRow()).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(sent).toEqual(["evening-show"]));
+  await waitFor(() => expect(within(linkRow()).getByRole("button", { name: "Save" })).toBeDisabled());
+  expect(within(linkRow()).getByText(`${window.location.origin}/join/evening-show`)).toBeVisible();
+  expect(linkField()).toHaveValue("evening-show");
+  fireEvent.change(linkField(), { target: { value: "" } });
+  fireEvent.click(within(linkRow()).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(within(linkRow()).queryByRole("button", { name: /Copy custom link/ })).toBeNull());
+  expect(sent).toEqual(["evening-show", null]);
+});
+
+it("says why a custom link was not saved: not a link, or already taken", async () => {
+  invitations = [invitation()];
+  const calls = serve({
+    "PATCH /webrtc/invitations/inv-1/link": () =>
+      Response.json({ message: "That link is already taken. Choose another." }, { status: 409 }),
+  });
+  render(<CallsRoute />);
+  await screen.findByText("Customize link");
+  fireEvent.change(linkField(), { target: { value: "my show" } });
+  fireEvent.click(within(linkRow()).getByRole("button", { name: "Save" }));
+  expect(within(linkRow()).getByRole("alert").textContent).toContain("Use 3 to 40 lowercase letters");
+  expect(calls.some((call) => call.url.endsWith("/link"))).toBe(false);
+  fireEvent.change(linkField(), { target: { value: "taken-show" } });
+  expect(within(linkRow()).queryByRole("alert")).toBeNull();
+  fireEvent.click(within(linkRow()).getByRole("button", { name: "Save" }));
+  expect((await within(linkRow()).findByRole("alert")).textContent).toBe("That link is already taken. Choose another.");
+  // What was typed stays, to be corrected.
+  expect(linkField()).toHaveValue("taken-show");
+  expect(within(linkRow()).queryByRole("button", { name: /Copy custom link/ })).toBeNull();
+});
+
+it("does not let an operator without the permission change a link", async () => {
+  permissions.operate = false;
+  invitations = [invitation({ slug: "morning-show", customPath: "/join/morning-show" })];
+  serve();
+  render(<CallsRoute />);
+  await screen.findByText("Customize link");
+  expect(linkField()).toBeDisabled();
+  expect(within(linkRow()).getByRole("button", { name: "Save" })).toBeDisabled();
+});
+
+it("creates an invitation with a custom link, and copies that link", async () => {
+  const calls = serve({
+    "POST /webrtc/invitations": () =>
+      Response.json({
+        ...invitation({ id: "inv-2", slotNumber: 2, slug: "grace-live", customPath: "/join/grace-live" }),
+        invitationPath: "/guest/secret-2",
+      }),
+  });
+  stubClipboard(() => Promise.resolve());
+  render(<CallsRoute />);
+  await screen.findByText("Ada", { selector: "h3" });
+  fireEvent.change(screen.getByPlaceholderText("Fictional guest"), { target: { value: "Grace" } });
+  const custom = screen.getByLabelText("Custom link (optional)");
+  fireEvent.change(custom, { target: { value: "-grace" } });
+  expect(screen.getByRole("button", { name: /Create link/ })).toBeDisabled();
+  fireEvent.change(custom, { target: { value: "Grace-Live" } });
+  fireEvent.click(screen.getByRole("button", { name: /Create link/ }));
+  expect(await screen.findByText("Guest slot 2 is ready. The custom link is copied: send it to the guest.")).toBeVisible();
+  expect(screen.getByText("Custom invitation link")).toBeVisible();
+  expect(screen.getByText(`${window.location.origin}/join/grace-live`)).toBeVisible();
+  expect(bodyOf(calls, "/webrtc/invitations")).toMatchObject({ displayName: "Grace", slug: "grace-live" });
+  expect(custom).toHaveValue("");
+});

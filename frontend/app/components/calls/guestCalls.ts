@@ -19,6 +19,9 @@ export type Invitation = {
   programId: string;
   displayName: string;
   slotNumber: number;
+  // The custom link (/join/<slug>) and its path, when the operator set one; absent from an older backend.
+  slug?: string | null;
+  customPath?: string | null;
   returnVideo: 'program' | 'preview' | 'none';
   returnAudioBus: string;
   sourceGain: number;
@@ -133,6 +136,22 @@ export async function renameInvitation(invitationId: string, displayName: string
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ displayName })
+  });
+  if (!response.ok) throw new Error(await readError(response));
+}
+
+/** Why a custom link cannot be saved as typed, in the server's own rule; null when it can (empty removes it). */
+export function slugProblem(slug: string): string | null {
+  if (!slug || /^[a-z0-9][a-z0-9-]{2,39}$/.test(slug)) return null;
+  return 'Use 3 to 40 lowercase letters, digits or hyphens, starting with a letter or digit.';
+}
+
+/** Sets, changes or (null) removes an invitation's custom link. Throws with the server's reason: taken, or not allowed. */
+export async function setInvitationLink(invitationId: string, slug: string | null) {
+  const response = await authFetch(`/webrtc/invitations/${invitationId}/link`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slug })
   });
   if (!response.ok) throw new Error(await readError(response));
 }

@@ -668,3 +668,53 @@ it('tells an admitted guest while the room is being recorded, and only then', as
   act(() => lk.state.rooms[1].emit('recordingStatusChanged', false));
   expect(screen.queryByTestId('guest-recording')).toBeNull();
 });
+
+// A custom call link (/join/<slug>): the same page, joining by the slug in place of the private token.
+it('joins by a custom link with its slug, waits to be admitted like any guest, and keeps its session for a refresh', async () => {
+  const { default: JoinRoute } = await import('./join');
+  expect(JoinRoute).toBe(GuestRoute);
+  const open = () =>
+    render(
+      <MemoryRouter initialEntries={['/join/morning-show']}>
+        <Routes>
+          <Route path='/join/:slug' element={<JoinRoute />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  const pressJoin = async () => {
+    expect(await screen.findByText('Browser network check ready')).toBeVisible();
+    fireEvent.click(screen.getByText('Speaker test').closest('button')!);
+    fireEvent.click(screen.getByLabelText(/I am wearing headphones/));
+    fireEvent.click(screen.getByRole('button', { name: /Join studio/ }));
+    expect(await screen.findByText('Waiting for the producer to let you in')).toBeVisible();
+  };
+  const joinBodies = () =>
+    vi
+      .mocked(fetch)
+      .mock.calls.filter(([url]) => String(url).endsWith('/webrtc/join'))
+      .map(([, init]) => JSON.parse(String(init!.body)) as Record<string, unknown>);
+  open();
+  await pressJoin();
+  expect(joinBodies()).toEqual([{ slug: 'morning-show', sessionToken: null }]);
+  expect(window.sessionStorage.getItem('alcantara-guest-session:join:morning-show')).toBe('session-1');
+  expect(lk.state.rooms[0].token).toBe('waiting-token');
+  // A refresh in the same tab presents the session it was given.
+  cleanup();
+  open();
+  await pressJoin();
+  expect(joinBodies()[1]).toEqual({ slug: 'morning-show', sessionToken: 'session-1' });
+});
+
+it('reports a join that failed on a custom link with the slug', async () => {
+  (navigator.mediaDevices.getUserMedia as ReturnType<typeof vi.fn>).mockRejectedValueOnce(Object.assign(new Error('denied'), { name: 'NotAllowedError' }));
+  render(
+    <MemoryRouter initialEntries={['/join/morning-show']}>
+      <Routes>
+        <Route path='/join/:slug' element={<GuestRoute />} />
+      </Routes>
+    </MemoryRouter>
+  );
+  await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/webrtc/join/failure'))).toBe(true));
+  const [, init] = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith('/webrtc/join/failure'))!;
+  expect(JSON.parse(String(init!.body))).toEqual({ slug: 'morning-show', reason: 'permission_denied' });
+});

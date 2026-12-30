@@ -64,6 +64,8 @@ it('reports a failed join with the invitation, and drops a report it cannot send
   await reportJoinFailure('inv.secret', { name: 'NotFoundError' });
   expect(send.mock.calls[0][0]).toContain('/webrtc/join/failure');
   expect(JSON.parse(send.mock.calls[0][1].body)).toEqual({ invitation: 'inv.secret', reason: 'no_device' });
+  await reportJoinFailure({ slug: 'morning-show' }, { name: 'NotFoundError' });
+  expect(JSON.parse(send.mock.calls[1][1].body)).toEqual({ slug: 'morning-show', reason: 'no_device' });
   send.mockRejectedValueOnce(new Error('offline'));
   await expect(reportJoinFailure('inv.secret', null)).resolves.toBeUndefined();
 });

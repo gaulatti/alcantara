@@ -10,7 +10,7 @@ For one operator running a show alone. Labels are the words on screen, spelled a
 
 ## The steps
 
-1. **Invite and send the link.** On `/calls`, type the guest's name in **Guest name**, choose how long the link lasts under **Expires after** (24 hours by default), then press **Create private link**. The link is copied; send it. If the copy was refused, press **Copy invitation**.
+1. **Invite and send the link.** On `/calls`, type the guest's name in **Guest name**, choose how long the link lasts under **Expires after** (24 hours by default), then press **Create private link**. The link is copied; send it. If the copy was refused, press **Copy invitation**. For a link that is easy to read out, type a word in **Custom link (optional)** first, or set one later under **Customize link**: the guest then opens `/join/<your word>`. Anyone who has that link can ask to join, and waits until you admit them.
 
 2. **The guest waits.** They join from their phone, play the test tone, confirm headphones and press **Join studio**. Their page says **Waiting for the producer to let you in** and shows **Off air**. On `/calls` they appear under **Waiting**. On the console, the top strip reads "<name>: waiting".
 

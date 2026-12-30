@@ -70,7 +70,7 @@ guest's strip is separate and unchanged. Not covered: attachments, editing or de
 | LiveKit server 1.13.4 (with Redis in production) | Helix, started by `infra/helix/livekit-up.sh` | `livekit` |
 | LiveKit Egress: records call tracks to S3 ([Recording](#recording)) | Helix, started by `infra/helix/egress-up.sh` | `egress`, with `livekit-redis` |
 | Backend (`/webrtc/*` routes, tokens, guest state) | cumulus | `backend` |
-| Console (`/calls`), guest page (`/guest/:invitation`), return router (`/return-router/:programId`) | the frontend | `frontend` |
+| Console (`/calls`), guest page (`/guest/:invitation`, or a custom link `/join/:slug`), return router (`/return-router/:programId`) | the frontend | `frontend` |
 | Return runner: keeps a headless return router open for each program with guests | Helix, `alcantara-return-runner` | `return-runner` |
 | Contribution worker: puts guests cued live and the host mic on the station's air | cumulus, `alcantara-contribution`, one program | `contribution` |
 | Palazzo's live input, which the worker feeds | cumulus | `air-sink`, an RTMP receiver that only receives |
@@ -78,6 +78,27 @@ guest's strip is separate and unchanged. Not covered: attachments, editing or de
 How a guest is admitted, hears the studio and reaches air:
 [README: Six-guest WebRTC contribution](../README.md#six-guest-webrtc-contribution). The operator's steps:
 [operator-calls-quickstart.md](operator-calls-quickstart.md).
+
+### Custom call links
+
+An invitation always has its private link, `/guest/<token>`: shown once, and only its SHA-256 is stored. The operator
+can also give it a custom link, `/join/<slug>`, when creating it (**Custom link (optional)**) or later under
+**Customize link** on `/calls`, where the whole address is shown with **Copy**. Both links open the same invitation.
+
+- **What a slug may be:** 3 to 40 lowercase letters, digits and hyphens, starting with a letter or digit; capitals are
+  stored lowercase. `new`, `api`, `admin`, `guest`, `join`, `calls`, `login`, `logout` and `webrtc` are refused.
+- **One invitation per slug:** the column is unique (`GuestInvitation.slug`). Revoking or declining an invitation clears
+  its slug at once; an expired invitation gives its slug up when another invitation asks for it. A replacement link
+  (**Replace**) starts without one: a link that leaked would leak again.
+- **Routes:** `PATCH /webrtc/invitations/:id/link` with `{ slug }` (`webrtc:operate`; null or empty removes it; 409
+  when an open invitation holds it). The guest page sends `{ slug }` in place of `{ invitation }` to the public
+  `POST /webrtc/join` and `POST /webrtc/join/failure`. The same checks apply: open, not expired, one session at a time,
+  and the waiting room.
+- **What protects it:** a slug can be guessed, so the link is not a secret. Someone who opens it waits in a room of
+  their own until the operator admits them, and holds the invitation's one session while their page is open. Once the
+  operator has admitted an invitation, whoever opens its link next goes straight into the call, off air (see the README
+  on screening). Use **Remove** to send a caller back to waiting, **Revoke** to close the link, and keep the private
+  link for a guest whose place nobody else should be able to take.
 
 The desktop pilot can publish a program feed (`desktop-program-feed-<programId>`) for guests to see. That has been
 checked on a local stack; it has not yet been confirmed against production (gaulatti/alcantara#354). With no program

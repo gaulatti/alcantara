@@ -907,6 +907,10 @@ model SharedConsoleLayout {
 model GuestInvitation {
   id                   String         @id @default(uuid())
   tokenHash            String         @unique
+  /// The custom call link, /join/<slug>: lowercase letters, digits and hyphens. Anyone who knows it can ask to join,
+  /// so it opens what the private link opens and no more. Null when none was set, and again once the invitation is
+  /// revoked or declined; an expired invitation gives its slug up when another asks for it.
+  slug                 String?        @unique
   programId            String
   displayName          String
   slotNumber           Int?

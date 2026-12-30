@@ -65,7 +65,11 @@ describe('WebrtcController delegation', () => {
     expect(
       controller.join({ invitation: 'inv.secret', sessionToken: 'sess' }),
     ).toBe('redeemInvitation-result');
-    expect(webrtc.redeemInvitation).toHaveBeenCalledWith('inv.secret', 'sess');
+    expect(webrtc.redeemInvitation).toHaveBeenCalledWith(
+      'inv.secret',
+      'sess',
+      undefined,
+    );
   });
 
   it('forwards heartbeat session token and telemetry', () => {
