@@ -131,28 +131,46 @@ export interface Caller {
   invitation: Invitation;
   /** The caller in the room, for the cue that opens their sound to Program. */
   identity: string;
-  /** Cued live: only then does their sound reach the broadcast. */
-  live: boolean;
+  /** Their sound is off Program by their route: off the broadcast, still heard by the other callers. */
+  audioOff: boolean;
 }
 
-/** Off the broadcast: not cued live, or still silenced by the older mute that also cut the other callers' returns. */
+/** Off the broadcast: Program audio off, or still silenced by the older mute that also cut the other callers' returns. */
 export function callerMuted(caller: Caller): boolean {
-  return !caller.live || caller.invitation.sourceMuted;
+  return caller.audioOff || caller.invitation.sourceMuted;
 }
 
-/** Sends a caller a cue, and throws with the reason when it is refused. The other callers' returns do not follow it. */
-export async function sendCue(programId: string, identity: string, cue: 'standby' | 'live'): Promise<void> {
-  const response = await authFetch(`/webrtc/rooms/${encodeURIComponent(programId)}/participants/${encodeURIComponent(identity)}/control`, {
-    method: 'POST',
+/** The guest slots whose Program audio is off, from a program's routes. A slot with no route is heard. */
+function slotsOffProgram(routes: unknown): Set<number> {
+  const off = new Set<number>();
+  const sources = (routes as { sources?: unknown } | null)?.sources;
+  for (const source of Array.isArray(sources) ? sources : []) {
+    const { sourceKey, route } = source as { sourceKey?: unknown; route?: { programAudio?: unknown } | null };
+    const slot = typeof sourceKey === 'string' ? /^guest:(\d+)$/.exec(sourceKey) : null;
+    if (slot && route?.programAudio === false) off.add(Number(slot[1]));
+  }
+  return off;
+}
+
+/** Turns a caller's sound on Program on or off, and answers whether it is off now. Throws with the reason when refused. */
+async function setProgramAudio(programId: string, slot: number, on: boolean): Promise<boolean> {
+  const response = await authFetch(`/program/${encodeURIComponent(programId)}/guests/${slot}/program-audio`, {
+    method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'cue', cue })
+    body: JSON.stringify({ on })
   });
   if (!response.ok) throw new Error(await readError(response));
+  const routes: unknown = await response.json().catch(() => null);
+  return routes ? slotsOffProgram(routes).has(slot) : !on;
 }
 
 /** Cues a caller live: their sound reaches Program only while they are. A failure is left to the Guest calls page. */
 export async function cueLive(programId: string, identity: string): Promise<void> {
-  await sendCue(programId, identity, 'live').catch(() => null);
+  await authFetch(`/webrtc/rooms/${encodeURIComponent(programId)}/participants/${encodeURIComponent(identity)}/control`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'cue', cue: 'live' })
+  }).catch(() => null);
 }
 
 export interface ConnectedCallersApi {
@@ -181,7 +199,13 @@ export function useConnectedCallers(programId: string): ConnectedCallersApi {
   const refresh = useCallback(async () => {
     const started = generation.current;
     // A read that fails keeps the last list: the Guest calls page is where a broken desk is reported.
-    const calls = await loadGuestCalls(programId).catch(() => null);
+    // The routes say whose sound is off Program. A read of them that fails counts nobody as muted by route.
+    const [calls, off] = await Promise.all([
+      loadGuestCalls(programId).catch(() => null),
+      authFetch(`/program/${encodeURIComponent(programId)}/routes`)
+        .then(async (response) => slotsOffProgram(response.ok ? await response.json() : null))
+        .catch(() => new Set<number>())
+    ]);
     if (!calls || started !== generation.current) return;
     if (!calls.enabled) {
       setWaiting([]);
@@ -192,7 +216,7 @@ export function useConnectedCallers(programId: string): ConnectedCallersApi {
         .filter((participant) => (screening ? participant.screening === true : participant.connectionState === 'connected' && !participant.screening))
         .flatMap((participant) => {
           const invitation = calls.invitations.find((item) => item.id === participant.invitationId);
-          return invitation ? [{ slot: participant.slotNumber, name: participant.name, invitation, identity: participant.identity, live: participant.cueState === 'live' }] : [];
+          return invitation ? [{ slot: participant.slotNumber, name: participant.name, invitation, identity: participant.identity, audioOff: off.has(participant.slotNumber) }] : [];
         })
         .sort((a, b) => a.slot - b.slot);
     setCallers(listed(false));
@@ -224,19 +248,24 @@ export function useConnectedCallers(programId: string): ConnectedCallersApi {
       generation.current += 1;
       setBusy(true);
       setError(null);
-      // A mute is the standby cue: off the broadcast, still heard by the other callers. An unmute also clears a mute
-      // left by the older behaviour, which would keep the caller silent everywhere.
+      // A mute turns the caller's Program audio off: off the broadcast, still heard by the other callers. An unmute
+      // also clears a mute left by the older behaviour, which would keep the caller silent everywhere.
       const results = await Promise.allSettled(
         targets.map(async (caller) => {
           if (!muted && caller.invitation.sourceMuted) await patchInvitationReturn(caller.invitation, 'sourceMuted', false);
-          await sendCue(programId, caller.identity, muted ? 'standby' : 'live');
+          return setProgramAudio(programId, caller.slot, !muted);
         })
       );
-      const done = new Set(targets.filter((_, index) => results[index].status === 'fulfilled').map((caller) => caller.invitation.id));
+      const done = new Map(targets.flatMap((caller, index) => {
+        const result = results[index];
+        return result.status === 'fulfilled' ? [[caller.invitation.id, result.value] as const] : [];
+      }));
       setCallers((current) =>
-        current.map((caller) =>
-          done.has(caller.invitation.id) ? { ...caller, live: !muted, invitation: muted ? caller.invitation : { ...caller.invitation, sourceMuted: false } } : caller
-        )
+        current.map((caller) => {
+          const audioOff = done.get(caller.invitation.id);
+          if (audioOff === undefined) return caller;
+          return { ...caller, audioOff, invitation: muted ? caller.invitation : { ...caller.invitation, sourceMuted: false } };
+        })
       );
       const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
       if (failed) setError(failed.reason instanceof Error ? failed.reason.message : 'That did not work. Try again.');

@@ -8,7 +8,7 @@ import { useGuestOnAir } from './useGuestOnAir';
 
 /**
  * The callers who are admitted and connected, on the TV control page's Director tab: put each on air or take them
- * off, and mute one or all of them on the broadcast only (they keep hearing each other). Nothing is drawn while no caller is in the call. The Guest calls page
+ * off, and mute one or all of them on the broadcast only: their Program audio goes off, and they keep hearing each other. Nothing is drawn while no caller is in the call. The Guest calls page
  * keeps everything else (admitting, cues, talkback).
  */
 export function CallersPanel({ programId, canOperate }: { programId: string; canOperate: boolean }) {

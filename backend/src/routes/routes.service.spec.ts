@@ -223,3 +223,138 @@ describe('RoutesService audio buses (gaulatti/alcantara#903)', () => {
     );
   });
 });
+
+// The Callers panel's Mute: a guest's Program audio alone, written without TAKE and without hiding the picture.
+describe('RoutesService guest Program audio', () => {
+  type Row = Record<string, unknown>;
+  function muting(start: Row | null = null) {
+    const made = service();
+    const { prisma } = made;
+    const store: { row: Row | null } = { row: start };
+    const stamp = { updatedAt: new Date('2026-12-29T00:00:00Z') };
+    prisma.sourceRoute.upsert.mockImplementation(
+      ({ create, update }: { create: Row; update: Row }) => {
+        store.row = store.row
+          ? { ...store.row, ...update }
+          : { ...create, ...stamp };
+        return store.row;
+      },
+    );
+    prisma.sourceRoute.findUnique = jest.fn(() => store.row);
+    prisma.sourceRoute.update = jest.fn(({ data }: { data: Row }) => {
+      store.row = { ...store.row, ...data };
+      return store.row;
+    });
+    prisma.sourceRoute.findMany.mockImplementation(() =>
+      store.row ? [store.row] : [],
+    );
+    prisma.programState.update = jest.fn();
+    const broadcastUpdate = (
+      made.routes as unknown as { programs: { broadcastUpdate: jest.Mock } }
+    ).programs.broadcastUpdate;
+    return { ...made, prisma, store, broadcastUpdate };
+  }
+  const routed = (flags: Row): Row => ({
+    programId: 'p',
+    sourceKey: 'guest:1',
+    previewVideo: true,
+    previewAudio: true,
+    programVideo: true,
+    programAudio: true,
+    audioFollowsVideo: true,
+    updatedAt: new Date('2026-12-29T00:00:00Z'),
+    ...flags,
+  });
+
+  it('gives a guest with no route one with the picture on and the sound off, and answers the routes', async () => {
+    const { routes, store } = muting();
+    const answer = await routes.setGuestProgramAudio('p', '1', { on: false });
+    expect(store.row).toMatchObject({
+      programId: 'p',
+      sourceKey: 'guest:1',
+      previewVideo: false,
+      previewAudio: false,
+      programVideo: true,
+      programAudio: false,
+      audioFollowsVideo: false,
+    });
+    expect(
+      answer.sources.find((source) => source.sourceKey === 'guest:1'),
+    ).toMatchObject({ route: { programVideo: true, programAudio: false } });
+    expect(answer.version).toBe(3);
+  });
+
+  it('writes only the Program audio of a route that exists, and turns it back on after a mute', async () => {
+    const { routes, prisma, store } = muting(routed({ programVideo: false }));
+    await routes.setGuestProgramAudio('p', 1, { on: false });
+    expect(prisma.sourceRoute.upsert).toHaveBeenLastCalledWith(
+      expect.objectContaining({ update: { programAudio: false } }),
+    );
+    expect(store.row).toEqual(
+      routed({ programVideo: false, programAudio: false }),
+    );
+    await routes.setGuestProgramAudio('p', '1', { on: true });
+    expect(prisma.sourceRoute.upsert).toHaveBeenLastCalledWith(
+      expect.objectContaining({ update: { programAudio: true } }),
+    );
+    expect(store.row).toEqual(routed({ programVideo: false }));
+  });
+
+  it('bumps the routes version and announces the change, with no version from the client', async () => {
+    const { routes, prisma, webrtc, broadcastUpdate } = muting();
+    await routes.setGuestProgramAudio('p', '2', { on: false });
+    expect(prisma.programState.update).toHaveBeenCalledWith({
+      where: { programId: 'p' },
+      data: { routesVersion: { increment: 1 } },
+    });
+    expect(prisma.programState.updateMany).not.toHaveBeenCalled();
+    expect(broadcastUpdate).toHaveBeenCalledWith(
+      'p',
+      expect.objectContaining({
+        type: 'routes_changed',
+        routes: [
+          expect.objectContaining({
+            sourceKey: 'guest:2',
+            programVideo: true,
+            programAudio: false,
+          }),
+        ],
+      }),
+    );
+    expect(webrtc.onAirChanged).toHaveBeenCalledWith('p');
+  });
+
+  it('refuses a slot that is not 1 to 6, a body without on, and a program that does not exist', async () => {
+    for (const slot of ['0', '7', '1.5', 'x', '', undefined, 'guest:1']) {
+      const { routes, prisma } = muting();
+      await expect(
+        routes.setGuestProgramAudio('p', slot, { on: false }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.sourceRoute.upsert).not.toHaveBeenCalled();
+    }
+    for (const body of [null, {}, { on: 'false' }, { on: 0 }])
+      await expect(
+        muting().routes.setGuestProgramAudio('p', '1', body),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    const gone = muting();
+    gone.prisma.programState.findUnique.mockResolvedValue(null);
+    await expect(
+      gone.routes.setGuestProgramAudio('nope', '1', { on: false }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(gone.prisma.sourceRoute.upsert).not.toHaveBeenCalled();
+  });
+
+  it('keeps the mute through Put on air and the carry after a cut: neither writes a route whose picture is on', async () => {
+    for (const audioFollowsVideo of [false, true]) {
+      const start = routed({ programAudio: false, audioFollowsVideo });
+      const { routes, prisma, store } = muting(start);
+      // What "Put on air" does, and so what takeKeepingGuests does for every carried guest after a take.
+      const held = await routes.showPicture('p', 'guest:1');
+      expect(held).toBeNull();
+      // Run even though Put on air skips it without a held route: the audio must stay off here too.
+      if (!audioFollowsVideo) await routes.followVideoAudio('p', 'guest:1');
+      expect(prisma.sourceRoute.update).not.toHaveBeenCalled();
+      expect(store.row).toEqual(start);
+    }
+  });
+});

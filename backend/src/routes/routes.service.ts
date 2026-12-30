@@ -17,6 +17,7 @@ import {
   type SourceKey,
   type SourceOnline,
   type SourceRoute,
+  GUEST_SLOTS,
   guestKey,
   isSourceKey,
   parseSourceKey,
@@ -244,6 +245,57 @@ export class RoutesService implements OnModuleInit {
     });
     this.metrics.recordRoutesChange('take');
     return this.changed(programId, updated);
+  }
+
+  /**
+   * A guest's sound on Program, on or off, and nothing else: the Callers panel's Mute. Unlike `update` it may turn the
+   * sound back on, and it never hides the picture: a guest with no route yet gets one with the picture on, as it
+   * showed before. The other guests' returns do not follow routes, so the callers keep hearing each other. No client
+   * version and no readiness gate: only this one field of one guest is written.
+   */
+  async setGuestProgramAudio(
+    programIdValue: unknown,
+    slotValue: unknown,
+    body: unknown,
+  ): Promise<ProgramRoutes> {
+    const programId = this.programIdOf(programIdValue);
+    const slot =
+      typeof slotValue === 'string' && /^[1-9]\d*$/.test(slotValue)
+        ? Number(slotValue)
+        : slotValue;
+    if (!Number.isInteger(slot) || !isSourceKey(`guest:${slot as number}`))
+      throw new BadRequestException(`A guest slot is 1 to ${GUEST_SLOTS}`);
+    const sourceKey = guestKey(slot as number);
+    const on = (body as { on?: unknown } | null)?.on;
+    if (typeof on !== 'boolean')
+      throw new BadRequestException('on is true or false');
+    const exists = await this.prisma.programState.findUnique({
+      where: { programId },
+      select: { programId: true },
+    });
+    if (!exists) throw new NotFoundException('Program not found');
+    const row = await this.prisma.$transaction(async (tx) => {
+      const written = await tx.sourceRoute.upsert({
+        where: { programId_sourceKey: { programId, sourceKey } },
+        create: {
+          programId,
+          sourceKey,
+          previewVideo: false,
+          previewAudio: false,
+          programVideo: true,
+          programAudio: on,
+          audioFollowsVideo: false,
+        },
+        update: { programAudio: on },
+      });
+      await tx.programState.update({
+        where: { programId },
+        data: { routesVersion: { increment: 1 } },
+      });
+      return written;
+    });
+    this.metrics.recordRoutesChange(on ? 'take' : 'program_off');
+    return this.changed(programId, [row]);
   }
 
   /**

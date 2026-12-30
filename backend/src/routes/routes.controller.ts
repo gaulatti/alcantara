@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
 import { ALCANTARA_PERMISSIONS } from '../auth/permissions';
 import { RequirePermission } from '../auth/require-permission.decorator';
 import { RoutesService } from './routes.service';
@@ -31,5 +31,16 @@ export class RoutesController {
     @Body() body: unknown,
   ) {
     return this.routes.update(programId, sourceKey, body);
+  }
+
+  /** A guest's sound on Program, on or off: the picture and the other callers' returns stay as they are. */
+  @Put(':programId/guests/:slot/program-audio')
+  @RequirePermission(ALCANTARA_PERMISSIONS.program.operate)
+  setGuestProgramAudio(
+    @Param('programId') programId: string,
+    @Param('slot') slot: string,
+    @Body() body: unknown,
+  ) {
+    return this.routes.setGuestProgramAudio(programId, slot, body);
   }
 }
