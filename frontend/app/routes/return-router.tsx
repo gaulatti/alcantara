@@ -155,10 +155,17 @@ export default function ReturnRouterRoute() {
     // What each guest set for the studio sound in their own ears (0 to 1). It changes their return only: never the
     // broadcast, never what another guest hears. Forgotten when the guest leaves the room.
     const musicLevels = new Map<string, number>();
+    const musicOnAir = new Map<string, boolean>();
     const onGuestLevel = (payload: Uint8Array, participant?: { identity: string }, _kind?: unknown, topic?: string) => {
       if (topic !== GUEST_RETURN_LEVEL_TOPIC || !participant?.identity.startsWith('guest-')) return;
       try {
-        const level = Number((JSON.parse(new TextDecoder().decode(payload)) as { level?: unknown }).level);
+        const sent = JSON.parse(new TextDecoder().decode(payload)) as { level?: unknown; onAir?: unknown };
+        // Whether this guest keeps the studio sound while on air: their own choice, off until they ask.
+        if (typeof sent.onAir === 'boolean' && (musicOnAir.get(participant.identity) ?? false) !== sent.onAir) {
+          musicOnAir.set(participant.identity, sent.onAir);
+          scheduleRebuild();
+        }
+        const level = Number(sent.level);
         if (!Number.isFinite(level)) return;
         const bounded = Math.min(1, Math.max(0, level));
         musicLevels.set(participant.identity, bounded);
@@ -265,6 +272,7 @@ export default function ReturnRouterRoute() {
         }
         const { destination } = mix;
         mix.program.gain.value = musicLevels.get(route.participantIdentity) ?? 1;
+        const keepsProgram = musicOnAir.get(route.participantIdentity) === true;
         for (const input of heard) {
           const isOwnGuest = input.participantIdentity === route.participantIdentity;
           const isOtherGuest = input.participantIdentity.startsWith('guest-') && !isOwnGuest;
@@ -280,7 +288,7 @@ export default function ReturnRouterRoute() {
             (input.trackName === `talkback:${route.participantIdentity.replace(/^guest-/, '')}` || input.trackName === 'talkback:all');
           if (isTargetedTalkback || isHost) {
             input.source.connect(destination);
-          } else if (isSelectedBus && !(programBus && anyoneOnAir)) {
+          } else if (isSelectedBus && !(programBus && anyoneOnAir && !keepsProgram)) {
             // The studio sound goes through the guest's own level; voices spoken to them never do.
             input.source.connect(mix.program);
           } else if (isOtherGuest) {
@@ -296,7 +304,7 @@ export default function ReturnRouterRoute() {
         }
         // No program feed carries audio: the program bus is the program's own audio, when the program has it.
         const programBus = route.returnAudioBus === 'master' || route.returnAudioBus === 'program';
-        if (programBus && !anyoneOnAir && programFeedsWithAudio.size === 0 && programAudio) programAudio.source.connect(mix.program);
+        if (programBus && (!anyoneOnAir || keepsProgram) && programFeedsWithAudio.size === 0 && programAudio) programAudio.source.connect(mix.program);
       }
       // Each bus: every source its route puts on it, at its gain (the same per-source gain and mute as the returns).
       for (const name of AUDIO_BUSES) {
@@ -465,7 +473,10 @@ export default function ReturnRouterRoute() {
       room.on(RoomEvent.TrackUnsubscribed, removeTrack);
       room.on(RoomEvent.ParticipantConnected, scheduleRebuild);
       room.on(RoomEvent.ParticipantDisconnected, (participant) => {
-        if (participant) musicLevels.delete(participant.identity);
+        if (participant) {
+          musicLevels.delete(participant.identity);
+          musicOnAir.delete(participant.identity);
+        }
         scheduleRebuild();
       });
       room.on(RoomEvent.DataReceived, onGuestLevel);

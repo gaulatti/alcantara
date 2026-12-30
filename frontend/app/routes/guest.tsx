@@ -99,6 +99,9 @@ export default function GuestRoute() {
   const [speakerChecked, setSpeakerChecked] = useState(false);
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
   const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([]);
+  // Where the guest hears the call. Empty on a browser that cannot choose (Safari): the system output is used.
+  const [speakers, setSpeakers] = useState<MediaDeviceInfo[]>([]);
+  const [speakerId, setSpeakerId] = useState('');
   const [cameraId, setCameraId] = useState('');
   const [microphoneId, setMicrophoneId] = useState('');
   const [network, setNetwork] = useState('Checking network…');
@@ -106,16 +109,19 @@ export default function GuestRoute() {
   const [returnFeed, setReturnFeed] = useState(false);
   // How loud the studio sound (the music) is in this guest's own ears. It changes nothing on air.
   const [musicLevel, setMusicLevel] = useState(1);
-  const sendMusicLevel = (level: number) => {
+  // Whether the studio sound stays in this guest's ears while they are on air. Off unless they ask: on air it carries
+  // everyone's voice a few seconds late.
+  const [musicOnAir, setMusicOnAir] = useState(false);
+  const sendMusicLevel = (level: number, onAir = musicOnAir) => {
     const room = roomRef.current;
     if (room?.state !== ConnectionState.Connected) return;
     void room.localParticipant
-      .publishData(new TextEncoder().encode(JSON.stringify({ level })), { reliable: true, topic: 'alcantara-guest-return-level' })
+      .publishData(new TextEncoder().encode(JSON.stringify({ level, onAir })), { reliable: true, topic: 'alcantara-guest-return-level' })
       .catch(() => undefined);
   };
   // A return that comes back (a rejoin, a new router) starts at full level, so the chosen level is sent again.
   useEffect(() => {
-    if (returnFeed && musicLevel !== 1) sendMusicLevel(musicLevel);
+    if (returnFeed && (musicLevel !== 1 || musicOnAir)) sendMusicLevel(musicLevel);
   }, [returnFeed]);
   // The other guests' cameras, shown beside the program picture.
   const [peers, setPeers] = useState<GuestPeer[]>([]);
@@ -279,6 +285,7 @@ export default function GuestRoute() {
         const microphoneDevices = devices.filter((device) => device.kind === 'audioinput');
         setCameras(cameraDevices);
         setMicrophones(microphoneDevices);
+        setSpeakers(devices.filter((device) => device.kind === 'audiooutput'));
         setCameraId(stream.getVideoTracks()[0]?.getSettings().deviceId || cameraDevices[0]?.deviceId || '');
         setMicrophoneId(stream.getAudioTracks()[0]?.getSettings().deviceId || microphoneDevices[0]?.deviceId || '');
         const connection = (
@@ -321,6 +328,50 @@ export default function GuestRoute() {
     setStatus('preflight');
     setPreflightAttempt((attempt) => attempt + 1);
   };
+
+  const switchSpeaker = async (id: string) => {
+    setSpeakerId(id);
+    const sink = returnAudioRef.current as (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null;
+    await sink?.setSinkId?.(id).catch(() => undefined);
+    if (roomRef.current?.state === ConnectionState.Connected) await roomRef.current.switchActiveDevice('audiooutput', id).catch(() => undefined);
+  };
+
+  const deviceChoosers = (
+    <>
+      <Field label={tr('Camera')} className='[&_label]:text-white/70'>
+        <Select
+          value={cameraId}
+          onChange={(value) => void switchDevice('videoinput', value)}
+          options={cameras.map((device, index) => ({
+            value: device.deviceId,
+            label: device.label || tr('Camera {n}', { n: index + 1 })
+          }))}
+        />
+      </Field>
+      <Field label={tr('Microphone')} className='[&_label]:text-white/70'>
+        <Select
+          value={microphoneId}
+          onChange={(value) => void switchDevice('audioinput', value)}
+          options={microphones.map((device, index) => ({
+            value: device.deviceId,
+            label: device.label || tr('Microphone {n}', { n: index + 1 })
+          }))}
+        />
+      </Field>
+      {speakers.length ? (
+        <Field label={tr('Headphones or speaker')} className='[&_label]:text-white/70'>
+          <Select
+            value={speakerId || speakers[0].deviceId}
+            onChange={(value) => void switchSpeaker(value)}
+            options={speakers.map((device, index) => ({
+              value: device.deviceId,
+              label: device.label || tr('Output {n}', { n: index + 1 })
+            }))}
+          />
+        </Field>
+      ) : null}
+    </>
+  );
 
   const switchDevice = async (kind: 'videoinput' | 'audioinput', id: string) => {
     if (kind === 'videoinput') setCameraId(id);
@@ -872,6 +923,17 @@ export default function GuestRoute() {
                   }}
                 />
               </label>
+              <label className='flex items-center gap-2 border-l border-white/20 pl-3' title={tr('On air the studio sound repeats every voice a few seconds late.')}>
+                <input
+                  type='checkbox'
+                  checked={musicOnAir}
+                  onChange={(event) => {
+                    setMusicOnAir(event.target.checked);
+                    sendMusicLevel(musicLevel, event.target.checked);
+                  }}
+                />
+                <span>{tr('Keep it while on air')}</span>
+              </label>
             </div>
           ) : null}
           {status === 'waiting' ? (
@@ -978,6 +1040,12 @@ export default function GuestRoute() {
             </Button>
           ) : null}
         </div>
+        {status === 'waiting' || status === 'live' || status === 'reconnecting' ? (
+          <details className='mx-auto mt-4 max-w-3xl rounded-2xl border border-white/10 bg-white/[0.04] p-4'>
+            <summary className='cursor-pointer text-sm font-semibold'>{tr('Camera, microphone and headphones')}</summary>
+            <div className='mt-4 grid gap-5 sm:grid-cols-3'>{deviceChoosers}</div>
+          </details>
+        ) : null}
         {status === 'ready' || status === 'error' ? (
           <>
           <ol aria-label={tr('Steps to join')} className='mx-auto mt-8 flex max-w-3xl flex-wrap justify-center gap-2 text-sm text-white/70'>
@@ -992,26 +1060,7 @@ export default function GuestRoute() {
             <li className={readyToJoin ? 'font-semibold text-sky-200' : ''}>3. {tr('Join studio')}</li>
           </ol>
           <div className='mx-auto mt-4 grid max-w-3xl gap-5 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:grid-cols-2'>
-            <Field label={tr('Camera')} className='[&_label]:text-white/70'>
-              <Select
-                value={cameraId}
-                onChange={(value) => void switchDevice('videoinput', value)}
-                options={cameras.map((device, index) => ({
-                  value: device.deviceId,
-                  label: device.label || tr('Camera {n}', { n: index + 1 })
-                }))}
-              />
-            </Field>
-            <Field label={tr('Microphone')} className='[&_label]:text-white/70'>
-              <Select
-                value={microphoneId}
-                onChange={(value) => void switchDevice('audioinput', value)}
-                options={microphones.map((device, index) => ({
-                  value: device.deviceId,
-                  label: device.label || tr('Microphone {n}', { n: index + 1 })
-                }))}
-              />
-            </Field>
+            {deviceChoosers}
             <TooltipButton
               type='button'
               onClick={() => void playSpeakerTest()}
