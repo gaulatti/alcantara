@@ -28,6 +28,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router";
 import { apiUrl } from "../utils/apiBaseUrl";
 import { TRANSITION_OPTIONS } from "../utils/transitionOptions";
 import { useGlobalProgramId } from "../utils/globalProgram";
@@ -121,9 +122,15 @@ function playNowName(cue: FlightCue): string {
 
 export default function ManualRundown({
   showOnly = false,
+  embedded = false,
 }: {
   /** The Show tab: only what runs the show on air (Announce now, the runtime, the Show pad), nothing to edit. */
   showOnly?: boolean;
+  /**
+   * Inside the Director tab: the on-air controls alone (the runtime and the Show pad), with no page around
+   * them, nothing to create or edit, and nothing at all when there is no rundown to run.
+   */
+  embedded?: boolean;
 } = {}) {
   const [activeProgramId] = useGlobalProgramId();
   const { loading: featuresLoading, hasPermission } = useFeatures();
@@ -237,9 +244,10 @@ export default function ManualRundown({
         await readRundown(() => cancelled);
       } catch (err) {
         console.error("Failed to bootstrap flight mode:", err);
-        showAlert("Failed to load rundown data.", "error");
-        if (!cancelled)
-          setForbidden(err instanceof Error && err.message === RUNDOWN_FORBIDDEN);
+        const refused = err instanceof Error && err.message === RUNDOWN_FORBIDDEN;
+        // In the Director tab an account with no rundown access sees no rundown and no error about one.
+        if (!(embedded && refused)) showAlert("Failed to load rundown data.", "error");
+        if (!cancelled) setForbidden(refused);
       } finally {
         if (!cancelled) {
           setIsLoading(false);
@@ -248,7 +256,8 @@ export default function ManualRundown({
     };
 
     void bootstrap();
-    void loadSongs();
+    // Songs are only for the editor's pickers.
+    if (!embedded) void loadSongs();
     void loadInstants();
 
     return () => {
@@ -700,6 +709,92 @@ export default function ManualRundown({
     }
   };
 
+  const runtimePanel = (
+    <RuntimePanel
+      activeSequence={activeSequence}
+      runtime={runtime}
+      instants={instants}
+      onStart={() =>
+        void startFlight(activeProgramId)
+          .then(() => showAlert("Rundown started.", "success"))
+          .catch((err) => showAlert(extractErrorMessage(err), "error"))
+      }
+      onStop={() =>
+        void stopFlight(activeProgramId)
+          .then(() => showAlert("Rundown stopped.", "success"))
+          .catch((err) => showAlert(extractErrorMessage(err), "error"))
+      }
+      onGo={() =>
+        void goFlight(activeProgramId)
+          .then(() => showAlert("Advanced.", "success"))
+          .catch((err) => showAlert(extractErrorMessage(err), "error"))
+      }
+      onReset={() =>
+        void resetFlight(activeProgramId)
+          .then(() => showAlert("Rundown reset.", "success"))
+          .catch((err) => showAlert(extractErrorMessage(err), "error"))
+      }
+    />
+  );
+  const showPad =
+    canPlayNow && activeSequence ? (
+      <ShowPad
+        items={activeSequence.items}
+        activeIndex={runtime?.isRunning ? activeCueIndex : -1}
+        onPlay={handlePlayNow}
+      />
+    ) : null;
+  const chooseSequence = (value: string) => {
+    const id = value ? Number(value) : null;
+    if (id === activeSequenceId) return;
+    setActiveSequenceId(id);
+    if (id !== null) void handleActivateSequence(id);
+    else void handleDeactivateSequence();
+  };
+  const sequenceOptions = [
+    { value: "", label: "Choose a rundown..." },
+    ...sequences.map((seq) => ({ value: String(seq.id), label: seq.name })),
+  ];
+
+  if (embedded) {
+    if (isLoading || forbidden || sequences.length === 0) return null;
+    return (
+      <section
+        aria-label="Rundown"
+        className="broadcast-console mt-3 border-t border-sand/30 pt-3"
+      >
+        <AlertContainer />
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <h2 className="text-sm font-semibold">Rundown</h2>
+          {/* The picker shows only when there is a choice to make: several rundowns, or none chosen yet. */}
+          {sequences.length > 1 || !activeSequence ? (
+            <Select
+              aria-label="Rundown on air"
+              value={activeSequenceId === null ? "" : String(activeSequenceId)}
+              onChange={chooseSequence}
+              options={sequenceOptions}
+              className="min-w-[200px]"
+            />
+          ) : (
+            <span className="text-sm text-text-secondary">{activeSequence.name}</span>
+          )}
+          <Link to="/flight" className="ml-auto text-xs text-text-secondary underline hover:text-text-primary">
+            Edit rundown
+          </Link>
+        </div>
+        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+          {runtimePanel}
+          {/* A long show (16 moments and more) scrolls here, so GO and Stop stay where they are. */}
+          {showPad ? (
+            <div data-testid="embedded-show-pad" className="max-h-[40vh] overflow-y-auto">
+              {showPad}
+            </div>
+          ) : null}
+        </div>
+      </section>
+    );
+  }
+
   return (
     // The console surface, like Timed blocks: the shared song picker reads its --console-* tokens from it.
     <div className="broadcast-console min-h-screen">
@@ -752,24 +847,8 @@ export default function ManualRundown({
                     value={
                       activeSequenceId === null ? "" : String(activeSequenceId)
                     }
-                    onChange={(value) => {
-                      const id = value ? Number(value) : null;
-                      if (id !== activeSequenceId) {
-                        setActiveSequenceId(id);
-                        if (id !== null) {
-                          void handleActivateSequence(id);
-                        } else {
-                          void handleDeactivateSequence();
-                        }
-                      }
-                    }}
-                    options={[
-                      { value: "", label: "Choose a rundown..." },
-                      ...sequences.map((seq) => ({
-                        value: String(seq.id),
-                        label: seq.name,
-                      })),
-                    ]}
+                    onChange={chooseSequence}
+                    options={sequenceOptions}
                     className="min-w-[240px]"
                   />
 
@@ -918,46 +997,8 @@ export default function ManualRundown({
 
             <div className={showOnly ? "mx-auto w-full max-w-3xl space-y-4 lg:col-span-3" : "space-y-4 self-start lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto"}>
               {canPlayNow && <QuickAnnounce onAnnounce={handleAnnounce} />}
-              <RuntimePanel
-                activeSequence={activeSequence}
-                runtime={runtime}
-                instants={instants}
-                onStart={() =>
-                  void startFlight(activeProgramId)
-                    .then(() => showAlert("Rundown started.", "success"))
-                    .catch((err) =>
-                      showAlert(extractErrorMessage(err), "error"),
-                    )
-                }
-                onStop={() =>
-                  void stopFlight(activeProgramId)
-                    .then(() => showAlert("Rundown stopped.", "success"))
-                    .catch((err) =>
-                      showAlert(extractErrorMessage(err), "error"),
-                    )
-                }
-                onGo={() =>
-                  void goFlight(activeProgramId)
-                    .then(() => showAlert("Advanced.", "success"))
-                    .catch((err) =>
-                      showAlert(extractErrorMessage(err), "error"),
-                    )
-                }
-                onReset={() =>
-                  void resetFlight(activeProgramId)
-                    .then(() => showAlert("Rundown reset.", "success"))
-                    .catch((err) =>
-                      showAlert(extractErrorMessage(err), "error"),
-                    )
-                }
-              />
-              {canPlayNow && activeSequence ? (
-                <ShowPad
-                  items={activeSequence.items}
-                  activeIndex={runtime?.isRunning ? activeCueIndex : -1}
-                  onPlay={handlePlayNow}
-                />
-              ) : null}
+              {runtimePanel}
+              {showPad}
             </div>
           </div>
         )}

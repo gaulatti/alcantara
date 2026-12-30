@@ -556,6 +556,8 @@ interface Props {
   notice?: ReactNode;
   /** The callers in the call now, shown under the CUT / TAKE row of the Director tab. */
   callers?: ReactNode;
+  /** The rundown's on-air controls (GO, the Show pad), shown under the callers in the Director tab. */
+  rundown?: ReactNode;
 }
 
 /** Which leg a row of controls acts on. */
@@ -968,6 +970,7 @@ export function BroadcastSwitcherDeck(props: Props) {
               </p>
             )}
             {props.callers}
+            {props.rundown}
           </div>
         </div>
       )}

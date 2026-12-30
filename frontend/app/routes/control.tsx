@@ -6,6 +6,8 @@ import {
   LoadingSpinner,
 } from "@gaulatti/bleecker";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -57,6 +59,8 @@ import { RecordingPanel } from "../components/RecordingPanel";
 import { TapePanel } from "../components/TapePanel";
 import { SimulcastStatusRail } from "../components/SimulcastStatusRail";
 import { CallersPanel } from "../components/calls/CallersPanel";
+// Loaded only for a TV show whose operator may see rundowns, so the Director page does not carry the editor.
+const ManualRundown = lazy(() => import("../components/ManualRundown"));
 import {
   PlaylistSheetPanel,
   SceneAttributesPanel,
@@ -3567,6 +3571,16 @@ export default function Control() {
               programId={activeProgramId}
               canOperate={!featuresLoading && hasPermission("alcantara:webrtc:operate")}
             />
+          ) : null
+        }
+        rundown={
+          (programState?.type === "tv" || programState?.type === "both") &&
+          !featuresLoading &&
+          hasPermission("alcantara:flight:read") ? (
+            // GO and the Show pad beside the callers: the operator runs the show without leaving this page.
+            <Suspense fallback={null}>
+              <ManualRundown key={activeProgramId} embedded />
+            </Suspense>
           ) : null
         }
         programId={activeProgramId}
