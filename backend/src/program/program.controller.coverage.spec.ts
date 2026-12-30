@@ -1,3 +1,4 @@
+import { ModuleRef } from '@nestjs/core';
 import { BadRequestException, StreamableFile } from '@nestjs/common';
 import { of } from 'rxjs';
 import { ProgramController } from './program.controller';
@@ -496,7 +497,7 @@ describe('ProgramController decorator metadata', () => {
       ? Reflect.getMetadata(key, target)
       : Reflect.getMetadata(key, target, property);
 
-  it('declares its three collaborators as constructor dependencies', () => {
+  it('declares its collaborators as constructor dependencies', () => {
     const types = metadata('design:paramtypes', ProgramController) as Array<{
       name: string;
     }>;
@@ -504,6 +505,7 @@ describe('ProgramController decorator metadata', () => {
       'ProgramService',
       'FlightService',
       'ProgramTemplateService',
+      'ModuleRef',
     ]);
   });
 
@@ -545,6 +547,8 @@ describe('ProgramController decorator metadata', () => {
         Object,
         Object,
         Object,
+        // ModuleRef, from the isolated copy of @nestjs/core.
+        expect.any(Function),
       ]);
       expect(
         Reflect.getMetadata(

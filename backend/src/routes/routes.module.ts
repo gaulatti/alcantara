@@ -21,6 +21,7 @@ import { TakeGateModule } from './take-gate.module';
   providers: [
     RoutesService,
     GuestOnAirService,
+    { provide: 'GUESTS_ON_AIR', useExisting: GuestOnAirService },
     PrismaService,
     RoutesMcpTools,
     GuestOnAirMcpTools,
