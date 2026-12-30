@@ -852,6 +852,12 @@
     "permission": null
   },
   {
+    "method": "PUT",
+    "path": "/program/:programId/look",
+    "public": false,
+    "permission": "alcantara:program:operate"
+  },
+  {
     "method": "GET",
     "path": "/program/:programId/media-chain",
     "public": false,
