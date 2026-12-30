@@ -195,10 +195,9 @@ export class SimulcastService
         where: { programStateId: television.id, isRunning: true },
         select: { name: true },
       });
-      if (running)
-        throw new ConflictException(
-          `The rundown "${running.name}" is running. Stop it before the simulcast.`,
-        );
+      // Going back to the radio is one click: a rundown still running is stopped here (its song with it), instead
+      // of the switch being refused until the operator finds the rundown and stops it.
+      if (running) await this.flights.stop(id);
     }
     const data = { enabled, radioProgramId, recipeId, cuedPlaybackId: null };
     await this.prisma.programSimulcast.upsert({

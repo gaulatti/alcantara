@@ -94,6 +94,7 @@ function setup(rows: object[] = []) {
   const findSong = jest.fn().mockResolvedValue(null);
   const flights = {
     refuseStartWhen: jest.fn((check) => (startCheck = check)),
+    stop: jest.fn().mockResolvedValue({ ok: true }),
     runSceneCue: jest.fn((_: string, c: { id: string; sceneId: number }) => {
       ran.push(c.id);
       if ((c as { kind?: string }).kind === 'scene') scene = c.sceneId;
@@ -454,8 +455,6 @@ describe('SimulcastService', () => {
     await expect(put({ radioProgramId: TV })).rejects.toThrow('radio');
     await expect(put({ recipeId: 'x' })).rejects.toThrow('recipe');
     await expect(put({ recipeId: null })).rejects.toThrow('recipe');
-    t.prisma.flightSequence.findFirst.mockResolvedValue({ name: 'Estrenos' });
-    await expect(put({})).rejects.toThrow('Estrenos');
     t.prisma.rundownRecipe.findFirst.mockResolvedValue(null);
     await expect(put({})).rejects.toThrow('recipe');
     await expect(
@@ -465,6 +464,18 @@ describe('SimulcastService', () => {
       t.service.put('gone', { enabled: true, radioProgramId: FM }),
     ).rejects.toThrow('not found');
     expect(t.prisma.programSimulcast.upsert).not.toHaveBeenCalled();
+  });
+
+  it('stops a rundown that is still running when the simulcast is turned on, instead of refusing', async () => {
+    const t = setup();
+    t.prisma.flightSequence.findFirst.mockResolvedValue({ name: 'Estrenos' });
+    await t.service.put(TV, { enabled: true, radioProgramId: FM, recipeId: 9 });
+    expect(t.flights.stop).toHaveBeenCalledWith(TV);
+    expect(t.prisma.programSimulcast.upsert).toHaveBeenCalled();
+    t.flights.stop.mockClear();
+    t.prisma.flightSequence.findFirst.mockResolvedValue(null);
+    await t.service.put(TV, { enabled: true, radioProgramId: FM, recipeId: 9 });
+    expect(t.flights.stop).not.toHaveBeenCalled();
   });
 
   it('names the radio from the table on an instance that does not run the simulcasts', async () => {
