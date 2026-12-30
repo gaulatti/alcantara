@@ -7,8 +7,8 @@ import {
   type ControlServer,
 } from "../../test/controlKit";
 
-// gaulatti/alcantara#404 (control.tsx stronger pass): the compact workspace (a phone's default) hides the scene
-// workspace, and the director workspace shows it.
+// The Remote tab ("compact", once a phone's default) is gone: the scene workspace shows on every workspace that is
+// not Audio, even for a profile that still names the removed one.
 
 const workspace = vi.hoisted(() => ({ value: "compact" as string }));
 vi.mock("../hooks/useSSE", () => ({ useSSE: () => ({ isConnected: true }) }));
@@ -107,12 +107,13 @@ afterEach(() => {
 const sceneWorkspace = () =>
   document.querySelector<HTMLElement>(".console-scene-workspace");
 
-it("hides the scene workspace in the compact workspace", async () => {
+it("still shows the scene workspace, and no Remote tab, for a profile that names the removed workspace", async () => {
   workspace.value = "compact";
   open(headlines);
   await screen.findAllByRole("button", { name: /Fictional headlines/ });
-  expect(sceneWorkspace()).toHaveAttribute("data-workspace-content", "compact");
-  expect(sceneWorkspace()).toHaveClass("hidden");
+  expect(sceneWorkspace()).not.toHaveClass("hidden");
+  expect(screen.queryByRole("button", { name: "Remote" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Director" })).toBeVisible();
 });
 
 it("shows the scene workspace in the director workspace", async () => {

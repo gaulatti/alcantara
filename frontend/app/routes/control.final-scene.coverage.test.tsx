@@ -119,8 +119,9 @@ it("reports a scene that was not saved when Save changes is pressed and the serv
   expect(await screen.findByText("Scene save failed. Please try again.", {}, { timeout: 4000 })).toBeVisible();
 }, 15000);
 
-it("saves the workspace preference when the operator switches to the remote workspace", async () => {
+it("saves the workspace preference when the operator switches to the audio workspace, and offers no Remote tab", async () => {
   open();
-  fireEvent.click(await screen.findByRole("button", { name: "Remote" }));
-  expect(prefs.updateProfile).toHaveBeenCalledWith({ workspace: "compact" });
+  fireEvent.click(await screen.findByRole("button", { name: "Audio" }));
+  expect(prefs.updateProfile).toHaveBeenCalledWith({ workspace: "audio" });
+  expect(screen.queryByRole("button", { name: "Remote" })).toBeNull();
 }, 15000);

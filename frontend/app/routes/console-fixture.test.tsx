@@ -352,7 +352,6 @@ it("opens each desk state from the query", () => {
       "?state=take-failed",
       { error: "Scene save failed. Program has not changed." },
     ],
-    ["?state=remote", { workspace: "compact" }],
   ];
   for (const [query, expected] of states) {
     open(query);

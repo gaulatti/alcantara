@@ -73,7 +73,7 @@ describe("detectDeviceClass", () => {
 
 describe("defaults and cache reads", () => {
   it("builds a profile per device class", () => {
-    expect(defaultConsoleProfile("phone")).toMatchObject({ workspace: "compact", touchMode: true, shortcutsEnabled: false });
+    expect(defaultConsoleProfile("phone")).toMatchObject({ workspace: "director", touchMode: true, shortcutsEnabled: false });
     expect(defaultConsoleProfile("phone")).not.toHaveProperty("dockWidth");
     expect(defaultConsoleProfile("tablet").dockWidth).toBe(300);
     expect(defaultConsoleProfile("desktop").dockWidth).toBe(320);
@@ -129,6 +129,21 @@ describe("ConsolePreferencesProvider", () => {
     await mountProvider();
     expect(ctx).toMatchObject({ version: 2, syncState: "loading" });
     expect(ctx.profile.workspace).toBe("graphics");
+  });
+
+  // The Remote tab ("compact") was removed: nobody is left on a workspace with no tab.
+  it("reads a cached Remote workspace as Director", async () => {
+    window.localStorage.setItem(cacheKey, JSON.stringify({ version: 2, profile: { ...serverProfile, workspace: "compact" } }));
+    fetchMock.mockReturnValue(new Promise(() => {}));
+    await mountProvider();
+    expect(ctx.profile.workspace).toBe("director");
+  });
+
+  it("reads the server's Remote workspace as Director, and stores it that way", async () => {
+    fetchMock.mockResolvedValue(res(200, { version: 3, profile: { ...serverProfile, workspace: "compact" } }));
+    await mountProvider();
+    expect(ctx.profile.workspace).toBe("director");
+    expect(JSON.parse(window.localStorage.getItem(cacheKey)!).profile.workspace).toBe("director");
   });
 
   it("degrades when the server refuses, then recovers by polling", async () => {
@@ -249,7 +264,8 @@ describe("ConsolePreferencesProvider", () => {
       expect(ctx.conflict?.version).toBe(8);
       await act(async () => ctx.useAuthoritative());
       expect(ctx).toMatchObject({ conflict: null, syncState: "synced", version: 8 });
-      expect(ctx.profile.workspace).toBe("compact");
+      // The Remote tab is gone: a profile that still names it is read on the workspace the console is on.
+      expect(ctx.profile.workspace).toBe("audio");
     });
     it("retries the local profile on top of the authoritative version", async () => {
       await conflicted();

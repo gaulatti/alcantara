@@ -46,7 +46,6 @@ export type { ConsoleWorkspace } from "../contexts/ConsolePreferencesContext";
 const WORKSPACES: Array<{ id: ConsoleWorkspace; label: string }> = [
   { id: "director", label: "Director" },
   { id: "audio", label: "Audio" },
-  { id: "compact", label: "Remote" },
 ];
 
 /** How long a fade to black stays armed for its second press. The button and the Alt+B arm share it, so an expired arm can never take. */

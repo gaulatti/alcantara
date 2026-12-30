@@ -3677,7 +3677,7 @@ export default function Control() {
             )}
           </details>
           <div
-            className={`console-scene-workspace w-full ${consoleWorkspace === "compact" ? "hidden" : ""}`}
+            className="console-scene-workspace w-full"
             data-workspace-content={consoleWorkspace}
           >
             <SceneAttributesPanel

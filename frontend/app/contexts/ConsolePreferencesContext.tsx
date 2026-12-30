@@ -13,7 +13,7 @@ import { currentUser, isLoaded as isAuthLoaded } from "../state/selectors/auth";
 import { getApiBaseUrl } from "../utils/apiBaseUrl";
 
 export type DeviceClass = "desktop" | "tablet" | "phone";
-export type ConsoleWorkspace = "director" | "audio" | "graphics" | "compact";
+export type ConsoleWorkspace = "director" | "audio" | "graphics";
 export interface ConsoleProfile {
   workspace: ConsoleWorkspace;
   dockWidth?: number;
@@ -79,8 +79,8 @@ export function defaultConsoleProfile(
   deviceClass: DeviceClass,
 ): ConsoleProfile {
   return {
-    // A tablet opens on Director like a desktop does; only a phone opens on Remote.
-    workspace: deviceClass === "phone" ? "compact" : "director",
+    // Every device opens on Director.
+    workspace: "director",
     ...(deviceClass === "phone"
       ? {}
       : { dockWidth: deviceClass === "desktop" ? 320 : 300 }),
@@ -89,6 +89,20 @@ export function defaultConsoleProfile(
     selectedProgramId: "main",
     transitions: { main: "crescendo-prism" },
   };
+}
+
+/**
+ * The Remote tab ("compact") is gone, and stored preferences and the server may still name it. A profile that does is
+ * read with the workspace the console is on now (Director unless the operator chose another), so nobody is left on a
+ * workspace with no tab.
+ */
+export function withoutRemovedWorkspace(
+  profile: ConsoleProfile,
+  current: ConsoleWorkspace = "director",
+): ConsoleProfile {
+  return (profile.workspace as string) === "compact"
+    ? { ...profile, workspace: current }
+    : profile;
 }
 
 export function readOverride(): DeviceClass | null {
@@ -172,7 +186,11 @@ export function ConsolePreferencesProvider({
   versionRef.current = version;
 
   const acknowledge = useCallback(
-    (subject: string, nextVersion: number, nextProfile: ConsoleProfile) => {
+    (subject: string, nextVersion: number, incoming: ConsoleProfile) => {
+      const nextProfile = withoutRemovedWorkspace(
+        incoming,
+        profileRef.current.workspace,
+      );
       setVersion(nextVersion);
       setProfile(nextProfile);
       window.localStorage.setItem(

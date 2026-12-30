@@ -146,9 +146,7 @@ export default function ConsoleFixture() {
   const [workspace, setWorkspace] = useState<ConsoleWorkspace>(
     fixture.startsWith("audio")
       ? "audio"
-      : fixture === "remote"
-        ? "compact"
-        : "director",
+      : "director",
   );
   const [transition, setTransition] = useState("crescendo-prism");
   const [staged, setStaged] = useState<Scene | null>(
