@@ -852,9 +852,9 @@ export default function GuestRoute() {
   return (
     // Guests are mostly on phones: every control is at least 44 px, and a phone on its side (a short screen) gets a
     // tighter header and a shorter picture so the call controls stay on screen.
-    <main className='min-h-screen bg-zinc-950 px-4 py-8 text-white [&_button]:min-h-11 [&_[role=combobox]]:min-h-11 [@media(max-height:500px)]:py-3'>
+    <main className='min-h-screen bg-zinc-950 px-4 py-8 text-white [@media(max-height:900px)]:py-4 [&_button]:min-h-11 [&_[role=combobox]]:min-h-11 [@media(max-height:500px)]:py-3'>
       <div className='mx-auto max-w-5xl'>
-        <header className='mb-7 flex items-center gap-4 [@media(max-height:500px)]:mb-3'>
+        <header className='mb-7 flex items-center gap-4 [@media(max-height:900px)]:mb-3 [@media(max-height:500px)]:mb-3'>
           <span className='flex h-11 w-11 items-center justify-center rounded-xl bg-sky-400/10 text-sky-300'>
             <Radio size={20} />
           </span>
@@ -877,7 +877,7 @@ export default function GuestRoute() {
             <strong className='font-semibold'>{tr('This call is being recorded:')}</strong> {tr(canShare ? 'your camera, your microphone and any screen you share' : 'your camera and microphone')}{tr(' are saved while you are in the studio.')}
           </p>
         ) : null}
-        <div className='relative aspect-video overflow-hidden rounded-2xl border border-white/10 bg-black [@media(max-height:500px)]:aspect-auto [@media(max-height:500px)]:h-[calc(100dvh-11.5rem)] [@media(max-height:500px)]:min-h-40'>
+        <div className='relative mx-auto aspect-video overflow-hidden rounded-2xl border border-white/10 bg-black [@media(min-height:501px)]:max-w-[max(20rem,calc((100dvh_-_15rem)_*_16_/_9))] [@media(max-height:500px)]:aspect-auto [@media(max-height:500px)]:h-[calc(100dvh-11.5rem)] [@media(max-height:500px)]:min-h-40'>
           {status === 'live' || status === 'reconnecting' ? <video ref={returnVideoRef} autoPlay playsInline className='h-full w-full object-contain' /> : null}
           <audio ref={returnAudioRef} autoPlay playsInline />
           <video
@@ -932,7 +932,7 @@ export default function GuestRoute() {
                     sendMusicLevel(musicLevel, event.target.checked);
                   }}
                 />
-                <span>{tr('Keep it while on air')}</span>
+                <span>{tr('Hear the studio while on air')}</span>
               </label>
             </div>
           ) : null}
