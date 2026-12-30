@@ -16,7 +16,8 @@ import { GuestSongProgress } from '../components/guest/GuestSongProgress';
 import { GuestPeers, type GuestPeer } from '../components/guest/GuestPeers';
 import { tr } from '../components/guest/guestI18n';
 import { GuestReturnLevel } from '../components/guest/GuestReturnLevel';
-import { createReturnLevel, type ReturnLevel } from '../components/guest/returnLevel';
+import { createReturnLevel, levelOfAmplitude, type ReturnLevel } from '../components/guest/returnLevel';
+import { GuestLevelMeter } from '../components/guest/GuestLevelMeter';
 import type { Route } from './+types/guest';
 
 type GuestStatus = 'preflight' | 'ready' | 'joining' | 'waiting' | 'live' | 'reconnecting' | 'left' | 'ended' | 'error';
@@ -144,6 +145,14 @@ export default function GuestRoute() {
   const returnLevelTrack = useRef<MediaStreamTrack | undefined>(undefined);
   const returnLevelMeter = useRef<ReturnLevel | null>(null);
   useEffect(() => () => returnLevelMeter.current?.close(), []);
+  // The other callers' levels, as the room last reported its speakers: this page does not receive their sound.
+  const peerLevels = useRef(new Map<string, number>());
+  const peerLevel = useRef((identity: string) => peerLevels.current.get(identity) ?? 0).current;
+  // The guest's own microphone as it is sent: the room's track once in the call, the preflight's before.
+  const ownMicLevel = useRef(() => {
+    const sent = roomRef.current?.localParticipant?.getTrackPublication?.(Track.Source.Microphone)?.audioTrack?.mediaStreamTrack;
+    return returnLevelMeter.current?.read(sent ?? localStreamRef.current?.getAudioTracks()[0]) ?? 0;
+  }).current;
   const [displayName, setDisplayName] = useState('Guest');
   // The studio's cue for this guest's session: live is on air. Null until the studio has said, so nothing is guessed.
   const [cue, setCue] = useState<GuestCue | null>(null);
@@ -607,7 +616,7 @@ export default function GuestRoute() {
       };
       const attach = (track: RemoteTrack, publication: RemoteTrackPublication, participant: RemoteParticipant) => {
         if (peerCamera(publication, participant)) {
-          const peer = { identity: participant.identity, name: participant.name || 'Guest', track };
+          const peer = { identity: participant.identity, name: participant.name || 'Guest', track, muted: participant.isMicrophoneEnabled === false };
           setPeers((current) => [...current.filter((other) => other.identity !== peer.identity), peer]);
           return;
         }
@@ -655,8 +664,8 @@ export default function GuestRoute() {
         }
         track.detach();
         if (track.kind === Track.Kind.Audio) {
+          returnLevelMeter.current?.release(returnLevelTrack.current);
           returnLevelTrack.current = undefined;
-          returnLevelMeter.current?.clear();
         }
         setReturnFeed(false);
       });
@@ -695,6 +704,17 @@ export default function GuestRoute() {
         pendingDropRef.current = true;
         void heartbeat().catch(() => undefined);
       });
+      // Who is talking, and how loud: the room says so for everyone in it, whatever this page is subscribed to.
+      room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+        peerLevels.current = new Map(speakers.map((speaker) => [speaker.identity, levelOfAmplitude(speaker.audioLevel)]));
+      });
+      // Another caller's microphone going off or on shows on their tile in words, not as a meter that stays empty.
+      const peerMuted = (muted: boolean) => (publication: { kind?: unknown }, participant: { identity: string; isLocal?: boolean }) => {
+        if (participant.isLocal || publication.kind !== Track.Kind.Audio) return;
+        setPeers((current) => current.map((peer) => (peer.identity === participant.identity ? { ...peer, muted } : peer)));
+      };
+      room.on(RoomEvent.TrackMuted, peerMuted(true));
+      room.on(RoomEvent.TrackUnmuted, peerMuted(false));
       // The studio (or the guest) changed a name: it shows at once, on the guest's own page and on the others' tiles.
       room.on(RoomEvent.ParticipantNameChanged, (name, participant) => {
         if (!name) return;
@@ -1027,7 +1047,7 @@ export default function GuestRoute() {
             </div>
           ) : null}
         </div>
-        {status === 'live' || status === 'reconnecting' ? <GuestPeers peers={peers} /> : null}
+        {status === 'live' || status === 'reconnecting' ? <GuestPeers peers={peers} level={peerLevel} /> : null}
         {/* Under the picture, never over it; pinned to the top on a phone held sideways. Nothing is asked of a guest
           who has left. */}
         {notice && status !== 'left' && status !== 'ended' ? (
@@ -1083,9 +1103,15 @@ export default function GuestRoute() {
           <Button variant='secondary' onClick={() => void toggleMedia('camera')}>
             {cameraEnabled ? <Camera size={18} /> : <CameraOff size={18} />} {tr(cameraEnabled ? 'Camera on' : 'Camera off')}
           </Button>
-          <Button variant='secondary' onClick={() => void toggleMedia('microphone')}>
-            {microphoneEnabled ? <Mic size={18} /> : <MicOff size={18} />} {tr(microphoneEnabled ? 'Mic on' : 'Mic off')}
-          </Button>
+          {/* The guest's own level lies along the bottom of the microphone control, so it takes no room of its own. */}
+          <div className='relative grid'>
+            <Button variant='secondary' onClick={() => void toggleMedia('microphone')}>
+              {microphoneEnabled ? <Mic size={18} /> : <MicOff size={18} />} {tr(microphoneEnabled ? 'Mic on' : 'Mic off')}
+            </Button>
+            <div className='pointer-events-none absolute inset-x-3 bottom-1'>
+              <GuestLevelMeter read={ownMicLevel} muted={!microphoneEnabled} showMuted={false} label={tr('Your microphone level')} className='w-full' />
+            </div>
+          </div>
           {status === 'ready' || status === 'error' ? (
             <div className='col-span-2 flex flex-col items-stretch gap-2 sm:col-span-1 sm:items-center'>
               <Button

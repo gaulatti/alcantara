@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createReturnLevel } from "./returnLevel";
+import { createReturnLevel, levelOfAmplitude } from "./returnLevel";
 
 const track = (id: string) => ({ id }) as unknown as MediaStreamTrack;
 
@@ -39,18 +39,41 @@ describe("the level of the studio sound received", () => {
     expect(sources).toHaveLength(0);
   });
 
-  it("keeps one source per track and replaces it with the next", () => {
+  it("keeps one source per track on one context, and lets each go on its own", () => {
     const sources = audioContext();
     const level = createReturnLevel()!;
     const first = track("one");
+    const second = track("two");
     expect(level.read(first)).toBeCloseTo(2 / 3);
     level.read(first);
     expect(sources).toHaveLength(1);
-    level.read(track("two"));
+    // A second track (the guest's microphone beside the studio sound) is read without dropping the first.
+    level.read(second);
     expect(sources).toHaveLength(2);
+    expect(sources[0].disconnect).not.toHaveBeenCalled();
+    level.release(first);
     expect(sources[0].disconnect).toHaveBeenCalled();
+    expect(sources[1].disconnect).not.toHaveBeenCalled();
+    level.release(undefined);
     level.close();
     expect(sources[1].disconnect).toHaveBeenCalled();
+  });
+
+  it("lets go of a track that ended when another one is first read", () => {
+    const sources = audioContext();
+    const level = createReturnLevel()!;
+    const ended = { id: "old", readyState: "live" } as unknown as MediaStreamTrack;
+    level.read(ended);
+    (ended as unknown as { readyState: string }).readyState = "ended";
+    level.read(track("new"));
+    expect(sources[0].disconnect).toHaveBeenCalled();
+  });
+
+  it("puts the room's level of a speaker on the same scale", () => {
+    expect(levelOfAmplitude(1)).toBe(1);
+    expect(levelOfAmplitude(0.1)).toBeCloseTo(2 / 3);
+    expect(levelOfAmplitude(0)).toBe(0);
+    expect(levelOfAmplitude(Number.NaN)).toBe(0);
   });
 
   it.each([

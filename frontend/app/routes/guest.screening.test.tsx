@@ -57,7 +57,10 @@ vi.mock('livekit-client', () => ({
     DataReceived: 'dataReceived',
     Disconnected: 'disconnected',
     RecordingStatusChanged: 'recordingStatusChanged',
-    ParticipantNameChanged: 'participantNameChanged'
+    ParticipantNameChanged: 'participantNameChanged',
+    ActiveSpeakersChanged: 'activeSpeakersChanged',
+    TrackMuted: 'trackMuted',
+    TrackUnmuted: 'trackUnmuted'
   },
   DisconnectReason: { CLIENT_INITIATED: 1, DUPLICATE_IDENTITY: 2, PARTICIPANT_REMOVED: 4, ROOM_DELETED: 5 },
   Track: { Kind: { Video: 'video', Audio: 'audio' }, Source: { Camera: 'camera' } }
@@ -571,6 +574,46 @@ it('says when the guest name could not be changed, and keeps the old one', async
   // In the devices section, which the guest has open to type the name (the test leaves it closed).
   expect(await screen.findByRole('alert')).toHaveTextContent('Your name could not be changed. Try again.');
   expect(screen.getByText('Ada · main · program video · master mix-minus')).toBeVisible();
+});
+
+// Levels on the call page: the guest's own microphone, and each other caller on their tile.
+it('shows the guest their own microphone level, muted to zero when they turn the microphone off', async () => {
+  admission = 'admitted';
+  await joinAdmitted();
+  await live();
+  const own = screen.getByRole('meter', { name: 'Your microphone level' });
+  expect(own).not.toHaveAttribute('aria-valuetext');
+  fireEvent.click(screen.getByRole('button', { name: /Mic on/ }));
+  await screen.findByRole('button', { name: /Mic off/ });
+  expect(own).toHaveAttribute('aria-valuetext', 'Muted');
+  expect(own).toHaveAttribute('aria-valuenow', '0');
+});
+
+it('shows each other caller level from the room speakers, and Muted on the tile of one whose microphone is off', async () => {
+  admission = 'admitted';
+  await joinAdmitted();
+  await live();
+  const room = lk.state.rooms[0];
+  const camera = { kind: 'video', attach: vi.fn(), detach: vi.fn() };
+  const peer = { identity: 'guest-22222222-2222-4222-8222-222222222222', name: 'Bruno', isLocal: false };
+  act(() => room.emit('trackSubscribed', camera, { kind: 'video', source: 'camera' }, peer));
+  const meter = await screen.findByRole('meter', { name: 'Bruno: microphone level' });
+
+  // The room's level is an amplitude: 0.1 is -20 dB, two thirds of a meter that starts at -60.
+  act(() => room.emit('activeSpeakersChanged', [{ identity: peer.identity, audioLevel: 0.1 }]));
+  await waitFor(() => expect(meter).toHaveAttribute('aria-valuenow', '67'));
+  // Nobody is speaking any more: the meter falls back to silence.
+  act(() => room.emit('activeSpeakersChanged', []));
+  await waitFor(() => expect(meter).toHaveAttribute('aria-valuenow', '0'), { timeout: 3000 });
+
+  act(() => room.emit('trackMuted', { kind: 'audio' }, peer));
+  expect(await screen.findByText('Muted')).toBeVisible();
+  expect(meter).toHaveAttribute('aria-valuetext', 'Muted');
+  // Their camera going off is not their microphone.
+  act(() => room.emit('trackUnmuted', { kind: 'video' }, peer));
+  expect(screen.getByText('Muted')).toBeVisible();
+  act(() => room.emit('trackUnmuted', { kind: 'audio' }, peer));
+  expect(screen.queryByText('Muted')).toBeNull();
 });
 
 // A studio that cannot be reached while the guest waits: nothing is thrown at the page, and the wait goes on.
