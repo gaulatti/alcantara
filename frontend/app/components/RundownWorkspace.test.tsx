@@ -103,9 +103,10 @@ it("offers the recipes beside the operator cues to whoever may read them", async
       <RundownWorkspace programType="tv" />
     </MemoryRouter>,
   );
-  expect(await screen.findByText("Operator rundown")).toBeVisible();
+  // The page opens on the Show view: on air the cues are all the operator needs.
+  expect(await screen.findByText("Show pad view")).toBeVisible();
   const tabs = screen.getByRole("navigation", { name: "Operator rundown tabs" });
-  expect(within(tabs).getByRole("button", { name: "Cues" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(tabs).getByRole("button", { name: "Show" })).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(within(tabs).getByRole("button", { name: "Recipes" }));
   expect(await screen.findByText("Recipes of fixture (read only)")).toBeVisible();
   expect(screen.queryByText("Operator rundown")).toBeNull();

@@ -26,8 +26,9 @@ export function RundownWorkspace({
   const canReadRecipes = hasPermission("alcantara:flight:read");
   const canManageRecipes = hasPermission("alcantara:flight:manage");
   const showRecipes = !scheduled && canReadRecipes && search.get("tab") === "recipes";
-  // The Show tab: the rundown as it runs on air, one button per moment (Show pad), nothing to edit.
-  const showShow = !scheduled && canReadRecipes && search.get("tab") === "show";
+  // The Show tab: the rundown as it runs on air, one button per moment (Show pad), nothing to edit. It is what the
+  // page opens on: on air the cues are all the operator needs, and the editor is one click away under Cues.
+  const showShow = !scheduled && canReadRecipes && !showRecipes && search.get("tab") !== "cues";
   const currentTab = showRecipes ? "recipes" : showShow ? "show" : "cues";
   const timingNav = programType === "both" ? (
     <nav
@@ -76,7 +77,7 @@ export function RundownWorkspace({
               className="rounded-lg border border-border-subtle px-4 py-2 text-sm text-text-primary aria-pressed:border-accent-blue aria-pressed:bg-accent-blue/15"
               onClick={() => {
                 const next = new URLSearchParams(search);
-                if (tab !== "cues") next.set("tab", tab);
+                if (tab !== "show") next.set("tab", tab);
                 else next.delete("tab");
                 setSearch(next);
               }}
