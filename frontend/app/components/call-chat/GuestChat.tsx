@@ -1,3 +1,4 @@
+import { tr } from '../guest/guestI18n';
 import { apiUrl } from '../../utils/apiBaseUrl';
 import { CallChatPanel, type ChatTab } from './CallChat';
 import { sendFailure, useChatPoll } from './useChatPoll';
@@ -13,8 +14,8 @@ export function GuestChat({ sessionToken }: { sessionToken: string }) {
   const chat = useChatPoll(() => post('/webrtc/session/chat', { sessionToken }), sessionToken);
   if (chat.absent || !chat.list?.you) return null;
   const you = chat.list.you;
-  const studio: ChatTab = { key: 'studio', label: 'Studio', invitationId: you };
-  const tabs = chat.list.general ? [{ key: 'general', label: 'Everyone', invitationId: null }, studio] : [studio];
+  const studio: ChatTab = { key: 'studio', label: tr('Studio'), invitationId: you };
+  const tabs = chat.list.general ? [{ key: 'general', label: tr('Everyone'), invitationId: null }, studio] : [studio];
   return (
     <div className='mx-auto mt-4 max-w-xl'>
       <CallChatPanel
@@ -32,7 +33,7 @@ export function GuestChat({ sessionToken }: { sessionToken: string }) {
           await chat.refresh();
         }}
       />
-      {chat.stale ? <p className='mt-1 text-xs text-amber-200'>The chat is not updating.</p> : null}
+      {chat.stale ? <p className='mt-1 text-xs text-amber-200'>{tr('The chat is not updating.')}</p> : null}
     </div>
   );
 }

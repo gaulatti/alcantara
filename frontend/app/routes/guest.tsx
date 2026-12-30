@@ -13,6 +13,7 @@ import { mediaErrorHelp, type MediaHelp } from '../utils/guestMediaHelp';
 import { GUEST_RETURN_COPY, RETURN_STALL_MS, guestReturnState, returnFeedHealthFor } from '../components/guest/guestReturnCopy';
 import { GuestOnAirState, guestOnAirBannerVisible, type GuestCue } from '../components/guest/GuestOnAirState';
 import { GuestPeers, type GuestPeer } from '../components/guest/GuestPeers';
+import { tr } from '../components/guest/guestI18n';
 import { GuestReturnLevel } from '../components/guest/GuestReturnLevel';
 import { createReturnLevel, type ReturnLevel } from '../components/guest/returnLevel';
 import type { Route } from './+types/guest';
@@ -382,7 +383,7 @@ export default function GuestRoute() {
       // Revoked, expired or invalid: the same end as a refused heartbeat.
       if (response.status === 401 || response.status === 403) {
         // A rejoin with a revoked or expired invitation: say what to do, not the server's text (gaulatti/alcantara#353).
-        setError(`${await responseError(response)} ${INVITATION_CLOSED_HINT}`);
+        setError(`${await responseError(response)} ${tr(INVITATION_CLOSED_HINT)}`);
         setInvitationClosed(true);
         setStatus('ended');
         return;
@@ -807,18 +808,22 @@ export default function GuestRoute() {
             <Radio size={20} />
           </span>
           <div>
-            <p className='text-xs font-semibold uppercase tracking-widest text-amber-300'>Remote contribution</p>
-            <h1 className='mt-1 text-2xl font-semibold'>Alcántara guest call</h1>
+            <p className='text-xs font-semibold uppercase tracking-widest text-amber-300'>{tr('Remote contribution')}</p>
+            <h1 className='mt-1 text-2xl font-semibold'>{tr('Alcántara guest call')}</h1>
             <p className='mt-1 text-sm text-white/50'>
-              {status === 'live' ? `${displayName} · ${programId} · ${returnVideo} video · ${returnAudioBus} mix-minus` : status === 'waiting' ? `${displayName} · ${programId} · not on air` : 'Complete every preflight check, then join explicitly.'}
+              {status === 'live'
+                ? tr('{name} · {program} · {video} video · {bus} mix-minus', { name: displayName, program: programId, video: returnVideo, bus: returnAudioBus })
+                : status === 'waiting'
+                  ? tr('{name} · {program} · not on air', { name: displayName, program: programId })
+                  : tr('Complete every preflight check, then join explicitly.')}
             </p>
           </div>
-          <StatusBadge className='ml-auto' label={status} variant={status === 'live' ? 'live' : status === 'reconnecting' ? 'offline' : 'default'} />
+          <StatusBadge className='ml-auto' label={tr(status)} variant={status === 'live' ? 'live' : status === 'reconnecting' ? 'offline' : 'default'} />
         </header>
         {guestOnAirBannerVisible(status, cue) ? <GuestOnAirState cue={cue} /> : null}
         {recording && (status === 'live' || status === 'reconnecting') ? (
           <p role='status' data-testid='guest-recording' className='mb-3 border-l-4 border-red-500 bg-red-500/10 px-3 py-2 text-sm'>
-            <strong className='font-semibold'>This call is being recorded:</strong> {canShare ? 'your camera, your microphone and any screen you share' : 'your camera and microphone'} are saved while you are in the studio.
+            <strong className='font-semibold'>{tr('This call is being recorded:')}</strong> {tr(canShare ? 'your camera, your microphone and any screen you share' : 'your camera and microphone')}{tr(' are saved while you are in the studio.')}
           </p>
         ) : null}
         <div className='relative aspect-video overflow-hidden rounded-2xl border border-white/10 bg-black [@media(max-height:500px)]:aspect-auto [@media(max-height:500px)]:h-[calc(100dvh-11.5rem)] [@media(max-height:500px)]:min-h-40'>
@@ -840,26 +845,26 @@ export default function GuestRoute() {
               <div>
                 <Radio className='mx-auto animate-pulse text-sky-300' />
                 <p role='status' className='mt-3 max-w-sm font-semibold'>
-                  {GUEST_RETURN_COPY[guestReturnState({ returnFeed, everPlayed: returnEverPlayed, stalled: returnStalled })]}
+                  {tr(GUEST_RETURN_COPY[guestReturnState({ returnFeed, everPlayed: returnEverPlayed, stalled: returnStalled })])}
                 </p>
               </div>
             </div>
           ) : null}
           {(status === 'live' || status === 'reconnecting') && returnFeed ? (
             <div className='absolute bottom-4 left-4 z-10 flex items-center gap-3 rounded-lg bg-zinc-950/70 px-3 py-2 text-sm'>
-              <span role='status'>{GUEST_RETURN_COPY.playing}</span>
+              <span role='status'>{tr(GUEST_RETURN_COPY.playing)}</span>
               <GuestReturnLevel
                 read={() => returnLevelMeter.current?.read(returnLevelTrack.current) ?? 0}
               />
               <label className='flex items-center gap-2 border-l border-white/20 pl-3'>
-                <span>Music in your ears</span>
+                <span>{tr('Music in your ears')}</span>
                 <input
                   type='range'
                   min={0}
                   max={100}
                   step={5}
                   value={Math.round(musicLevel * 100)}
-                  aria-label='Music level in your ears. It does not change what goes on air.'
+                  aria-label={tr('Music level in your ears. It does not change what goes on air.')}
                   onChange={(event) => {
                     const level = Number(event.target.value) / 100;
                     setMusicLevel(level);
@@ -871,17 +876,17 @@ export default function GuestRoute() {
           ) : null}
           {status === 'waiting' ? (
             <div role='status' className='absolute inset-x-0 bottom-0 bg-zinc-950/85 px-4 py-3 text-center'>
-              <p className='font-semibold'>Waiting for the producer to let you in</p>
-              <p className='mt-1 text-xs text-white/60'>You are not on air. The producer can see and hear you, and you will hear them here.</p>
+              <p className='font-semibold'>{tr('Waiting for the producer to let you in')}</p>
+              <p className='mt-1 text-xs text-white/60'>{tr('You are not on air. The producer can see and hear you, and you will hear them here.')}</p>
             </div>
           ) : null}
           {status === 'ended' || status === 'left' ? (
             <div className='absolute inset-0 flex flex-col items-center justify-center gap-4 bg-zinc-950/95 px-6 text-center text-xl'>
-              <p>{status === 'left' ? 'You left the studio.' : 'The studio session ended.'}</p>
-              {error ? <p role='alert' className='max-w-md text-base text-amber-200'>{error}</p> : null}
+              <p>{tr(status === 'left' ? 'You left the studio.' : 'The studio session ended.')}</p>
+              {error ? <p role='alert' className='max-w-md text-base text-amber-200'>{tr(error)}</p> : null}
               {/* A rejoin asks the studio again while the invitation is still open; once the join itself was refused,
                   the message above says to ask for a new link and no rejoin is offered. */}
-              {invitationClosed ? null : <Button onClick={() => void join()}>Rejoin the studio</Button>}
+              {invitationClosed ? null : <Button onClick={() => void join()}>{tr('Rejoin the studio')}</Button>}
             </div>
           ) : null}
         </div>
@@ -891,19 +896,19 @@ export default function GuestRoute() {
         {notice && status !== 'left' && status !== 'ended' ? (
           <div className='mx-auto mt-3 max-w-xl rounded-xl border border-amber-300/50 bg-zinc-950 p-4 text-center shadow-2xl [@media(max-height:500px)]:fixed [@media(max-height:500px)]:inset-x-4 [@media(max-height:500px)]:top-2 [@media(max-height:500px)]:z-30 [@media(max-height:500px)]:mt-0'>
             <strong className={notice.type === 'cue' ? 'text-xl uppercase tracking-widest text-amber-300' : ''}>
-              {notice.type === 'cue' ? notice.cue : notice.type === 'message' ? notice.text : `Studio requests your ${notice.device}.`}
+              {notice.type === 'cue' ? notice.cue : notice.type === 'message' ? notice.text : tr('Studio requests your {device}.', { device: tr(notice.device ?? '') })}
             </strong>
             <div className='mt-4 flex justify-center gap-2'>
               {notice.type === 'media' ? (
                 <>
-                  <Button onClick={() => void respondToEnable(true)}>Accept</Button>
+                  <Button onClick={() => void respondToEnable(true)}>{tr('Accept')}</Button>
                   <Button variant='secondary' onClick={() => void respondToEnable(false)}>
-                    Decline
+                    {tr('Decline')}
                   </Button>
                 </>
               ) : (
                 <Button onClick={() => void acknowledge(notice, 'acknowledged')}>
-                  <CheckCircle2 size={15} /> Acknowledge
+                  <CheckCircle2 size={15} /> {tr('Acknowledge')}
                 </Button>
               )}
             </div>
@@ -914,35 +919,35 @@ export default function GuestRoute() {
         ) : null}
         {mediaHelp && status === 'error' ? (
           <div role='alert' className='mt-4 rounded-xl border border-amber-300/40 bg-amber-300/10 p-4 text-sm text-amber-100'>
-            <p className='font-semibold'>{mediaHelp.title}</p>
+            <p className='font-semibold'>{tr(mediaHelp.title)}</p>
             <ol className='mt-2 list-decimal space-y-1 pl-5 text-white/80'>
               {mediaHelp.steps.map((step) => (
-                <li key={step}>{step}</li>
+                <li key={step}>{tr(step)}</li>
               ))}
             </ol>
             <Button className='mt-4 w-full' onClick={retryPreflight}>
-              Try again
+              {tr('Try again')}
             </Button>
           </div>
         ) : null}
         {/* The ended/left panel already shows the message; the banner is for every other state. */}
         {error && status !== 'ended' && status !== 'left' ? (
           <div role='alert' className='mt-4 rounded-xl border border-red-400/30 bg-red-400/10 p-4 text-sm text-red-200'>
-            {error}
+            {tr(error)}
           </div>
         ) : null}
         {status === 'live' && (sharing || shareHelp) ? (
           <p role={shareHelp ? 'alert' : 'status'} className={`mt-4 text-center text-sm ${shareHelp ? 'text-amber-200' : 'text-white/70'}`}>
-            {shareHelp || 'The studio can see your screen. They decide when viewers see it, so open only what you want shown.'}
+            {tr(shareHelp || 'The studio can see your screen. They decide when viewers see it, so open only what you want shown.')}
           </p>
         ) : null}
         {/* Phones get two equal columns the thumb can reach; the join and leave controls take a full row. */}
         <div className='mt-6 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-center [@media(max-height:500px)]:mt-3'>
           <Button variant='secondary' onClick={() => void toggleMedia('camera')}>
-            {cameraEnabled ? <Camera size={18} /> : <CameraOff size={18} />} {cameraEnabled ? 'Camera on' : 'Camera off'}
+            {cameraEnabled ? <Camera size={18} /> : <CameraOff size={18} />} {tr(cameraEnabled ? 'Camera on' : 'Camera off')}
           </Button>
           <Button variant='secondary' onClick={() => void toggleMedia('microphone')}>
-            {microphoneEnabled ? <Mic size={18} /> : <MicOff size={18} />} {microphoneEnabled ? 'Mic on' : 'Mic off'}
+            {microphoneEnabled ? <Mic size={18} /> : <MicOff size={18} />} {tr(microphoneEnabled ? 'Mic on' : 'Mic off')}
           </Button>
           {status === 'ready' || status === 'error' ? (
             <div className='col-span-2 flex flex-col items-stretch gap-2 sm:col-span-1 sm:items-center'>
@@ -952,58 +957,58 @@ export default function GuestRoute() {
                 aria-describedby={!readyToJoin && joinBlockedBy ? 'join-blocked-reason' : undefined}
                 onClick={() => void join()}
               >
-                <Radio size={18} /> Join studio
+                <Radio size={18} /> {tr('Join studio')}
               </Button>
               {!readyToJoin && joinBlockedBy ? (
                 <p id='join-blocked-reason' className='text-center text-sm text-amber-200'>
-                  {joinBlockedBy}
+                  {tr(joinBlockedBy)}
                 </p>
               ) : null}
             </div>
           ) : null}
           {status === 'live' && canShare ? (
             <Button className='col-span-2 sm:col-span-1' variant={sharing ? 'primary' : 'secondary'} onClick={() => void toggleShare()}>
-              {sharing ? <MonitorX size={18} /> : <MonitorUp size={18} />} {sharing ? 'Stop sharing' : 'Share screen'}
+              {sharing ? <MonitorX size={18} /> : <MonitorUp size={18} />} {tr(sharing ? 'Stop sharing' : 'Share screen')}
             </Button>
           ) : null}
-          {status === 'joining' ? <Button loading>Joining</Button> : null}
+          {status === 'joining' ? <Button loading>{tr('Joining')}</Button> : null}
           {status === 'waiting' || status === 'live' || status === 'reconnecting' ? (
             <Button className='col-span-2 sm:col-span-1' variant='destructive' onClick={leave}>
-              <PhoneOff size={18} /> Leave
+              <PhoneOff size={18} /> {tr('Leave')}
             </Button>
           ) : null}
         </div>
         {status === 'ready' || status === 'error' ? (
           <>
-          <ol aria-label='Steps to join' className='mx-auto mt-8 flex max-w-3xl flex-wrap justify-center gap-2 text-sm text-white/70'>
+          <ol aria-label={tr('Steps to join')} className='mx-auto mt-8 flex max-w-3xl flex-wrap justify-center gap-2 text-sm text-white/70'>
             <li className={speakerChecked ? 'text-emerald-300' : 'font-semibold text-sky-200'}>
-              1. {speakerChecked ? 'Speaker tested' : 'Play the test tone'}
+              1. {tr(speakerChecked ? 'Speaker tested' : 'Play the test tone')}
             </li>
             <li aria-hidden='true' className='text-white/30'>›</li>
             <li className={headphonesConfirmed ? 'text-emerald-300' : speakerChecked ? 'font-semibold text-sky-200' : ''}>
-              2. {headphonesConfirmed ? 'Headphones confirmed' : 'Confirm headphones'}
+              2. {tr(headphonesConfirmed ? 'Headphones confirmed' : 'Confirm headphones')}
             </li>
             <li aria-hidden='true' className='text-white/30'>›</li>
-            <li className={readyToJoin ? 'font-semibold text-sky-200' : ''}>3. Join studio</li>
+            <li className={readyToJoin ? 'font-semibold text-sky-200' : ''}>3. {tr('Join studio')}</li>
           </ol>
           <div className='mx-auto mt-4 grid max-w-3xl gap-5 rounded-2xl border border-white/10 bg-white/[0.04] p-6 sm:grid-cols-2'>
-            <Field label='Camera' className='[&_label]:text-white/70'>
+            <Field label={tr('Camera')} className='[&_label]:text-white/70'>
               <Select
                 value={cameraId}
                 onChange={(value) => void switchDevice('videoinput', value)}
                 options={cameras.map((device, index) => ({
                   value: device.deviceId,
-                  label: device.label || `Camera ${index + 1}`
+                  label: device.label || tr('Camera {n}', { n: index + 1 })
                 }))}
               />
             </Field>
-            <Field label='Microphone' className='[&_label]:text-white/70'>
+            <Field label={tr('Microphone')} className='[&_label]:text-white/70'>
               <Select
                 value={microphoneId}
                 onChange={(value) => void switchDevice('audioinput', value)}
                 options={microphones.map((device, index) => ({
                   value: device.deviceId,
-                  label: device.label || `Microphone ${index + 1}`
+                  label: device.label || tr('Microphone {n}', { n: index + 1 })
                 }))}
               />
             </Field>
@@ -1017,13 +1022,13 @@ export default function GuestRoute() {
             >
               <Volume2 className={speakerChecked ? 'text-emerald-300' : 'text-sky-300'} />
               <span>
-                <strong className='block'>Speaker test</strong>
-                <small className='text-white/50'>{speakerChecked ? 'Completed' : 'Play test tone'}</small>
+                <strong className='block'>{tr('Speaker test')}</strong>
+                <small className='text-white/50'>{tr(speakerChecked ? 'Completed' : 'Play test tone')}</small>
               </span>
             </TooltipButton>
             <div className='rounded-xl border border-white/10 p-4'>
-              <strong className='block'>Network</strong>
-              <small className='text-white/50'>{network}</small>
+              <strong className='block'>{tr('Network')}</strong>
+              <small className='text-white/50'>{tr(network)}</small>
             </div>
             <Checkbox
               containerClassName={`rounded-xl border p-4 ${
@@ -1031,8 +1036,8 @@ export default function GuestRoute() {
               }`}
               checked={headphonesConfirmed}
               onChange={(event) => setHeadphonesConfirmed(event.target.checked)}
-              label={<span className='flex items-center gap-3'><Headphones className='text-sky-300' /><strong>I am wearing headphones</strong></span>}
-              description='Required to prevent echo.'
+              label={<span className='flex items-center gap-3'><Headphones className='text-sky-300' /><strong>{tr('I am wearing headphones')}</strong></span>}
+              description={tr('Required to prevent echo.')}
             />
           </div>
           </>

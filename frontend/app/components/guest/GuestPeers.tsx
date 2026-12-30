@@ -1,3 +1,4 @@
+import { tr } from './guestI18n';
 import { useEffect, useRef } from 'react';
 import type { RemoteTrack } from 'livekit-client';
 
@@ -25,7 +26,7 @@ const PeerTile = ({ peer }: { peer: GuestPeer }) => {
 /** The other guests in the studio, so everyone on the call sees each other beside the program picture. */
 export const GuestPeers = ({ peers }: { peers: GuestPeer[] }) =>
   peers.length === 0 ? null : (
-    <div aria-label='Others in the studio' className='mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5'>
+    <div aria-label={tr('Others in the studio')} className='mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5'>
       {peers.map((peer) => (
         <PeerTile key={peer.identity} peer={peer} />
       ))}
