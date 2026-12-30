@@ -44,6 +44,13 @@ export function SimulcastSwitch({ programId }: { programId: string }) {
     }
   };
   return (
+    <>
+    {error ? (
+      // The reason is on screen, not only in a tooltip: a red switch with no words says nothing.
+      <span role='alert' className='max-w-xs text-xs text-red-500'>
+        {t(error)}
+      </span>
+    ) : null}
     <button
       type='button'
       aria-pressed={on}
@@ -67,5 +74,6 @@ export function SimulcastSwitch({ programId }: { programId: string }) {
       <Radio size={15} strokeWidth={1.8} />
       {on ? t('Simulcast on') : t('Simulcast off')}
     </button>
+    </>
   );
 }
