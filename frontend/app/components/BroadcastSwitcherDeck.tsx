@@ -554,6 +554,8 @@ interface Props {
   onFadeToBlack: () => void;
   /** A page-level warning, shown between the title and the workspace tabs. */
   notice?: ReactNode;
+  /** The callers in the call now, shown under the CUT / TAKE row of the Director tab. */
+  callers?: ReactNode;
 }
 
 /** Which leg a row of controls acts on. */
@@ -965,6 +967,7 @@ export function BroadcastSwitcherDeck(props: Props) {
                 {props.takeError || stageError}
               </p>
             )}
+            {props.callers}
           </div>
         </div>
       )}

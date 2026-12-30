@@ -56,6 +56,7 @@ import { RadioPanel } from "../components/RadioPanel";
 import { RecordingPanel } from "../components/RecordingPanel";
 import { TapePanel } from "../components/TapePanel";
 import { SimulcastStatusRail } from "../components/SimulcastStatusRail";
+import { CallersPanel } from "../components/calls/CallersPanel";
 import {
   PlaylistSheetPanel,
   SceneAttributesPanel,
@@ -3556,6 +3557,16 @@ export default function Control() {
         notice={
           programState?.type === "both" ? (
             <SimulcastStatusRail programId={activeProgramId} />
+          ) : null
+        }
+        callers={
+          programState?.type === "tv" || programState?.type === "both" ? (
+            <CallersPanel
+              // One panel per show: a read still in flight for the previous show has nowhere to land.
+              key={activeProgramId}
+              programId={activeProgramId}
+              canOperate={!featuresLoading && hasPermission("alcantara:webrtc:operate")}
+            />
           ) : null
         }
         programId={activeProgramId}

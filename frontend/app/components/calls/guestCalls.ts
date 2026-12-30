@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { authFetch } from '../../services/api';
+import { apiUrl } from '../../utils/apiBaseUrl';
+import type { CueState } from '../../utils/callerDesk';
+import type { CallFailure, IcePath } from '../../utils/callTelemetry';
+
+// The guest-call lists and the per-guest return settings, read and written the same way by the Guest calls page and
+// by the Callers panel of the TV control page.
+
+export type Command = {
+  id: string;
+  type: string;
+  status: string;
+  payload: Record<string, unknown>;
+  createdAt: string;
+};
+export type Invitation = {
+  id: string;
+  programId: string;
+  displayName: string;
+  slotNumber: number;
+  returnVideo: 'program' | 'preview' | 'none';
+  returnAudioBus: string;
+  sourceGain: number;
+  sourceMuted: boolean;
+  sourceDelayMs: number;
+  expiresAt: string;
+  status: 'available' | 'active' | 'revoked' | 'expired';
+  commands?: Command[];
+};
+export type Participant = {
+  invitationId: string;
+  identity: string;
+  name: string;
+  slotNumber: number;
+  connectionState: 'connected' | 'reconnecting' | 'offline';
+  returnVideo: Invitation['returnVideo'];
+  returnAudioBus: string;
+  sourceGain: number;
+  sourceMuted: boolean;
+  sourceDelayMs: number;
+  tracks: Array<{ sid: string; source: string; muted: boolean }>;
+  commands: Command[];
+  // The cue that holds now; absent from an older backend.
+  cueState?: CueState | null;
+  // Joined and not admitted yet; absent from a backend without screening.
+  screening?: boolean;
+  // Whether the call ever reported from the room; absent from an older backend.
+  everJoined?: boolean;
+  icePath?: IcePath | null;
+  joinFailure?: CallFailure | null;
+  // Whether the guest's own page has the return, from its latest report (null until it reports).
+  returnReaching?: 'healthy' | 'stalled' | 'missing' | null;
+};
+// Whether the studio sends the return to guests: a return router publishing mix-minus tracks is in the room.
+export type RoomReturn = { returnSending: boolean; returnParticipant: string | null };
+
+export type ReturnField = 'returnVideo' | 'returnAudioBus' | 'sourceGain' | 'sourceMuted' | 'sourceDelayMs';
+
+export const CONTROL_PLANE_UNREACHABLE = "The guest-call control plane can't be reached. Guests can't join until it is back.";
+export const CALLS_FORBIDDEN = 'Your account does not have permission to see guest calls.';
+
+export async function readError(response: Response) {
+  const text = await response.text();
+  try {
+    const parsed = JSON.parse(text) as { message?: string };
+    return parsed.message || text;
+  } catch {
+    return text || `Request failed (${response.status})`;
+  }
+}
+
+export type GuestCalls = { enabled: false } | { enabled: true; invitations: Invitation[]; participants: Participant[]; room: RoomReturn | null };
+
+/**
+ * One read of a show's guest calls: whether calls are deployed here, then the show's invitations and who is in its
+ * room. `onEnabled` hears the first answer before the lists are asked for.
+ */
+export async function loadGuestCalls(programId: string, onEnabled?: (enabled: boolean) => void): Promise<GuestCalls> {
+  // A network failure names the missing control plane, not "fetch failed".
+  const configResponse = await fetch(apiUrl('/webrtc/config')).catch(() => {
+    throw new Error(CONTROL_PLANE_UNREACHABLE);
+  });
+  if (configResponse.status === 403) throw new Error(CALLS_FORBIDDEN);
+  if (!configResponse.ok) throw new Error(await readError(configResponse));
+  const config = (await configResponse.json()) as { enabled?: boolean };
+  const enabled = config.enabled === true;
+  onEnabled?.(enabled);
+  if (!enabled) return { enabled: false };
+  const [invitationResponse, participantResponse] = await Promise.all([
+    authFetch('/webrtc/invitations'),
+    authFetch(`/webrtc/rooms/${encodeURIComponent(programId)}/participants`)
+  ]);
+  // Refused is not a lost connection: the page says which.
+  if (invitationResponse.status === 403 || participantResponse.status === 403) throw new Error(CALLS_FORBIDDEN);
+  if (!invitationResponse.ok) throw new Error(await readError(invitationResponse));
+  if (!participantResponse.ok) throw new Error(await readError(participantResponse));
+  const allInvitations = (await invitationResponse.json()) as Invitation[];
+  const room = (await participantResponse.json()) as {
+    participants: Participant[];
+    room?: RoomReturn;
+  };
+  return {
+    enabled: true,
+    invitations: allInvitations.filter((item) => item.programId === programId),
+    participants: room.participants,
+    room: room.room ?? null
+  };
+}
+
+/** Changes one of a guest's return settings; the others are sent as they stand. */
+export async function patchInvitationReturn(invitation: Invitation, field: ReturnField, value: string | number | boolean) {
+  const response = await authFetch(`/webrtc/invitations/${invitation.id}/return`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      returnVideo: field === 'returnVideo' ? value : invitation.returnVideo,
+      returnAudioBus: field === 'returnAudioBus' ? value : invitation.returnAudioBus,
+      sourceGain: field === 'sourceGain' ? value : invitation.sourceGain,
+      sourceMuted: field === 'sourceMuted' ? value : invitation.sourceMuted,
+      sourceDelayMs: field === 'sourceDelayMs' ? value : invitation.sourceDelayMs
+    })
+  });
+  if (!response.ok) throw new Error(await readError(response));
+}
+
+/** A guest who was let in and is in the call now. */
+export interface Caller {
+  slot: number;
+  name: string;
+  invitation: Invitation;
+}
+
+export interface ConnectedCallersApi {
+  callers: readonly Caller[];
+  /** A mute is being sent. */
+  busy: boolean;
+  /** Why the last mute did nothing. */
+  error: string | null;
+  /** Mutes or unmutes these callers on Program and in the other guests' returns. */
+  setMuted(targets: readonly Caller[], muted: boolean): Promise<void>;
+}
+
+/** The show's callers who are admitted and connected, read every 3 seconds like the Guest calls page. */
+export function useConnectedCallers(programId: string): ConnectedCallersApi {
+  const [callers, setCallers] = useState<readonly Caller[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // A read that started before a mute (or for another show) must not overwrite what the mute left.
+  const generation = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const started = generation.current;
+    // A read that fails keeps the last list: the Guest calls page is where a broken desk is reported.
+    const calls = await loadGuestCalls(programId).catch(() => null);
+    if (!calls || started !== generation.current) return;
+    if (!calls.enabled) return setCallers([]);
+    setCallers(
+      calls.participants
+        .filter((participant) => participant.connectionState === 'connected' && !participant.screening)
+        .flatMap((participant) => {
+          const invitation = calls.invitations.find((item) => item.id === participant.invitationId);
+          return invitation ? [{ slot: participant.slotNumber, name: participant.name, invitation }] : [];
+        })
+        .sort((a, b) => a.slot - b.slot)
+    );
+  }, [programId]);
+
+  useEffect(() => {
+    generation.current += 1;
+    setCallers([]);
+    setError(null);
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 3000);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
+
+  const setMuted = useCallback(
+    async (targets: readonly Caller[], muted: boolean) => {
+      generation.current += 1;
+      setBusy(true);
+      setError(null);
+      const results = await Promise.allSettled(targets.map((caller) => patchInvitationReturn(caller.invitation, 'sourceMuted', muted)));
+      const done = new Set(targets.filter((_, index) => results[index].status === 'fulfilled').map((caller) => caller.invitation.id));
+      setCallers((current) => current.map((caller) => (done.has(caller.invitation.id) ? { ...caller, invitation: { ...caller.invitation, sourceMuted: muted } } : caller)));
+      const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+      if (failed) setError(failed.reason instanceof Error ? failed.reason.message : 'That did not work. Try again.');
+      generation.current += 1;
+      setBusy(false);
+      void refresh();
+    },
+    [refresh]
+  );
+
+  return { callers, busy, error, setMuted };
+}

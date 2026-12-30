@@ -1,0 +1,179 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { CallersPanel } from './CallersPanel';
+import type { GuestOnAirApi } from './useGuestOnAir';
+
+const api = vi.hoisted(() => ({ authFetch: vi.fn(), air: null as unknown }));
+vi.mock('../../services/api', () => ({ authFetch: (...args: unknown[]) => api.authFetch(...args) }));
+vi.mock('./useGuestOnAir', () => ({ useGuestOnAir: () => api.air }));
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const invitation = (slot: number, name: string, sourceMuted = false, programId = 'main') => ({
+  id: `inv-${slot}`,
+  programId,
+  displayName: name,
+  slotNumber: slot,
+  returnVideo: 'program',
+  returnAudioBus: 'program',
+  sourceGain: 1,
+  sourceMuted,
+  sourceDelayMs: 0,
+  expiresAt: '2030-01-01T00:00:00Z',
+  status: 'active',
+});
+const participant = (slot: number, name: string, extra: Record<string, unknown> = {}) => ({
+  invitationId: `inv-${slot}`,
+  identity: `guest-${slot}`,
+  name,
+  slotNumber: slot,
+  connectionState: 'connected',
+  tracks: [],
+  commands: [],
+  ...extra,
+});
+const on = (slot: number, builtIn = true) => ({ slot, builtIn, sceneId: 9, sceneName: 'Panel' });
+const air = (overrides: Partial<GuestOnAirApi> = {}) => {
+  api.air = {
+    guests: [],
+    featured: null,
+    screen: null,
+    pending: null,
+    errors: new Map(),
+    refresh: vi.fn(),
+    set: vi.fn(async () => undefined),
+    feature: vi.fn(),
+    setScreen: vi.fn(),
+    ...overrides,
+  };
+  return api.air as GuestOnAirApi;
+};
+
+let invitations: ReturnType<typeof invitation>[];
+let participants: ReturnType<typeof participant>[];
+let patches: Array<{ url: string; body: { sourceMuted: boolean } }>;
+let refusePatch: string | null;
+
+beforeEach(() => {
+  invitations = [invitation(1, 'Ada'), invitation(2, 'Bruno'), invitation(3, 'Carla'), invitation(4, 'Dino')];
+  participants = [participant(2, 'Bruno'), participant(1, 'Ada'), participant(3, 'Carla', { screening: true }), participant(4, 'Dino', { connectionState: 'offline' })];
+  patches = [];
+  refusePatch = null;
+  vi.stubGlobal('fetch', vi.fn(async () => json({ enabled: true })));
+  api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') {
+      if (refusePatch) return json({ message: refusePatch }, 409);
+      const body = JSON.parse(String(init.body)) as { sourceMuted: boolean };
+      patches.push({ url, body });
+      const target = invitations.find((item) => url.includes(item.id))!;
+      target.sourceMuted = body.sourceMuted;
+      return json({});
+    }
+    return url === '/webrtc/invitations' ? json(invitations) : json({ participants });
+  });
+  air();
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const show = (canOperate = true) => render(<CallersPanel programId='main' canOperate={canOperate} />);
+const row = (name: string) => within(screen.getByRole('listitem', { name }));
+
+it('lists only callers who are admitted and connected, by slot', async () => {
+  show();
+  await screen.findByRole('region', { name: 'Callers' });
+  expect(screen.getAllByRole('listitem').map((item) => item.getAttribute('aria-label'))).toEqual(['Ada', 'Bruno']);
+  expect(screen.getByRole('heading', { name: 'Callers · 2' })).toBeVisible();
+});
+
+it('renders nothing when no caller is admitted and connected, or calls are not deployed', async () => {
+  participants = [participant(3, 'Carla', { screening: true })];
+  const { container } = show();
+  await waitFor(() => expect(api.authFetch).toHaveBeenCalledTimes(2));
+  expect(container).toBeEmptyDOMElement();
+  cleanup();
+  vi.stubGlobal('fetch', vi.fn(async () => json({ enabled: false })));
+  const off = show();
+  await waitFor(() => expect(fetch).toHaveBeenCalled());
+  expect(off.container).toBeEmptyDOMElement();
+});
+
+it('puts a caller on air and takes one off', async () => {
+  const program = air({ guests: [on(2)] });
+  show();
+  await screen.findByRole('region', { name: 'Callers' });
+  fireEvent.click(row('Ada').getByRole('button', { name: 'Put on air' }));
+  fireEvent.click(row('Bruno').getByRole('button', { name: 'Take off air' }));
+  expect(vi.mocked(program.set).mock.calls).toEqual([[1, true], [2, false]]);
+});
+
+it('puts every caller who is off on air with one click, one after another', async () => {
+  const order: string[] = [];
+  const program = air({
+    guests: [on(2)],
+    set: vi.fn(async (slot: number) => {
+      order.push(`start ${slot}`);
+      await Promise.resolve();
+      order.push(`end ${slot}`);
+    }),
+  });
+  participants = [participant(1, 'Ada'), participant(2, 'Bruno'), participant(3, 'Carla')];
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'All on air' }));
+  await waitFor(() => expect(program.set).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(order).toEqual(['start 1', 'end 1', 'start 3', 'end 3']));
+  expect(vi.mocked(program.set).mock.calls).toEqual([[1, true], [3, true]]);
+});
+
+it('takes everyone off with one click when all are on, leaving a composed scene alone', async () => {
+  const program = air({ guests: [on(1), on(2, false)] });
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'All off air' }));
+  await waitFor(() => expect(vi.mocked(program.set).mock.calls).toEqual([[1, false]]));
+  expect(row('Bruno').getByRole('button', { name: 'Take off air' })).toBeDisabled();
+});
+
+it('mutes one caller and unmutes them', async () => {
+  show();
+  await screen.findByRole('region', { name: 'Callers' });
+  fireEvent.click(row('Bruno').getByRole('button', { name: 'Mute' }));
+  expect(await row('Bruno').findByRole('button', { name: 'Unmute' })).toHaveAttribute('aria-pressed', 'true');
+  expect(patches).toEqual([{ url: '/webrtc/invitations/inv-2/return', body: expect.objectContaining({ sourceMuted: true, returnAudioBus: 'program', sourceGain: 1 }) }]);
+  expect(row('Ada').getByRole('button', { name: 'Mute' })).toBeVisible();
+  await waitFor(() => expect(row('Bruno').getByRole('button', { name: 'Unmute' })).toBeEnabled());
+  fireEvent.click(row('Bruno').getByRole('button', { name: 'Unmute' }));
+  await row('Bruno').findByRole('button', { name: 'Mute' });
+  expect(patches[1].body.sourceMuted).toBe(false);
+});
+
+it('mutes all listed callers, then unmutes all', async () => {
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Mute all' }));
+  const unmuteAll = await screen.findByRole('button', { name: 'Unmute all' });
+  expect(patches.map((patch) => [patch.url, patch.body.sourceMuted])).toEqual([
+    ['/webrtc/invitations/inv-1/return', true],
+    ['/webrtc/invitations/inv-2/return', true],
+  ]);
+  await waitFor(() => expect(unmuteAll).toBeEnabled());
+  fireEvent.click(unmuteAll);
+  await screen.findByRole('button', { name: 'Mute all' });
+  expect(patches.slice(2).map((patch) => patch.body.sourceMuted)).toEqual([false, false]);
+});
+
+it('shows why a click was refused: on air by the caller, a mute by the header', async () => {
+  air({ errors: new Map([[1, 'Not put on air: source not ready.']]) });
+  show();
+  await screen.findByRole('region', { name: 'Callers' });
+  expect(await row('Ada').findByRole('alert')).toHaveTextContent('Not put on air: source not ready.');
+  refusePatch = 'Guest calls are read-only for you.';
+  fireEvent.click(row('Bruno').getByRole('button', { name: 'Mute' }));
+  await waitFor(() => expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toContain('Guest calls are read-only for you.'));
+  expect(row('Bruno').getByRole('button', { name: 'Mute' })).toBeVisible();
+});
+
+it('lets a viewer see the callers without changing them', async () => {
+  show(false);
+  await screen.findByRole('region', { name: 'Callers' });
+  for (const button of screen.getAllByRole('button')) expect(button).toBeDisabled();
+});

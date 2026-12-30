@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { authFetch } from '../services/api';
 import { useFeatures } from '../hooks/useFeatures';
 import { useGlobalProgramId } from '../utils/globalProgram';
-import { apiUrl } from '../utils/apiBaseUrl';
 import { fetchProgramControl } from '../services/programControl';
 import type { Route } from './+types/calls';
 import { AppPage } from '../components/AppPage';
@@ -21,59 +20,23 @@ import { useGuestSolo } from '../components/calls/useGuestSolo';
 import { useGuestPan } from '../components/calls/useGuestPan';
 import { OnScreenPanel } from '../components/calls/OnScreenPanel';
 import { useGuestOnAir } from '../components/calls/useGuestOnAir';
+import {
+  CALLS_FORBIDDEN,
+  CONTROL_PLANE_UNREACHABLE,
+  loadGuestCalls,
+  patchInvitationReturn,
+  readError,
+  type Command,
+  type Invitation,
+  type Participant,
+  type ReturnField,
+  type RoomReturn
+} from '../components/calls/guestCalls';
 import { guestSourceKey, panOf } from '../models/pan';
-import { currentCue, deskSlots, emptySlotLabel, stripState, type Cue, type CueState } from '../utils/callerDesk';
+import { currentCue, deskSlots, emptySlotLabel, stripState, type Cue } from '../utils/callerDesk';
 import '../components/CallerDesk.css';
 import { publicOrigin } from '../utils/publicOrigin';
 import { RoutesPanel } from '../components/routes/RoutesPanel';
-
-type Command = {
-  id: string;
-  type: string;
-  status: string;
-  payload: Record<string, unknown>;
-  createdAt: string;
-};
-type Invitation = {
-  id: string;
-  programId: string;
-  displayName: string;
-  slotNumber: number;
-  returnVideo: 'program' | 'preview' | 'none';
-  returnAudioBus: string;
-  sourceGain: number;
-  sourceMuted: boolean;
-  sourceDelayMs: number;
-  expiresAt: string;
-  status: 'available' | 'active' | 'revoked' | 'expired';
-  commands?: Command[];
-};
-type Participant = {
-  invitationId: string;
-  identity: string;
-  name: string;
-  slotNumber: number;
-  connectionState: 'connected' | 'reconnecting' | 'offline';
-  returnVideo: Invitation['returnVideo'];
-  returnAudioBus: string;
-  sourceGain: number;
-  sourceMuted: boolean;
-  sourceDelayMs: number;
-  tracks: Array<{ sid: string; source: string; muted: boolean }>;
-  commands: Command[];
-  // The cue that holds now; absent from an older backend.
-  cueState?: CueState | null;
-  // Joined and not admitted yet; absent from a backend without screening.
-  screening?: boolean;
-  // Whether the call ever reported from the room; absent from an older backend.
-  everJoined?: boolean;
-  icePath?: IcePath | null;
-  joinFailure?: CallFailure | null;
-  // Whether the guest's own page has the return, from its latest report (null until it reports).
-  returnReaching?: 'healthy' | 'stalled' | 'missing' | null;
-};
-// Whether the studio sends the return to guests: a return router publishing mix-minus tracks is in the room.
-type RoomReturn = { returnSending: boolean; returnParticipant: string | null };
 
 /** A guest card's Program state: off, on through the built-in scene (`scene: null`), or on in a composed scene. */
 function airOf(guests: ReadonlyArray<{ slot: number; builtIn: boolean; sceneName: string }>, slot: number) {
@@ -90,16 +53,6 @@ function sharedScreen(tracks: Participant['tracks']) {
 export function meta({}: Route.MetaArgs) {
   return [{ title: 'Guest Calls - Alcántara' }];
 }
-async function readError(response: Response) {
-  const text = await response.text();
-  try {
-    const parsed = JSON.parse(text) as { message?: string };
-    return parsed.message || text;
-  } catch {
-    return text || `Request failed (${response.status})`;
-  }
-}
-
 /**
  * Copies the link inside the tap that asked for it. The text arrives as a promise, so iOS Safari and Android
  * Chrome keep the user gesture while the invitation is created. False when the browser refuses; the link stays on screen.
@@ -116,9 +69,6 @@ async function copyLinkFromTap(created: Promise<{ url: string }>): Promise<boole
     return false;
   }
 }
-
-const CONTROL_PLANE_UNREACHABLE = "The guest-call control plane can't be reached. Guests can't join until it is back.";
-const CALLS_FORBIDDEN = "Your account does not have permission to see guest calls.";
 
 export default function CallsRoute() {
   const [programId] = useGlobalProgramId();
@@ -185,36 +135,15 @@ function CallsDesk({ programId }: { programId: string }) {
   const talkWanted = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
-    // A network failure names the missing control plane, not "fetch failed".
-    const configResponse = await fetch(apiUrl('/webrtc/config')).catch(() => {
-      throw new Error(CONTROL_PLANE_UNREACHABLE);
-    });
-    if (configResponse.status === 403) throw new Error(CALLS_FORBIDDEN);
-    if (!configResponse.ok) throw new Error(await readError(configResponse));
-    const config = (await configResponse.json()) as { enabled?: boolean };
-    const enabled = config.enabled === true;
-    setLivekitEnabled(enabled);
-    if (!enabled) {
+    const calls = await loadGuestCalls(programId, setLivekitEnabled);
+    if (!calls.enabled) {
       setInvitations([]);
       setParticipants([]);
       return;
     }
-    const [invitationResponse, participantResponse] = await Promise.all([
-      authFetch('/webrtc/invitations'),
-      authFetch(`/webrtc/rooms/${encodeURIComponent(programId)}/participants`)
-    ]);
-    // Refused is not a lost connection: the page says which.
-    if (invitationResponse.status === 403 || participantResponse.status === 403) throw new Error(CALLS_FORBIDDEN);
-    if (!invitationResponse.ok) throw new Error(await readError(invitationResponse));
-    if (!participantResponse.ok) throw new Error(await readError(participantResponse));
-    const allInvitations = (await invitationResponse.json()) as Invitation[];
-    const room = (await participantResponse.json()) as {
-      participants: Participant[];
-      room?: RoomReturn;
-    };
-    setInvitations(allInvitations.filter((item) => item.programId === programId));
-    setParticipants(room.participants);
-    setRoomReturn(room.room ?? null);
+    setInvitations(calls.invitations);
+    setParticipants(calls.participants);
+    setRoomReturn(calls.room);
     setUpdatedAt(new Date());
     setFailedPolls(0);
   }, [programId]);
@@ -328,21 +257,8 @@ function CallsDesk({ programId }: { programId: string }) {
       }
     });
 
-  const updateReturn = (invitation: Invitation, field: 'returnVideo' | 'returnAudioBus' | 'sourceGain' | 'sourceMuted' | 'sourceDelayMs', value: string | number | boolean) =>
-    run(`return-${invitation.id}`, async () => {
-      const response = await authFetch(`/webrtc/invitations/${invitation.id}/return`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          returnVideo: field === 'returnVideo' ? value : invitation.returnVideo,
-          returnAudioBus: field === 'returnAudioBus' ? value : invitation.returnAudioBus,
-          sourceGain: field === 'sourceGain' ? value : invitation.sourceGain,
-          sourceMuted: field === 'sourceMuted' ? value : invitation.sourceMuted,
-          sourceDelayMs: field === 'sourceDelayMs' ? value : invitation.sourceDelayMs
-        })
-      });
-      if (!response.ok) throw new Error(await readError(response));
-    });
+  const updateReturn = (invitation: Invitation, field: ReturnField, value: string | number | boolean) =>
+    run(`return-${invitation.id}`, () => patchInvitationReturn(invitation, field, value));
 
   const command = (participant: Participant, payload: Record<string, unknown>) =>
     run(`command-${participant.identity}`, async () => {
