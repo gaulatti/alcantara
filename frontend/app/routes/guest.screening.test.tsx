@@ -56,7 +56,8 @@ vi.mock('livekit-client', () => ({
     ConnectionQualityChanged: 'connectionQualityChanged',
     DataReceived: 'dataReceived',
     Disconnected: 'disconnected',
-    RecordingStatusChanged: 'recordingStatusChanged'
+    RecordingStatusChanged: 'recordingStatusChanged',
+    ParticipantNameChanged: 'participantNameChanged'
   },
   DisconnectReason: { CLIENT_INITIATED: 1, DUPLICATE_IDENTITY: 2, PARTICIPANT_REMOVED: 4, ROOM_DELETED: 5 },
   Track: { Kind: { Video: 'video', Audio: 'audio' }, Source: { Camera: 'camera' } }
@@ -76,6 +77,8 @@ let studioMuted: boolean;
 // The page's own on-air read, every few seconds while in the call.
 let onAirPoll: (() => void) | null;
 let onAirReads: number;
+let nameChanges: Array<{ sessionToken: string; displayName: string }>;
+let refuseName: boolean;
 
 const track = () => ({ enabled: true, stop() {}, getSettings: () => ({}) });
 
@@ -91,6 +94,8 @@ beforeEach(() => {
   studioMuted = false;
   onAirPoll = null;
   onAirReads = 0;
+  nameChanges = [];
+  refuseName = false;
   window.sessionStorage.clear();
   const video = [track()];
   const audio = [track()];
@@ -157,6 +162,11 @@ beforeEach(() => {
         const answered = cueState;
         if (heartbeatGate) await heartbeatGate;
         return refused ? new Response(null, { status: 401 }) : Response.json({ admission, cue: answered, studioMuted });
+      }
+      if (url.endsWith('/webrtc/session/name')) {
+        const body = JSON.parse(String(init!.body)) as { sessionToken: string; displayName: string };
+        nameChanges.push(body);
+        return refuseName ? new Response(null, { status: 400 }) : Response.json({ displayName: body.displayName.trim() });
       }
       if (url.endsWith('/webrtc/session/on-air')) {
         onAirReads += 1;
@@ -515,6 +525,52 @@ it('does not ask for the on-air state while waiting to be let in', async () => {
   await join();
   expect(onAirPoll).toBeNull();
   expect(onAirReads).toBe(0);
+});
+
+// A rename while in the call shows without a rejoin: on the guest's own page and on the other callers' tiles.
+it('shows a new name the studio gave the guest at once, and a renamed caller on their tile', async () => {
+  admission = 'admitted';
+  await joinAdmitted();
+  await live();
+  const room = lk.state.rooms[0];
+  const camera = { kind: 'video', attach: vi.fn(), detach: vi.fn() };
+  const peer = { identity: 'guest-22222222-2222-4222-8222-222222222222', name: 'Invitado 2', isLocal: false };
+  act(() => room.emit('trackSubscribed', camera, { kind: 'video', source: 'camera' }, peer));
+  expect(await screen.findByText('Invitado 2')).toBeVisible();
+
+  act(() => room.emit('participantNameChanged', 'Bruno Fictional', peer));
+  expect(screen.getByText('Bruno Fictional')).toBeVisible();
+  expect(screen.queryByText('Invitado 2')).toBeNull();
+
+  act(() => room.emit('participantNameChanged', 'Ada Fictional', { identity: 'guest-ada', isLocal: true }));
+  expect(screen.getByText('Ada Fictional · main · program video · master mix-minus')).toBeVisible();
+});
+
+it('lets the guest change their own name from the devices section, with their session token', async () => {
+  admission = 'admitted';
+  await joinAdmitted();
+  await live();
+  const field = screen.getByLabelText('Your name in the call');
+  expect(field).toHaveValue('Ada');
+  expect(field).toHaveAttribute('maxlength', '80');
+  const change = screen.getByRole('button', { name: 'Change name' });
+  expect(change).toBeDisabled();
+  fireEvent.change(field, { target: { value: ' Ada Fictional ' } });
+  fireEvent.click(change);
+  await waitFor(() => expect(nameChanges).toEqual([{ sessionToken: 'session-1', displayName: 'Ada Fictional' }]));
+  expect(await screen.findByText('Ada Fictional · main · program video · master mix-minus')).toBeVisible();
+});
+
+it('says when the guest name could not be changed, and keeps the old one', async () => {
+  admission = 'admitted';
+  refuseName = true;
+  await joinAdmitted();
+  await live();
+  fireEvent.change(screen.getByLabelText('Your name in the call'), { target: { value: 'Mallory' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Change name' }));
+  // In the devices section, which the guest has open to type the name (the test leaves it closed).
+  expect(await screen.findByRole('alert')).toHaveTextContent('Your name could not be changed. Try again.');
+  expect(screen.getByText('Ada · main · program video · master mix-minus')).toBeVisible();
 });
 
 // A studio that cannot be reached while the guest waits: nothing is thrown at the page, and the wait goes on.

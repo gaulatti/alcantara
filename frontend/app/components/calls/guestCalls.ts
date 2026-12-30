@@ -124,6 +124,19 @@ export async function patchInvitationReturn(invitation: Invitation, field: Retur
   if (!response.ok) throw new Error(await readError(response));
 }
 
+/** The longest name a guest can have: the server keeps this many characters. */
+export const GUEST_NAME_MAX = 80;
+
+/** Renames a guest, also while they are in the call: every page in the call shows the new name without a rejoin. */
+export async function renameInvitation(invitationId: string, displayName: string) {
+  const response = await authFetch(`/webrtc/invitations/${invitationId}/name`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ displayName })
+  });
+  if (!response.ok) throw new Error(await readError(response));
+}
+
 /** A guest who was let in and is in the call now. */
 export interface Caller {
   slot: number;
@@ -185,6 +198,8 @@ export interface ConnectedCallersApi {
   error: string | null;
   /** Takes these callers off the broadcast, or puts them back. They keep hearing each other in the call either way. */
   setMuted(targets: readonly Caller[], muted: boolean): Promise<void>;
+  /** Gives a caller a new name, shown at once to everyone in the call. Empty or unchanged does nothing. */
+  rename(caller: Caller, name: string): Promise<void>;
 }
 
 /** The show's callers who are admitted and connected, read every 3 seconds like the Guest calls page. */
@@ -276,5 +291,24 @@ export function useConnectedCallers(programId: string): ConnectedCallersApi {
     [programId, refresh]
   );
 
-  return { callers, waiting, admit, busy, error, setMuted };
+  const rename = useCallback(
+    async (caller: Caller, value: string) => {
+      const name = value.trim().slice(0, GUEST_NAME_MAX);
+      if (!name || name === caller.name) return;
+      // A read that started before the rename still carries the old name.
+      generation.current += 1;
+      setError(null);
+      try {
+        await renameInvitation(caller.invitation.id, name);
+        setCallers((current) => current.map((other) => (other.invitation.id === caller.invitation.id ? { ...other, name, invitation: { ...other.invitation, displayName: name } } : other)));
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : 'That did not work. Try again.');
+      }
+      generation.current += 1;
+      void refresh();
+    },
+    [refresh]
+  );
+
+  return { callers, waiting, admit, busy, error, setMuted, rename };
 }

@@ -1,10 +1,62 @@
 import { Button } from '@gaulatti/bleecker';
-import { Mic, MicOff } from 'lucide-react';
+import { Mic, MicOff, Pencil } from 'lucide-react';
+import { useRef, useState } from 'react';
 import '../CallerDesk.css';
-import { callerMuted, cueLive, useConnectedCallers, type Caller } from './guestCalls';
+import { GUEST_NAME_MAX, callerMuted, cueLive, useConnectedCallers, type Caller } from './guestCalls';
 
 const MUTE_HINT = 'Off the broadcast only. Callers still hear each other.';
 import { useGuestOnAir } from './useGuestOnAir';
+
+/**
+ * A caller's name with its rename control: the pencil turns the name into a field. Enter or leaving the field saves,
+ * Escape cancels; an empty or unchanged name does nothing.
+ */
+function CallerName({ name, canOperate, onRename }: { name: string; canOperate: boolean; onRename: (name: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  // Removing the field can make the browser report it as left: after Escape that must not save.
+  const cancelled = useRef(false);
+  if (draft === null)
+    return (
+      <>
+        <span className='on-screen-name' title={name}>
+          {name}
+        </span>
+        <Button size='xs' variant='ghost' aria-label={`Rename ${name}`} title={`Rename ${name}`} disabled={!canOperate} onClick={() => {
+            cancelled.current = false;
+            setDraft(name);
+          }}
+        >
+          <Pencil size={13} />
+        </Button>
+      </>
+    );
+  const save = () => {
+    if (cancelled.current) return;
+    cancelled.current = true;
+    setDraft(null);
+    onRename(draft);
+  };
+  return (
+    <input
+      className='on-screen-name rounded border border-sand/40 bg-transparent px-1 py-0.5'
+      aria-label={`New name for ${name}`}
+      value={draft}
+      maxLength={GUEST_NAME_MAX}
+      autoFocus
+      onFocus={(event) => event.target.select()}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={save}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') save();
+        // Leaving the field would save: the draft is dropped first, so nothing is sent.
+        if (event.key === 'Escape') {
+          cancelled.current = true;
+          setDraft(null);
+        }
+      }}
+    />
+  );
+}
 
 /**
  * The callers who are admitted and connected, on the TV control page's Director tab: put each on air or take them
@@ -12,7 +64,7 @@ import { useGuestOnAir } from './useGuestOnAir';
  * keeps everything else (admitting, cues, talkback).
  */
 export function CallersPanel({ programId, canOperate }: { programId: string; canOperate: boolean }) {
-  const { callers, waiting, admit, busy, error, setMuted } = useConnectedCallers(programId);
+  const { callers, waiting, admit, busy, error, setMuted, rename } = useConnectedCallers(programId);
   const air = useGuestOnAir(programId, callers.length > 0);
   const waitingRows = waiting.length ? (
     <ul className='on-screen-guests' aria-label='Waiting to join'>
@@ -83,9 +135,7 @@ export function CallersPanel({ programId, canOperate }: { programId: string; can
           const refused = air.errors.get(slot);
           return (
             <li key={slot} aria-label={name}>
-              <span className='on-screen-name' title={name}>
-                {name}
-              </span>
+              <CallerName name={name} canOperate={canOperate} onRename={(next) => void rename(caller, next)} />
               <Button
                 size='xs'
                 variant={shown ? 'destructive' : 'primary'}

@@ -13,6 +13,8 @@ describe('WebrtcController delegation', () => {
     'redeemInvitation',
     'heartbeat',
     'guestOnAir',
+    'renameGuest',
+    'renameSelf',
     'acknowledgeCommand',
     'listParticipants',
     'createOperatorToken',
@@ -79,6 +81,23 @@ describe('WebrtcController delegation', () => {
       'guestOnAir-result',
     );
     expect(webrtc.guestOnAir).toHaveBeenCalledWith('sess');
+  });
+
+  it('renames a guest as the operator, and a guest by their own session token', () => {
+    const request = { user: { sub: 'operator', principalId: 'p-1' } };
+    const body = { displayName: 'Fictional Name' };
+    expect(controller.renameGuest(request as never, 'inv-1', body)).toBe(
+      'renameGuest-result',
+    );
+    expect(webrtc.renameGuest).toHaveBeenCalledWith(
+      expect.anything(),
+      'inv-1',
+      body,
+    );
+    expect(
+      controller.renameSelf({ sessionToken: 'sess', displayName: 'Me' }),
+    ).toBe('renameSelf-result');
+    expect(webrtc.renameSelf).toHaveBeenCalledWith('sess', 'Me');
   });
 
   it('forwards command acknowledgements', () => {

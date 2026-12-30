@@ -97,6 +97,17 @@ export class WebrtcController {
     return this.webrtc.updateReturn(identityFrom(request), id, body);
   }
 
+  /** `{ displayName }`: renames a guest, also while they are in the call. */
+  @Patch('invitations/:id/name')
+  @RequirePermission(ALCANTARA_PERMISSIONS.webrtc.operate)
+  renameGuest(
+    @Req() request: OperatorRequest,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.webrtc.renameGuest(identityFrom(request), id, body);
+  }
+
   @Post('join')
   @Public()
   join(@Body() body: Record<string, unknown>) {
@@ -126,6 +137,13 @@ export class WebrtcController {
   @Public()
   guestOnAir(@Body() body: Record<string, unknown>) {
     return this.webrtc.guestOnAir(body.sessionToken);
+  }
+
+  /** A guest's own name, changed with their session token: no other invitation can be reached. */
+  @Post('session/name')
+  @Public()
+  renameSelf(@Body() body: Record<string, unknown>) {
+    return this.webrtc.renameSelf(body.sessionToken, body.displayName);
   }
 
   @Post('commands/:commandId/ack')

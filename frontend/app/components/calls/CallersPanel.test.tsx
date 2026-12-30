@@ -58,6 +58,8 @@ let patches: Array<{ url: string; body: { sourceMuted: boolean } }>;
 let puts: Array<{ url: string; body: unknown }>;
 let cues: string[];
 let refusePut: string | null;
+let renames: Array<{ url: string; body: unknown }>;
+let refuseRename: string | null;
 // Each routed slot's Program audio; a slot that is not here has no route.
 let programAudio: Map<number, boolean>;
 const routes = () => ({
@@ -79,6 +81,8 @@ beforeEach(() => {
   programAudio = new Map();
   vi.mocked(Tooltip).mockClear();
   refusePut = null;
+  renames = [];
+  refuseRename = null;
   vi.stubGlobal('fetch', vi.fn(async () => json({ enabled: true })));
   api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     if (init?.method === 'PUT' && url.endsWith('/program-audio')) {
@@ -90,6 +94,15 @@ beforeEach(() => {
     }
     if (url === '/program/main/routes') return json(routes());
     if (url.endsWith('/control')) cues.push(url);
+    if (init?.method === 'PATCH' && url.endsWith('/name')) {
+      if (refuseRename) return json({ message: refuseRename }, 400);
+      const body = JSON.parse(String(init.body)) as { displayName: string };
+      renames.push({ url, body });
+      const slot = Number(/inv-(\d+)/.exec(url)![1]);
+      invitations.find((item) => item.slotNumber === slot)!.displayName = body.displayName;
+      participants.find((item) => item.slotNumber === slot)!.name = body.displayName;
+      return json({});
+    }
     if (init?.method === 'PATCH') {
       const body = JSON.parse(String(init.body)) as { sourceMuted: boolean };
       patches.push({ url, body });
@@ -262,4 +275,63 @@ it('admits a caller who is waiting, from the panel itself', async () => {
   const waitingList = await screen.findByRole('list', { name: 'Waiting to join' });
   fireEvent.click(within(waitingList).getByRole('button', { name: 'Admit' }));
   await waitFor(() => expect(vi.mocked(api.authFetch).mock.calls.some(([url, init]) => /\/webrtc\/invitations\/.+\/admit$/.test(String(url)) && (init as RequestInit | undefined)?.method === 'POST')).toBe(true));
+});
+
+// Renaming a caller while they are in the call.
+const startRename = async (name: string) => {
+  fireEvent.click(await screen.findByRole('button', { name: `Rename ${name}` }));
+  return screen.getByRole('textbox', { name: `New name for ${name}` }) as HTMLInputElement;
+};
+
+it('renames a caller with Enter, and shows the new name at once', async () => {
+  show();
+  const field = await startRename('Ada');
+  expect(field).toHaveValue('Ada');
+  expect(field).toHaveAttribute('maxlength', '80');
+  fireEvent.change(field, { target: { value: '  Ada Fictional ' } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+  await waitFor(() => expect(renames).toEqual([{ url: '/webrtc/invitations/inv-1/name', body: { displayName: 'Ada Fictional' } }]));
+  expect(await screen.findByRole('listitem', { name: 'Ada Fictional' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Rename Ada Fictional' })).toBeVisible();
+  expect(screen.queryByRole('textbox')).toBeNull();
+});
+
+it('saves the rename when the field is left', async () => {
+  show();
+  const field = await startRename('Bruno');
+  fireEvent.change(field, { target: { value: 'Bruno B.' } });
+  fireEvent.blur(field);
+  await waitFor(() => expect(renames).toEqual([{ url: '/webrtc/invitations/inv-2/name', body: { displayName: 'Bruno B.' } }]));
+});
+
+it('cancels the rename with Escape, and sends nothing for an empty or unchanged name', async () => {
+  show();
+  let field = await startRename('Ada');
+  fireEvent.change(field, { target: { value: 'Someone else' } });
+  fireEvent.keyDown(field, { key: 'Escape' });
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(row('Ada').getByText('Ada')).toBeVisible();
+
+  field = await startRename('Ada');
+  fireEvent.change(field, { target: { value: '   ' } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+  field = await startRename('Ada');
+  fireEvent.keyDown(field, { key: 'Enter' });
+  await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+  expect(renames).toEqual([]);
+});
+
+it('says why a rename was refused, in the panel, and keeps the old name', async () => {
+  refuseRename = 'displayName is required.';
+  show();
+  const field = await startRename('Ada');
+  fireEvent.change(field, { target: { value: 'Ada Fictional' } });
+  fireEvent.keyDown(field, { key: 'Enter' });
+  expect(await screen.findByRole('alert')).toHaveTextContent('displayName is required.');
+  expect(screen.getByRole('listitem', { name: 'Ada' })).toBeVisible();
+});
+
+it('offers no rename to someone who cannot operate', async () => {
+  show(false);
+  expect(await screen.findByRole('button', { name: 'Rename Ada' })).toBeDisabled();
 });

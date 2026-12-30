@@ -547,6 +547,62 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
     return this.presentInvitation(updated, new Date());
   }
 
+  /** The operator renames a guest. The name is stored and shown at once in the call the guest is in. */
+  async renameGuest(
+    operator: CanonicalIdentity,
+    id: string,
+    body: Record<string, unknown>,
+  ) {
+    const displayName = this.normalizeDisplayName(body.displayName);
+    const invitation = await this.requireInvitation(id);
+    const updated = await this.storeGuestName(invitation, displayName, {
+      ...this.operatorAudit(operator),
+    });
+    return this.presentInvitation(updated, new Date());
+  }
+
+  /** A guest renames themself: the session token names the one invitation that can be changed. */
+  async renameSelf(sessionTokenValue: unknown, displayNameValue: unknown) {
+    const { invitation } = await this.requireActiveSession(sessionTokenValue);
+    const displayName = this.normalizeDisplayName(displayNameValue);
+    await this.storeGuestName(invitation, displayName, { byGuest: true });
+    return { displayName };
+  }
+
+  /**
+   * Stores a guest's name and gives it to their participant in the room they are in, so every page in the call shows
+   * it without a rejoin. The stored name is the truth: the next join token is made from it, and a guest who is not
+   * connected now has no participant to rename.
+   */
+  private async storeGuestName(
+    invitation: { id: string; programId: string; admittedAt: Date | null },
+    displayName: string,
+    audit: Prisma.InputJsonObject,
+  ) {
+    const updated = await this.prisma.guestInvitation.update({
+      where: { id: invitation.id },
+      data: {
+        displayName,
+        events: {
+          create: { type: 'renamed', details: { ...audit, displayName } },
+        },
+      },
+    });
+    const identity = this.guestIdentity(invitation.id);
+    // Admitted guests are in the program's room, the others in a room of their own. Whichever holds them takes it.
+    const rooms = invitation.admittedAt
+      ? [this.roomName(invitation.programId)]
+      : [this.screeningRoomName(invitation.id)];
+    await Promise.all(
+      rooms.map((room) =>
+        this.roomService
+          .updateParticipant(room, identity, { name: displayName })
+          .catch(() => undefined),
+      ),
+    );
+    return updated;
+  }
+
   async redeemInvitation(invitationValue: unknown, sessionTokenValue: unknown) {
     this.requireConfiguration();
     const invitationToken = this.requireString(invitationValue, 'Invitation');

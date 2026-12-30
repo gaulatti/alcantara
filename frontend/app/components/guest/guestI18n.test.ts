@@ -50,6 +50,9 @@ it("has both languages for every text the page builds elsewhere", () => {
     ),
     "Now playing",
     "Song progress",
+    "Your name in the call",
+    "Change name",
+    "Your name could not be changed. Try again.",
     ...["NotAllowedError", "NotFoundError", "NotReadableError", "Other"].flatMap((name) =>
       ["iPhone Safari", "Android Chrome/1", "Mac"].flatMap((agent) => {
         const help = mediaErrorHelp(Object.assign(new Error("x"), { name }), agent);

@@ -54,6 +54,7 @@ async function responseError(response: Response) {
 const ON_AIR_POLL_MS = 2_500;
 // The studio stores a cue just after it sends it: a read this soon after a cue message could answer the old one.
 const CUE_SETTLE_MS = 2_000;
+const NAME_NOT_CHANGED = 'Your name could not be changed. Try again.';
 const INVITATION_CLOSED_HINT = 'Ask the studio for a new link.';
 const IN_USE_ELSEWHERE = 'This invitation is already in use in another window. Try again in a minute.';
 const STUDIO_NOT_READY = 'The studio is not ready for guests yet. Try again in a minute.';
@@ -175,6 +176,24 @@ export default function GuestRoute() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sessionToken: sessionTokenRef.current, telemetry: { left: true } })
     }).catch(() => undefined);
+  };
+
+  // The guest's own name, changed from their page: null while they have typed nothing.
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [nameError, setNameError] = useState('');
+  const changeName = async () => {
+    const name = (nameDraft ?? '').trim();
+    if (!name || name === displayName || !sessionTokenRef.current) return;
+    setNameError('');
+    const response = await fetch(apiUrl('/webrtc/session/name'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionToken: sessionTokenRef.current, displayName: name })
+    }).catch(() => null);
+    const answer = response?.ok ? ((await response.json().catch(() => null)) as { displayName?: unknown } | null) : null;
+    if (typeof answer?.displayName !== 'string') return setNameError(NAME_NOT_CHANGED);
+    setDisplayName(answer.displayName);
+    setNameDraft(null);
   };
 
   // The studio's answer about this guest's own on-air state, from the join, a heartbeat or the on-air read.
@@ -676,6 +695,12 @@ export default function GuestRoute() {
         pendingDropRef.current = true;
         void heartbeat().catch(() => undefined);
       });
+      // The studio (or the guest) changed a name: it shows at once, on the guest's own page and on the others' tiles.
+      room.on(RoomEvent.ParticipantNameChanged, (name, participant) => {
+        if (!name) return;
+        if (participant.isLocal) setDisplayName(name);
+        else setPeers((current) => current.map((peer) => (peer.identity === participant.identity ? { ...peer, name } : peer)));
+      });
       room.on(RoomEvent.ConnectionQualityChanged, (next, participant) => {
         if (participant.isLocal) setQuality(String(next).toLowerCase());
       });
@@ -779,6 +804,9 @@ export default function GuestRoute() {
       if (track.kind !== Track.Kind.Audio || !returnAudioRef.current) return;
       track.attach(returnAudioRef.current);
       void returnAudioRef.current.play();
+    });
+    room.on(RoomEvent.ParticipantNameChanged, (name, participant) => {
+      if (name && participant.isLocal) setDisplayName(name);
     });
     // Admitting or declining ends this connection: ask at once which it was.
     room.on(RoomEvent.Disconnected, () => {
@@ -1091,6 +1119,31 @@ export default function GuestRoute() {
           <details className='mx-auto mt-4 max-w-3xl rounded-2xl border border-white/10 bg-white/[0.04] p-4'>
             <summary className='cursor-pointer text-sm font-semibold'>{tr('Camera, microphone and headphones')}</summary>
             <div className='mt-4 grid gap-5 sm:grid-cols-3'>{deviceChoosers}</div>
+            <form
+              className='mt-4 flex flex-wrap items-end gap-3'
+              onSubmit={(event) => {
+                event.preventDefault();
+                void changeName();
+              }}
+            >
+              <label className='flex min-w-0 flex-1 flex-col gap-1 text-sm'>
+                <span>{tr('Your name in the call')}</span>
+                <input
+                  className='min-h-11 rounded-lg border border-white/20 bg-zinc-900 px-3 text-white'
+                  value={nameDraft ?? displayName}
+                  maxLength={80}
+                  onChange={(event) => setNameDraft(event.target.value)}
+                />
+              </label>
+              <Button type='submit' variant='secondary' disabled={!(nameDraft ?? '').trim() || (nameDraft ?? '').trim() === displayName}>
+                {tr('Change name')}
+              </Button>
+              {nameError ? (
+                <p role='alert' className='w-full text-sm text-amber-200'>
+                  {tr(nameError)}
+                </p>
+              ) : null}
+            </form>
           </details>
         ) : null}
         {status === 'ready' || status === 'error' ? (
