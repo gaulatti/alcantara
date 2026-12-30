@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { ModoItalianoPodcastPlayer } from '@modoitaliano/giorgia/scenes';
 import { ProgramBrandProvider, programBrand, programWidgets } from '../program/sceneLibrary';
+import { roomCredentialsOf } from '../components/WebrtcGuestSource';
 import { useSSE } from '../hooks/useSSE';
 import { useTransparentDocument } from '../hooks/useTransparentDocument';
 import { useProgramSimulcast, useSimulcastAudio } from '../hooks/useProgramSimulcast';
@@ -167,6 +168,13 @@ export default function Program() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const programId = id ?? 'main';
+  // The on-air page (the one with a renderer key) opens the call room once, ahead of any scene with guests, and
+  // keeps it: a guest scene going on air finds them already received, with no join and no black.
+  useEffect(() => {
+    if (!pageRendererKey()) return;
+    const widgets = programWidgets(programBrand(programId)) as { prewarmWebrtcRoom?: (get: () => Promise<unknown>) => void };
+    widgets.prewarmWebrtcRoom?.(roomCredentialsOf(programId));
+  }, [programId]);
   const confidenceMode = searchParams.get('confidence');
   const rendererMode = searchParams.get('renderer') === '1';
 
