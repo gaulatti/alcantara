@@ -59,3 +59,27 @@ export function resolveProgramRow(components: readonly string[]): ProgramRowPlan
   }
   return null;
 }
+
+/** The clock options a show can set for every scene at once. */
+export const PROGRAM_LOOK_KEYS = ['showWorldClocks', 'showLogo', 'showPlaybackProgress'] as const;
+export type ProgramLookKey = (typeof PROGRAM_LOOK_KEYS)[number];
+/** The show-wide look. A key that is absent (or null) is left to each scene. */
+export type ProgramLook = Partial<Record<ProgramLookKey, boolean | null>>;
+
+/**
+ * Puts the show-wide look over a scene's clock options: for the Giorgia clock only, each option the show has set
+ * replaces the scene's. An option the show has not set keeps the scene's value (then the default), and a scene with
+ * no such clock entry is returned as it is. Expects the metadata after `normalizeSceneMetadata`.
+ */
+export function applyProgramLook(metadata: Record<string, any>, look: ProgramLook | null | undefined): Record<string, any> {
+  if (!look || typeof look !== 'object') return metadata;
+  const clock = metadata?.['modoitaliano-giorgia-clock'];
+  if (!clock || typeof clock !== 'object' || Array.isArray(clock)) return metadata;
+  let next: Record<string, any> | null = null;
+  for (const key of PROGRAM_LOOK_KEYS) {
+    const value = look[key];
+    if (typeof value !== 'boolean' || clock[key] === value) continue;
+    next = { ...(next ?? clock), [key]: value };
+  }
+  return next ? { ...metadata, 'modoitaliano-giorgia-clock': next } : metadata;
+}

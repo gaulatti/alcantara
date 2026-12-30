@@ -1,5 +1,6 @@
 // Moved byte-for-byte from routes/program.tsx (gaulatti/alcantara#195) so the pure helpers can be tested; only `export` was added.
 import { normalizeProgramSongSequence, type ProgramSongSequence, type ProgramSongSequenceItem } from '../program/sceneLibrary';
+import type { ProgramLook } from './programRow';
 import { sceneInstantBelongsToActiveScene } from './programSceneInstant';
 import type { SceneTransitionPreset } from './sceneTransitions';
 
@@ -29,6 +30,8 @@ export interface ProgramState {
   stagedSceneId?: number | null;
   stagedScene?: Scene | null;
   fadeToBlack?: boolean;
+  /** The show-wide look: clock options set for every scene. Null or absent: every option is per scene. */
+  look?: ProgramLook | null;
   updatedAt: string;
 }
 

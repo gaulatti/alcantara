@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeSceneComponentTypes, normalizeSceneMetadata, resolveProgramRow } from './programRow';
+import { applyProgramLook, normalizeSceneComponentTypes, normalizeSceneMetadata, resolveProgramRow } from './programRow';
 
 const row = (componentType: string) => resolveProgramRow(normalizeSceneComponentTypes(componentType.split(',')));
 
@@ -68,5 +68,50 @@ describe('resolveProgramRow', () => {
     expect(row('modoitaliano-giorgia-clock,modoitaliano-bracket')).toBeNull();
     expect(row('modoitaliano-giorgia-chyron,slideshow')).toBeNull();
     expect(row('modoitaliano-giorgia-podcast-player')).toBeNull();
+  });
+});
+
+describe('applyProgramLook', () => {
+  const CLOCK = 'modoitaliano-giorgia-clock';
+  const scene = () => ({
+    [CLOCK]: { showWorldClocks: true, showLogo: false, keySafe: true },
+    'modoitaliano-giorgia-chyron': { show: true, showLogo: true }
+  });
+
+  it('returns the very same metadata when the show sets nothing, so nothing changes on air', () => {
+    const metadata = scene();
+    for (const look of [null, undefined, {}, { showLogo: null }, { showLogo: undefined }, { showLogo: 'false' }, { other: true }, 'x', []]) {
+      expect(applyProgramLook(metadata, look as never)).toBe(metadata);
+    }
+    expect(metadata).toEqual(scene());
+  });
+
+  it('puts each option the show sets over the scene’s, and leaves the others to the scene', () => {
+    const metadata = scene();
+    const dressed = applyProgramLook(metadata, { showWorldClocks: false, showPlaybackProgress: false, showLogo: null });
+    expect(dressed[CLOCK]).toEqual({ showWorldClocks: false, showLogo: false, showPlaybackProgress: false, keySafe: true });
+    // Only the clock entry is replaced; the chyron's own `showLogo` and the given metadata are untouched.
+    expect(dressed['modoitaliano-giorgia-chyron']).toBe(metadata['modoitaliano-giorgia-chyron']);
+    expect(metadata).toEqual(scene());
+    expect(applyProgramLook(metadata, { showLogo: true })[CLOCK]).toEqual({ showWorldClocks: true, showLogo: true, keySafe: true });
+  });
+
+  it('wins over a scene value that is not a boolean, and over an empty clock entry', () => {
+    expect(applyProgramLook({ [CLOCK]: { showLogo: 'yes', showWorldClocks: 0 } }, { showLogo: false, showWorldClocks: true })[CLOCK]).toEqual({
+      showLogo: false,
+      showWorldClocks: true
+    });
+    expect(applyProgramLook({ [CLOCK]: {} }, { showLogo: false })[CLOCK]).toEqual({ showLogo: false });
+  });
+
+  it('returns the same metadata when the show’s values are already the scene’s', () => {
+    const metadata = scene();
+    expect(applyProgramLook(metadata, { showWorldClocks: true, showLogo: false })).toBe(metadata);
+  });
+
+  it('never adds a clock to a scene without one, and leaves other clocks alone', () => {
+    for (const metadata of [{}, { 'toni-clock': { showWorldClocks: true } }, { [CLOCK]: null }, { [CLOCK]: 'x' }, { [CLOCK]: [] }, { 'modoitaliano-clock': { showLogo: true } }]) {
+      expect(applyProgramLook(metadata, { showWorldClocks: false, showLogo: false, showPlaybackProgress: false })).toBe(metadata);
+    }
   });
 });

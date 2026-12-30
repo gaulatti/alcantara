@@ -1,3 +1,5 @@
+import type { ProgramLook } from "../utils/programRow";
+
 export interface Layout {
   id: number;
   name: string;
@@ -39,6 +41,8 @@ export interface ProgramState {
   stagedSceneId?: number | null;
   stagedScene?: Scene | null;
   fadeToBlack: boolean;
+  /** The show-wide look: clock options set for every scene. Null or absent: every option is per scene. */
+  look?: ProgramLook | null;
   scenes: ProgramSceneEntry[];
   mediaGroups: ProgramMediaGroupEntry[];
 }

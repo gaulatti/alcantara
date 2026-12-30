@@ -942,6 +942,101 @@ describe("the Modo Italiano components", () => {
     expect(stub("ModoItalianoGiorgiaClock")).toMatchObject({ showLogo: false });
   });
 
+  describe("with a show-wide look", () => {
+    const CLOCK = "modoitaliano-giorgia-clock";
+    const standalone = (clock?: Props) => sceneOf([CLOCK], clock ? { [CLOCK]: clock } : {});
+    const rowed = (clock: Props) =>
+      sceneOf([CLOCK, "modoitaliano-giorgia-chyron"], { [CLOCK]: clock, "modoitaliano-giorgia-chyron": { show: true } });
+    const withLook = (scene: unknown, look: unknown) =>
+      emit({ type: "program_state_snapshot", state: { ...stateOf(scene), look } });
+    const clockOptions = () => {
+      const { showWorldClocks, showLogo, showPlaybackProgress, keySafe } = stub("ModoItalianoGiorgiaClock");
+      return { showWorldClocks, showLogo, showPlaybackProgress, keySafe };
+    };
+
+    it("draws the clock exactly as before when the show sets nothing: no look, a null look, an empty look", async () => {
+      const scene = standalone({ showWorldClocks: false, showLogo: "maybe", keySafe: "true" });
+      await show(scene);
+      const before = stub("ModoItalianoGiorgiaClock");
+      expect(before).toMatchObject({ showWorldClocks: false, showLogo: true, showPlaybackProgress: true, keySafe: true });
+      for (const look of [null, {}, { showLogo: null }]) {
+        await withLook(scene, look);
+        expect(stub("ModoItalianoGiorgiaClock")).toEqual(before);
+      }
+      cleanup();
+
+      const row = rowed({ showWorldClocks: "off", showLogo: 0 });
+      await show(row);
+      const rowBefore = stub("ModoItalianoProgramRow");
+      expect(rowBefore.metadata).toEqual({ [CLOCK]: { showWorldClocks: "off", showLogo: 0 }, "modoitaliano-giorgia-chyron": { show: true } });
+      for (const look of [null, {}]) {
+        await withLook(row, look);
+        expect(stub("ModoItalianoProgramRow")).toEqual(rowBefore);
+      }
+    });
+
+    it("lets the show's setting win over the scene's, on the standalone clock and on the row", async () => {
+      const scene = standalone({ showWorldClocks: true, showLogo: true, showPlaybackProgress: true, keySafe: true });
+      await show(scene);
+      await withLook(scene, { showWorldClocks: false, showLogo: false, showPlaybackProgress: false });
+      expect(clockOptions()).toEqual({ showWorldClocks: false, showLogo: false, showPlaybackProgress: false, keySafe: true });
+      await withLook(standalone({ showWorldClocks: false, showLogo: false }), { showWorldClocks: true, showLogo: true });
+      expect(clockOptions()).toMatchObject({ showWorldClocks: true, showLogo: true });
+      cleanup();
+
+      const row = rowed({ showWorldClocks: true, showLogo: true, keySafe: true });
+      await show(row);
+      await withLook(row, { showWorldClocks: false, showLogo: false });
+      expect((stub("ModoItalianoProgramRow").metadata as Record<string, Props>)[CLOCK]).toEqual({
+        showWorldClocks: false,
+        showLogo: false,
+        keySafe: true,
+      });
+    });
+
+    it("falls back to the scene for an option the show has not set", async () => {
+      const scene = standalone({ showWorldClocks: false, showLogo: false, showPlaybackProgress: false });
+      await show(scene);
+      await withLook(scene, { showLogo: true, showWorldClocks: null });
+      expect(clockOptions()).toMatchObject({ showWorldClocks: false, showLogo: true, showPlaybackProgress: false });
+    });
+
+    it("reaches a scene that lists the clock with no options stored, and adds no clock to a scene without one", async () => {
+      await show(standalone());
+      await withLook(standalone(), { showLogo: false });
+      expect(clockOptions()).toMatchObject({ showWorldClocks: true, showLogo: false, showPlaybackProgress: true });
+      await withLook(sceneOf(["header"]), { showLogo: false });
+      expect(present("ModoItalianoGiorgiaClock")).toBe(false);
+      expect(present("ModoItalianoProgramRow")).toBe(false);
+    });
+
+    it("takes a new look from the program_look event, and goes back to the scene when it is cleared", async () => {
+      const scene = standalone({ showLogo: true });
+      await show(scene);
+      await emit({ type: "program_look", programId: "main", look: { showLogo: false }, state: { ...stateOf(scene), look: { showLogo: false } } });
+      expect(clockOptions().showLogo).toBe(false);
+      await emit({ type: "program_look", programId: "main", look: null, state: { ...stateOf(scene), look: null } });
+      expect(clockOptions().showLogo).toBe(true);
+    });
+
+    it("still hides the song progress during a simulcast, whatever the show sets", async () => {
+      const scene = standalone({ showPlaybackProgress: true });
+      await show(scene);
+      await withLook(scene, { showPlaybackProgress: true, showLogo: false });
+      expect(clockOptions()).toMatchObject({ showPlaybackProgress: true, showLogo: false });
+      await emit({ type: "simulcast_update", programId: "main", simulcast: { radioProgramId: "station.fm", track: null } });
+      expect(clockOptions()).toMatchObject({ showPlaybackProgress: false, showLogo: false });
+      cleanup();
+
+      // On the row the radio's song is a fake play, and the row turns the progress off for one (ModoItalianoProgramRow).
+      const row = rowed({ showPlaybackProgress: true });
+      await show(row);
+      await withLook(row, { showPlaybackProgress: true });
+      await emit({ type: "simulcast_update", programId: "main", simulcast: { radioProgramId: "station.fm", track: null } });
+      expect(stub("ModoItalianoProgramRow").metadata).toMatchObject({ fakePlay: {}, [CLOCK]: { showPlaybackProgress: true } });
+    });
+  });
+
   it("shows the Giorgia clock and chyron on one bottom row, and the rest standalone", async () => {
     await show(
       sceneOf([

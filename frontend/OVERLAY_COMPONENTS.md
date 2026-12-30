@@ -91,7 +91,7 @@ import { ModoItalianoGiorgiaClock } from '~/components';
 <ModoItalianoGiorgiaClock programId="modoitaliano" showWorldClocks showLogo showPlaybackProgress />
 ```
 
-Use the component type `modoitaliano-giorgia-clock`. Its scene attributes are `showWorldClocks`, `showLogo`, `showPlaybackProgress` and `keySafe`. The `part` prop (`'all'`, `'header'`, `'onAir'`) lets the scene row place the two pieces separately. The on-air block reads the program audio bus and the song sequence, and honours the time override.
+Use the component type `modoitaliano-giorgia-clock`. Its scene attributes are `showWorldClocks`, `showLogo`, `showPlaybackProgress` and `keySafe`. The first three can also be set for the whole show (the "Show look" section of the Director tab, stored as the program's `look`): a value set there wins over every scene's, and an option left on "Per scene" keeps each scene's own value. `keySafe` is always per scene. The `part` prop (`'all'`, `'header'`, `'onAir'`) lets the scene row place the two pieces separately. The on-air block reads the program audio bus and the song sequence, and honours the time override.
 
 ### `ModoItalianoGiorgiaChyron`
 

@@ -287,6 +287,18 @@ describe("the on-air page renders the same from the projected public state as fr
     });
   }
 
+  it("a show-wide look renders the same from the projected state, and is read from it", async () => {
+    const scene = fullScene(FIXTURES[0], 7);
+    const look = { showLogo: true };
+    const fromFull = await renderFrom({ ...fullState(scene, 6), look });
+    const fromProjected = await renderFrom({ ...projectedState(scene, 6), look });
+    expect(fromProjected).toBe(fromFull);
+    // The projected state with no look set (`look: null`) is the page as it was before the look existed.
+    const unset = await renderFrom({ ...projectedState(scene, 6), look: null });
+    expect(unset).toBe(await renderFrom(projectedState(scene, 6)));
+    expect(fromProjected).not.toBe(unset);
+  });
+
   it("a staged scene's own metadata renders the same from the projected state", async () => {
     const active = fullScene(FIXTURES[0], 7);
     const staged = fullScene(FIXTURES[1], 8);

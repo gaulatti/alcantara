@@ -451,6 +451,34 @@ it("toggles the Modo Italiano clocks, with key-safe only on the Giorgia clock", 
   }
 });
 
+it("shows an option the show sets for every scene as set for the whole show, and keeps the others and key-safe as checkboxes", () => {
+  const { updateProp } = fields(
+    "modoitaliano-giorgia-clock",
+    { showWorldClocks: true, showLogo: false, keySafe: false },
+    { programLook: { showWorldClocks: false, showPlaybackProgress: true, showLogo: null } },
+  );
+  expect(screen.queryByRole("checkbox", { name: "Show World Clocks" })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: "Show Playback Progress" })).toBeNull();
+  expect(screen.getAllByText("Set for the whole show")).toHaveLength(2);
+  expect(screen.getByText(/Show World Clocks:/)).toBeInTheDocument();
+  expect(screen.getByText(/Show Playback Progress:/)).toBeInTheDocument();
+  // The logo is not set for the show (null), so it stays this scene's.
+  expect(box("Show Logo").checked).toBe(false);
+  fireEvent.click(box("Show Logo"));
+  expect(updateProp).toHaveBeenLastCalledWith("modoitaliano-giorgia-clock", "showLogo", true);
+  fireEvent.click(box("Key-safe (for chroma key scenes)"));
+  expect(updateProp).toHaveBeenLastCalledWith("modoitaliano-giorgia-clock", "keySafe", true);
+});
+
+it("offers every clock option per scene when the show sets none", () => {
+  for (const programLook of [undefined, null, {}]) {
+    const { view } = fields("modoitaliano-giorgia-clock", {}, { programLook });
+    expect(screen.queryByText("Set for the whole show")).toBeNull();
+    for (const name of ["Show World Clocks", "Show Logo", "Show Playback Progress"]) expect(box(name).checked).toBe(true);
+    view.unmount();
+  }
+});
+
 it("edits the Toni and FifthBell clocks, their timing and the world clock cities", () => {
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   const cities = [{ city: "SANREMO", timezone: "Europe/Rome" }];

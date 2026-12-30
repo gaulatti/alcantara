@@ -13,6 +13,7 @@ import { FIFTHBELL_AVAILABLE_WEATHER_CITIES, normalizeSceneInstantId } from '../
 import { createProgramTextSequence } from '@modoitaliano/giorgia/scenes';
 import type { Scene, SongCatalogItem, MediaGroup, MediaLabel } from '../../models/broadcast';
 import { getDefaultPropsForComponent } from '../../models/components';
+import type { ProgramLook } from '../../utils/programRow';
 
 function toBoolean(value: unknown, fallback: boolean): boolean {
   if (typeof value === 'boolean') return value;
@@ -39,7 +40,8 @@ export function ComponentPropsFields({
   isLoadingMediaLabels,
   scenes,
   programId,
-  sceneId
+  sceneId,
+  programLook
 }: {
   componentType: string;
   props: any;
@@ -55,6 +57,8 @@ export function ComponentPropsFields({
   scenes?: Scene[];
   programId?: string;
   sceneId?: number;
+  /** The show-wide look: an option it sets is shown as set for the whole show instead of this scene's checkbox. */
+  programLook?: ProgramLook | null;
 }) {
   const timezoneOptions = useMemo(() => {
     const baseDate = new Date();
@@ -507,24 +511,25 @@ export function ComponentPropsFields({
       return (
         <div className='space-y-4'>
           <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
-            <label className='flex items-center gap-2 text-sm text-text-primary'>
-              <Checkbox
-                checked={toBoolean(props.showWorldClocks, true)}
-                onChange={(e) => updateProp(componentType, 'showWorldClocks', e.target.checked)}
-              />
-              Show World Clocks
-            </label>
-            <label className='flex items-center gap-2 text-sm text-text-primary'>
-              <Checkbox checked={toBoolean(props.showLogo, true)} onChange={(e) => updateProp(componentType, 'showLogo', e.target.checked)} />
-              Show Logo
-            </label>
-            <label className='flex items-center gap-2 text-sm text-text-primary'>
-              <Checkbox
-                checked={toBoolean(props.showPlaybackProgress, true)}
-                onChange={(e) => updateProp(componentType, 'showPlaybackProgress', e.target.checked)}
-              />
-              Show Playback Progress
-            </label>
+            {(
+              [
+                ['showWorldClocks', 'Show World Clocks'],
+                ['showLogo', 'Show Logo'],
+                ['showPlaybackProgress', 'Show Playback Progress']
+              ] as const
+            ).map(([key, label]) =>
+              // An option the show sets for every scene is not this scene's to choose.
+              typeof programLook?.[key] === 'boolean' ? (
+                <p key={key} className='text-sm text-text-secondary'>
+                  {label}: <span className='italic'>Set for the whole show</span>
+                </p>
+              ) : (
+                <label key={key} className='flex items-center gap-2 text-sm text-text-primary'>
+                  <Checkbox checked={toBoolean(props[key], true)} onChange={(e) => updateProp(componentType, key, e.target.checked)} />
+                  {label}
+                </label>
+              )
+            )}
             {componentType === 'modoitaliano-giorgia-clock' ? (
               <label className='flex items-center gap-2 text-sm text-text-primary'>
                 <Checkbox checked={toBoolean(props.keySafe, false)} onChange={(e) => updateProp(componentType, 'keySafe', e.target.checked)} />

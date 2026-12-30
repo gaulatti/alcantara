@@ -11,6 +11,7 @@ import type {
   SongCatalogItem,
 } from "../../models/broadcast";
 import { ComponentPropsFields, ZIndexField } from "../editors";
+import type { ProgramLook } from "../../utils/programRow";
 
 interface SceneAttributesPanelProps {
   selectedScene: number | null;
@@ -45,6 +46,8 @@ interface SceneAttributesPanelProps {
     mediaAssetId: string | null,
   ) => Promise<void>;
   onStopSceneInstant: () => Promise<void>;
+  /** The show-wide look, so an option set for the whole show is not offered per scene. */
+  programLook?: ProgramLook | null;
 }
 
 export function SceneAttributesPanel({
@@ -76,6 +79,7 @@ export function SceneAttributesPanel({
   onSyncComponentProps,
   onTakeSceneInstant,
   onStopSceneInstant,
+  programLook,
 }: SceneAttributesPanelProps) {
   const panelId = useId();
   const { loading: featuresLoading, hasPermission } = useFeatures();
@@ -304,6 +308,7 @@ export function SceneAttributesPanel({
                 scenes={scenes}
                 programId={activeProgramId}
                 sceneId={selectedScene}
+                programLook={programLook}
               />
               <ZIndexField
                 componentType={activeComponentEntry[0]}

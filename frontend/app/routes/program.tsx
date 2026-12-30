@@ -39,7 +39,7 @@ import {
 } from '../components';
 import RelojClone from '../components/RelojClone';
 import { CornerBug, FadeToBlack, FullScreen, LowerThird, SceneNotice } from '../components/ProgramChrome';
-import { normalizeSceneComponentTypes, normalizeSceneMetadata, resolveProgramRow } from '../utils/programRow';
+import { applyProgramLook, normalizeSceneComponentTypes, normalizeSceneMetadata, resolveProgramRow } from '../utils/programRow';
 import { ModoItalianoProgramRow, fakeSongSequence } from '../components/ModoItalianoProgramRow';
 import { SimulcastNews, NEWS_ROW_INSET_PX, simulcastPicture, useSimulcastNews } from '../components/SimulcastNews';
 import RelojLoopClock from '../components/RelojLoopClock';
@@ -714,7 +714,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
         setAudioBusSettings(normalizeProgramAudioBusSettings(data.settings));
       } else if (data.type === 'broadcast_settings_snapshot') {
         setBroadcastSettings(normalizeBroadcastSettings(data.settings));
-      } else if (data.type === 'fade_to_black') {
+      } else if (data.type === 'fade_to_black' || data.type === 'program_look') {
         if (data.state && typeof data.state === 'object') {
           setState(data.state as ProgramState);
         }
@@ -1643,6 +1643,15 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     }
     if (metadata && typeof metadata === 'object' && !Array.isArray(metadata)) {
       metadata = withLiveStoryText(normalizeSceneMetadata(metadata, storedComponents), liveStoryFeeds);
+      // The show-wide look goes over the scene's clock options here, once, so every clock below reads the same. A
+      // scene that lists the clock with no options stored yet gets an empty entry first, so the look reaches it too.
+      if (state?.look) {
+        const clockType = 'modoitaliano-giorgia-clock';
+        metadata = applyProgramLook(
+          components.includes(clockType) && metadata[clockType] === undefined ? { ...metadata, [clockType]: {} } : metadata,
+          state.look
+        );
+      }
     }
 
     const mergedFifthBellChyronProps = {
