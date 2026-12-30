@@ -34,6 +34,9 @@ describe('program control routes (HTTP)', () => {
   const getPublicState = jest.fn(() =>
     Promise.resolve({ programId: 'station' }),
   );
+  const setProgramLook = jest.fn(() =>
+    Promise.resolve({ programId: 'station', look: { showLogo: false } }),
+  );
   const getEventStream = jest.fn(() =>
     of({ data: JSON.stringify({ type: 'program_state_snapshot' }) }),
   );
@@ -65,6 +68,7 @@ describe('program control routes (HTTP)', () => {
             getPublicState,
             getEventStream,
             getProgramAudioBus,
+            setProgramLook,
           },
         },
         { provide: FlightService, useValue: {} },
@@ -163,5 +167,30 @@ describe('program control routes (HTTP)', () => {
     await events.text();
     expect(getEventStream).toHaveBeenCalledWith('station');
     expect(getState).not.toHaveBeenCalled();
+  });
+
+  it('lets only an operator set the show-wide look', async () => {
+    const put = (headers: Record<string, string> = {}) =>
+      fetch(`${origin}/program/station/look`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({ showLogo: false }),
+      });
+    expect((await put()).status).toBe(401);
+    expect(
+      (await put({ Authorization: `Bearer ${await tokenFor('viewer')}` }))
+        .status,
+    ).toBe(403);
+    expect(setProgramLook).not.toHaveBeenCalled();
+
+    const saved = await put({
+      Authorization: `Bearer ${await tokenFor('operator-a')}`,
+    });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({
+      programId: 'station',
+      look: { showLogo: false },
+    });
+    expect(setProgramLook).toHaveBeenCalledWith({ showLogo: false }, 'station');
   });
 });

@@ -4,6 +4,7 @@
  * whole state; a templated program keeps its own versioned projection (program-template.service).
  */
 
+import { readProgramLook } from './program-look';
 import {
   MAX_SEQUENCE_DEPTH,
   PLAYABLE_SONG_LEAF_FIELDS,
@@ -73,6 +74,7 @@ export function projectPublicProgramState(value: unknown): Value | null {
     activeSceneId: value.activeSceneId ?? null,
     version: value.version,
     fadeToBlack: value.fadeToBlack === true,
+    look: readProgramLook(value.look),
     stingers: Array.isArray(value.stingers)
       ? value.stingers
           .map(projectPublicStinger)

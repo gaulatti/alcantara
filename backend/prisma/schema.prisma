@@ -122,6 +122,8 @@ model ProgramState {
   activeScene               Scene?                          @relation(fields: [activeSceneId], references: [id])
   stagedSceneId             Int?
   fadeToBlack               Boolean                         @default(false)
+  // The show-wide look: clock options set for the whole program. Null, or a key absent: that option is per scene.
+  look                      Json?
   // gaulatti/alcantara#899: bumped on every change to the program's source routes, for their optimistic concurrency.
   routesVersion             Int                             @default(0)
   sourceRoutes              SourceRoute[]

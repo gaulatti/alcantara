@@ -492,6 +492,21 @@ describe('ProgramTemplateService', () => {
       new URL('https://template.harborlight.test/manifest.json'),
     );
 
+    // The show-wide look: v2 state only, absent when none is set; a v1 template never sees it.
+    const lookState = { ...signalEvent.state, look: { showLogo: false } };
+    expect(projectProgramTemplateState(lookState, validatedV2).look).toEqual({
+      showLogo: false,
+    });
+    expect(
+      projectProgramTemplateState(signalEvent.state, validatedV2),
+    ).not.toHaveProperty('look');
+    expect(
+      projectProgramTemplateState({ ...lookState, look: {} }, validatedV2),
+    ).not.toHaveProperty('look');
+    expect(
+      projectProgramTemplateState(lookState, validatedV1),
+    ).not.toHaveProperty('look');
+
     const projectedChyron = projectProgramTemplateSignal(
       {
         type: 'chyron_update',

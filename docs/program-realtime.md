@@ -32,7 +32,9 @@ renderer's, and send only what the on-air pages read (`backend/src/program/publi
 keeps its template's versioned projection instead. For a program with no template manifest:
 
 - **State** (`GET /state`, the stream's `program_state_snapshot`, and the `state` of every live event such as
-  `fade_to_black`, `scene_change` and `program_*_changed`): `activeSceneId`, `version`, `fadeToBlack`, `stingers` (each
+  `fade_to_black`, `program_look`, `scene_change` and `program_*_changed`): `activeSceneId`, `version`, `fadeToBlack`,
+  `look` (the show-wide clock options `showWorldClocks`, `showLogo` and `showPlaybackProgress`, each a boolean when set
+  for the whole show and left out when per scene; `null` when none is set), `stingers` (each
   `{ stingerId, stinger: { name, videoUrl, cutPointMs } }`), and `activeScene` and `stagedScene`, each with `id`,
   `layout.componentType`, `chyronText` and its whole `metadata`. The scene list, media groups, flights and every other
   field stay on the control routes.

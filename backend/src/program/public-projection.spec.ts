@@ -19,6 +19,7 @@ describe('public projection', () => {
       activeSceneId: null,
       version: undefined,
       fadeToBlack: false,
+      look: null,
       stingers: [],
       activeScene: null,
       stagedScene: null,
@@ -150,5 +151,37 @@ describe('public projection', () => {
         songSequence: null,
       }),
     ).toEqual({ type: 'song_queue_update', songSequence: null });
+  });
+
+  it('sends the show-wide look cut to its boolean keys, in the state and in a live event', () => {
+    expect(
+      projectPublicProgramState({
+        look: { showWorldClocks: false, showLogo: 'x', secret: true },
+      })?.look,
+    ).toEqual({ showWorldClocks: false });
+    for (const look of [null, undefined, {}, 'x', { showLogo: null }])
+      expect(projectPublicProgramState({ look })?.look).toBeNull();
+    expect(
+      projectPublicProgramSignal({
+        type: 'program_look',
+        programId: 'main',
+        look: { showLogo: false },
+        actorPrincipalId: 'someone',
+        state: { look: { showLogo: false }, scenes: [{ sceneId: 1 }] },
+      }),
+    ).toEqual({
+      type: 'program_look',
+      programId: 'main',
+      look: { showLogo: false },
+      state: {
+        activeSceneId: null,
+        version: undefined,
+        fadeToBlack: false,
+        look: { showLogo: false },
+        stingers: [],
+        activeScene: null,
+        stagedScene: null,
+      },
+    });
   });
 });

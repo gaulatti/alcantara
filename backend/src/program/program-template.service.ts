@@ -6,6 +6,7 @@ import {
   ManagedMetricsService,
   type ProgramTemplateUnknownMember,
 } from '../observability/managed-metrics.service';
+import { readProgramLook } from './program-look';
 
 export const PROGRAM_TEMPLATE_KIND = 'alcantara.program-template';
 export const PROGRAM_TEMPLATE_CONTRACT_VERSION = 1;
@@ -641,6 +642,11 @@ export function projectProgramTemplateState(
     ...(manifest.contractVersion === PROGRAM_TEMPLATE_CONTRACT_VERSION_V2 &&
     isRecord(value.broadcastSettings)
       ? { broadcastSettings: value.broadcastSettings }
+      : {}),
+    // The show-wide look (clock options set for the whole program). v2 only, and absent when none is set.
+    ...(manifest.contractVersion === PROGRAM_TEMPLATE_CONTRACT_VERSION_V2 &&
+    readProgramLook(value.look)
+      ? { look: readProgramLook(value.look) }
       : {}),
     // The track the song engine confirmed on air (gaulatti/alcantara#178).
     // v2 only, and absent when nothing confirmed is playing.

@@ -85,6 +85,7 @@ import {
   type ProgramTemplateManifest,
   type ProgramTemplateRegistration,
 } from './program-template.service';
+import { parseProgramLook } from './program-look';
 import {
   projectPublicAudioBus,
   projectPublicProgramSignal,
@@ -1329,6 +1330,7 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
       case 'routes_changed':
       // Carries the whole state; a take prepared before it would undo it.
       case 'fade_to_black':
+      case 'program_look':
         return 'state';
       case 'audio_bus_update':
       case 'song_queue_update':
@@ -4076,6 +4078,45 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
       type: 'fade_to_black',
       programId: normalizedProgramId,
       active,
+      state: this.withStagedSceneState(state),
+      updatedAt: new Date().toISOString(),
+    });
+
+    return {
+      ...this.withStagedSceneState(state),
+      version:
+        broadcastPayload && typeof broadcastPayload.version === 'number'
+          ? broadcastPayload.version
+          : this.getProgramTopicVersion(normalizedProgramId, 'state'),
+    };
+  }
+
+  /** Sets the show-wide look: the clock options that hold for every scene. A key left out goes back to each scene. */
+  async setProgramLook(
+    body: unknown,
+    programId: string = ProgramService.DEFAULT_PROGRAM_ID,
+  ) {
+    const look = parseProgramLook(body);
+    const normalizedProgramId = this.normalizeProgramId(programId);
+    const existing = await this.prisma.programState.findUnique({
+      where: { programId: normalizedProgramId },
+      select: { id: true, type: true },
+    });
+    if (!existing) {
+      throw new Error('Program not found');
+    }
+    this.assertProgramSupportsVisualConfiguration(existing, 'a show look');
+
+    await this.prisma.programState.update({
+      where: { id: existing.id },
+      data: { look: look ?? Prisma.DbNull },
+    });
+    const state = await this.getProgramStateWithScenes(normalizedProgramId);
+
+    const broadcastPayload = this.broadcastUpdate(normalizedProgramId, {
+      type: 'program_look',
+      programId: normalizedProgramId,
+      look,
       state: this.withStagedSceneState(state),
       updatedAt: new Date().toISOString(),
     });

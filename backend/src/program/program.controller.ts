@@ -445,6 +445,15 @@ export class ProgramController {
     return this.programService.setFadeToBlack(data?.active === true, programId);
   }
 
+  @Put(':programId/look')
+  @RequirePermission(ALCANTARA_PERMISSIONS.program.operate)
+  async setProgramLookById(
+    @Param('programId') programId: string,
+    @Body() data: unknown,
+  ) {
+    return this.programService.setProgramLook(data, programId);
+  }
+
   @Post(':programId/off-air')
   @RequirePermission(ALCANTARA_PERMISSIONS.program.operate)
   async takeProgramOffAirById(@Param('programId') programId: string) {

@@ -228,6 +228,7 @@ describe('public program routes and stream, bounded (HTTP)', () => {
   const expectedState = {
     activeSceneId: 11,
     fadeToBlack: true,
+    look: null,
     stingers: [
       {
         stingerId: 9,

@@ -1875,6 +1875,7 @@ describe('ProgramService part 3 (scene/media/stinger/instant/stream)', () => {
           activeSceneId: null,
           version: 5,
           fadeToBlack: false,
+          look: null,
           stingers: [],
           activeScene: null,
           stagedScene: null,
