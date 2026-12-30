@@ -76,8 +76,9 @@ const MAX_GUESTS = 6;
 const PROGRAM_ROOM_MAX_PARTICIPANTS = 24;
 const SESSION_LEASE_MS = 60_000;
 /**
- * How long after its lease ran out an admitted session still comes back without being admitted again: a phone that
- * slept or sat in another app. Later than this, the same browser is screened like anyone else.
+ * How long after its lease ran out a session still comes back as the same session: a phone that slept or sat in
+ * another app. Later than this it comes back as a new session. Admission does not depend on it: an invitation the
+ * studio admitted stays admitted for every session, until Remove or Decline.
  */
 export const REJOIN_WINDOW_MS = 5 * 60_000;
 const LOST_CALL_SWEEP_MS = 30_000;
@@ -627,10 +628,12 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
       activeSessionId: sessionId,
       activeSessionUntil: new Date(now.getTime() + SESSION_LEASE_MS),
     };
-    // Screening applies to each new session: the session that was admitted keeps its admission when it reconnects
-    // while its lease is live, or within REJOIN_WINDOW_MS of it running out; any other session, and that one later
-    // than that, starts waiting again, cleared in the same write that claims the invitation. The server decides this:
-    // the page only presents its session token.
+    // Screening belongs to the invitation, not to the session: once the studio admitted it, whoever comes back on the
+    // link (a refresh, a new tab, a lost session token, a late return) goes straight into the call, and only Remove or
+    // Decline, which clear the admission, send them back to waiting. The session decides what is kept on air: the
+    // session holding a live lease reconnects with its cue; one back after its lease ran out, and any new session,
+    // comes back off air until cued again. One session at a time: a new one waits for the other's lease to run out.
+    // The server decides all of this: the page only presents its session token.
     const reconnected = await this.prisma.guestInvitation.updateMany({
       where: {
         ...open,
@@ -664,11 +667,8 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
               { activeSessionUntil: { lt: now } },
             ],
           },
-          data: {
-            ...lease,
-            admittedAt: null,
-            ...offAirAgain(invitation),
-          },
+          // The admission is left as it is: see above.
+          data: { ...lease, ...offAirAgain(invitation) },
         });
     if (!sameSession && newSession?.count !== 1) {
       this.metrics.recordWebrtcJoin('guest', 'other');
@@ -681,7 +681,7 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
       this.onAirChanges.next(invitation.programId);
 
     const identity = this.guestIdentity(invitation.id);
-    const admitted = sameSession && Boolean(invitation.admittedAt);
+    const admitted = Boolean(invitation.admittedAt);
     // Until admitted, the guest's token opens only a room of their own: nothing of theirs can reach a strip, a return
     // or air, and the program's consumers need no change.
     const roomName = admitted
@@ -1079,7 +1079,7 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.guestInvitation.update({
       where: { id: invitation.id },
       data: {
-        // A removed guest who comes back is screened again.
+        // The one way back to waiting for an open invitation: a removed guest who comes back is screened again.
         admittedAt: null,
         activeSessionId: null,
         activeSessionUntil: null,

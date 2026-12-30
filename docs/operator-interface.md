@@ -233,9 +233,10 @@ off by default; it stays on while you move between console pages, and switching 
 radio desk says "Guest on air, music at full level" beside the Mixer faders: pull Music down by hand.
 A waiting guest can be admitted to their strip (**Admit**), spoken to without
 going on air (**Talk privately**, which ends with **End private talk**), or turned
-away (**Decline**). Screening applies to each new session: the guest's own
-session reconnecting keeps its admission, and any other session waits to be
-admitted again. Mic meters are not built yet, and
+away (**Decline**). Screening applies once per invitation: an admitted guest who refreshes,
+opens the link in a new tab or comes back late goes straight back into the
+call, off air until cued again; only a removed guest waits to be admitted
+again. Mic meters are not built yet, and
 the desk says so. Mute and remove ask first, in plain words; a request to
 turn a device back on does not. **Remove session** drops the guest, who can
 rejoin with the same link until it expires. Without LiveKit (alcantara#51) the page names that dependency, and a control

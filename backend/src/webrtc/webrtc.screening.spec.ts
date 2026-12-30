@@ -128,16 +128,25 @@ describe('screening before air', () => {
     ).resolves.toMatchObject({ admission: 'admitted' });
   });
 
-  it('screens each new session again: another session starts waiting and the admission is cleared as it claims', async () => {
-    const { service, prisma } = setup({ admittedAt: new Date() });
+  it('lets an admitted invitation straight back in on a new session, off air, and leaves the admission as it is', async () => {
+    const { service, prisma, createRoom } = setup({
+      admittedAt: new Date(),
+      cue: 'live',
+      cueSessionId: 'the-session-before',
+    });
     // Not the session that holds the invitation; the lease is free or lapsed, so a new session claims it.
     prisma.guestInvitation.updateMany
       .mockResolvedValueOnce({ count: 0 })
       .mockResolvedValueOnce({ count: 0 })
       .mockResolvedValueOnce({ count: 1 });
     const joined = await service.redeemInvitation(token, undefined);
-    expect(joined).toMatchObject({ admission: 'waiting', roomName: screening });
-    expect(claims(joined.token).video.room).toBe(screening);
+    expect(joined).toMatchObject({
+      admission: 'admitted',
+      roomName: 'alcantara-main',
+      cue: 'standby',
+    });
+    expect(claims(joined.token).video.room).toBe('alcantara-main');
+    expect(createRoom).not.toHaveBeenCalled();
     const [sameSession, returned, newSession] =
       prisma.guestInvitation.updateMany.mock.calls.map(([call]) => call);
     expect(sameSession.data).not.toHaveProperty('admittedAt');
@@ -146,11 +155,19 @@ describe('screening before air', () => {
       { activeSessionId: null },
       { activeSessionUntil: { lt: expect.any(Date) } },
     ]);
+    expect(newSession.data).not.toHaveProperty('admittedAt');
     expect(newSession.data).toMatchObject({
-      admittedAt: null,
-      cue: 'standby',
+      cue: 'rejoined',
       cueSessionId: null,
     });
+  });
+
+  it('refuses a second session while the first one holds a live lease, admitted or not', async () => {
+    const { service, prisma } = setup({ admittedAt: new Date() });
+    prisma.guestInvitation.updateMany.mockResolvedValue({ count: 0 });
+    await expect(service.redeemInvitation(token, undefined)).rejects.toThrow(
+      'This invitation is already active in another session.',
+    );
   });
 
   // alcantara#875: the server, not the page, decides who skips the waiting room. These drive the join against an
@@ -247,19 +264,67 @@ describe('screening before air', () => {
       expect(row).toMatchObject({ cue: 'rejoined', cueSessionId: null });
     });
 
-    it('screens the same session again once the window has passed', async () => {
+    it('keeps admission for the same session once the window has passed, off air until cued again', async () => {
       const { back, row } = await away(REJOIN_WINDOW_MS + 10_000);
-      expect(back).toMatchObject({ admission: 'waiting', roomName: screening });
-      expect(row).toMatchObject({
-        admittedAt: null,
-        cue: 'rejoined',
-        cueSessionId: null,
+      expect(back).toMatchObject({
+        admission: 'admitted',
+        roomName: 'alcantara-main',
+        cue: 'standby',
       });
+      expect(row.admittedAt).toBeInstanceOf(Date);
+      expect(row).toMatchObject({ cue: 'rejoined', cueSessionId: null });
     });
 
-    it('screens a browser that presents no session, however recently the lease ran out', async () => {
-      const { back } = await away(1_000, false);
-      expect(back.admission).toBe('waiting');
+    it('keeps admission for a browser that presents no session (a new tab, a lost token), off air until cued again', async () => {
+      const { back, row } = await away(1_000, false);
+      expect(back).toMatchObject({
+        admission: 'admitted',
+        roomName: 'alcantara-main',
+        cue: 'standby',
+      });
+      expect(row).toMatchObject({ cue: 'rejoined', cueSessionId: null });
+      expect(row.activeSessionId).not.toBe(row.cueSessionId);
+    });
+
+    it('sends a removed guest back to waiting on the same link, with or without their session', async () => {
+      for (const presentSession of [true, false]) {
+        const { service, prisma, row, sessionToken } = await away(-30_000);
+        prisma.guestInvitation.update.mockImplementation(({ data }: Update) => {
+          Object.assign(row, { ...data, events: [] });
+          return Promise.resolve(row);
+        });
+        await service.removeParticipant(operator, 'main', `guest-${id}`);
+        expect(row).toMatchObject({
+          admittedAt: null,
+          activeSessionId: null,
+          activeSessionUntil: null,
+        });
+        const back = await service.redeemInvitation(
+          token,
+          presentSession ? sessionToken : undefined,
+        );
+        expect(back).toMatchObject({
+          admission: 'waiting',
+          roomName: screening,
+        });
+        expect(claims(back.token).video.room).toBe(screening);
+        jest.restoreAllMocks();
+      }
+    });
+
+    it('closes the link for a declined guest, admitted before or not', async () => {
+      const { service, prisma, row, sessionToken } = await away(-30_000);
+      prisma.guestInvitation.update.mockImplementation(({ data }: Update) => {
+        Object.assign(row, { ...data, events: [] });
+        return Promise.resolve(row);
+      });
+      await service.declineGuest(operator, id);
+      expect(row).toMatchObject({ admittedAt: null });
+      expect(row.revokedAt).toBeInstanceOf(Date);
+      for (const session of [sessionToken, undefined])
+        await expect(service.redeemInvitation(token, session)).rejects.toThrow(
+          'This invitation was revoked.',
+        );
     });
   });
 

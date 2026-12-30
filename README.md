@@ -90,7 +90,7 @@ The console's authenticated fetch leaves this page and the machine-only
 authenticates with its invitation, the router with its renderer key), so their
 backend requests go out as they are.
 
-A phone that sleeps or switches apps recovers by itself within that window. Past it, the page says the guest was away too long (not that the studio ended the call), asks the studio the moment it is visible again, and **Rejoin the studio** takes an already admitted guest straight back in if the server still allows it (below); later than that they wait to be admitted again. On phones every control of the guest page is at least 44 px, a director's note sits under the picture (pinned to the top on a phone held sideways) and goes once the guest has left, and a sideways phone keeps the call controls on screen.
+A phone that sleeps or switches apps recovers by itself within that window. Past it, the page says the guest was away too long (not that the studio ended the call), asks the studio the moment it is visible again, and **Rejoin the studio** takes an already admitted guest straight back in (below); only a guest the studio removed waits to be admitted again. On phones every control of the guest page is at least 44 px, a director's note sits under the picture (pinned to the top on a phone held sideways) and goes once the guest has left, and a sideways phone keeps the call controls on screen.
 
 Operator mute is immediate. Camera/microphone enable is delivered as a request
 that the guest accepts or rejects. A media command that names no camera or
@@ -118,7 +118,7 @@ guest that such a scene already shows in or out (Preview, then **TAKE routes**).
 
 #### Screening before air
 
-A guest who joins is not on their strip yet. Their token opens only a room of their own (`alcantara-screening-<invitation>`), so nothing of theirs reaches a strip, a return or the output. On `/calls` they are in **Waiting** with **Admit**, **Talk privately** (the operator sees and hears them, and the operator's microphone goes only to them; there is no producer video) and **Decline**. The guest page says it is waiting and not on air. Admit moves the page into the program's room by itself; Decline ends the session and revokes the invitation, which frees the slot (create a new link to invite them again). An admitted guest who reconnects goes straight back in; one the operator removes is screened again. The server decides this, from the session token alone: the same session keeps its admission while its 60-second lease is live, and for five minutes after it runs out, when it comes back off air until cued again (#875). Later than that, or in any other session, the guest waits to be admitted. Guests connected while screening was deployed stay admitted. Routes: `POST /webrtc/invitations/:id/{admit,decline,screening-token}` (`webrtc:operate`).
+A guest who joins is not on their strip yet. Their token opens only a room of their own (`alcantara-screening-<invitation>`), so nothing of theirs reaches a strip, a return or the output. On `/calls` they are in **Waiting** with **Admit**, **Talk privately** (the operator sees and hears them, and the operator's microphone goes only to them; there is no producer video) and **Decline**. The guest page says it is waiting and not on air. Admit moves the page into the program's room by itself; Decline ends the session and revokes the invitation, which frees the slot (create a new link to invite them again). Admission belongs to the invitation: once admitted, anyone who comes back on that link (a refresh, a new tab, another browser, a late return) goes straight back into the call, and only **Remove** (screened again on the same link) or **Decline** sends them back out. The server decides what is kept, from the session token alone: the session whose 60-second lease is live keeps its cue; one back after the lease ran out, and any new session, comes back off air until cued again (#875). One session holds an invitation at a time: a second browser is refused until the first one's lease has run out. Guests connected while screening was deployed stay admitted. Routes: `POST /webrtc/invitations/:id/{admit,decline,screening-token}` (`webrtc:operate`).
 
 #### Call telemetry
 
@@ -220,7 +220,7 @@ participant identity, the track name and milliseconds. The backend logs each hos
 the program and the operator's principal id. Neither line carries a key or a token.
 
 The cue is stored on the invitation (`cue`, `cueSessionId`). Live reaches air only for the session it was given
-to, so a guest who rejoins in a new session starts off air, as they start unadmitted. Standby and wrap are stored
+to, so a guest who rejoins in a new session starts off air, though still admitted. Standby and wrap are stored
 before the guest's page is told, so a delivery that fails still takes the guest off air; live is stored only once
 the guest was told. If the backend stops answering, the worker keeps the last list for 30 seconds, then takes
 everybody off air.
