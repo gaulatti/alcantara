@@ -227,6 +227,7 @@ export default function ReturnRouterRoute() {
       // Each guest keeps one published track for as long as they stay on the same bus: a rebuild rewires the audio
       // graph behind it and never replaces the track, so the guest's return plays on without a gap.
       inputs.forEach((input) => input.source.disconnect());
+      if (songBed) songBed.source.disconnect();
       if (programAudio) {
         programAudio.source.disconnect();
         programAudio.source.connect(programAudio.meter);
@@ -307,6 +308,8 @@ export default function ReturnRouterRoute() {
         // No program feed carries audio: the program bus is the program's own audio, when the program has it.
         const programBus = route.returnAudioBus === 'master' || route.returnAudioBus === 'program';
         // A voice-free bed (the simulcast radio) is the studio sound whoever is on air, in place of the program feed.
+        // The song the show itself plays (a rundown song): the same file, with no guest's voice in it, on air too.
+        if (programBus && songBed) songBed.source.connect(mix.program);
         if (programBus && programAudio && (voiceFreeBed || ((!anyoneOnAir || keepsProgram) && programFeedsWithAudio.size === 0))) programAudio.source.connect(mix.program);
       }
       // Each bus: every source its route puts on it, at its gain (the same per-source gain and mute as the returns).
@@ -372,6 +375,55 @@ export default function ReturnRouterRoute() {
       programAudioFailures += 1;
       window.clearTimeout(programAudioTimer);
       programAudioTimer = window.setTimeout(() => void startProgramAudio(), delay);
+    };
+
+    // The song the program page has on air, played here from the same file and kept in step with the page's own
+    // position. Alana sends no sound into the room, so this is how a rundown song reaches the guests' ears.
+    let songBed: { url: string; element: HTMLAudioElement; source: MediaElementAudioSourceNode } | null = null;
+    let songTimer = 0;
+    const stopSong = () => {
+      if (!songBed) return;
+      songBed.source.disconnect();
+      songBed.element.pause();
+      songBed.element.removeAttribute('src');
+      songBed.element.load();
+      songBed = null;
+      diagnose('song-bed stopped');
+      scheduleRebuild();
+    };
+    const followSong = async () => {
+      if (cancelled) return;
+      try {
+        const response = await fetch(apiUrl(`/program/${encodeURIComponent(programId)}/song-playback`));
+        if (!response.ok) return;
+        const playback = (await response.json()) as { audioUrl?: unknown; isPlaying?: unknown; currentTimeMs?: unknown; durationMs?: unknown; updatedAt?: unknown };
+        const url = typeof playback.audioUrl === 'string' ? playback.audioUrl : '';
+        const age = Date.now() - Date.parse(String(playback.updatedAt));
+        const position = (Number(playback.currentTimeMs) + (Number.isFinite(age) && age > 0 ? age : 0)) / 1000;
+        const duration = Number(playback.durationMs) / 1000;
+        if (playback.isPlaying !== true || !url.startsWith('https://') || !Number.isFinite(position) || (Number.isFinite(duration) && duration > 0 && position >= duration)) {
+          stopSong();
+          return;
+        }
+        if (songBed?.url !== url) {
+          stopSong();
+          const element = new Audio();
+          element.crossOrigin = 'anonymous';
+          element.src = url;
+          const source = context.createMediaElementSource(element);
+          songBed = { url, element, source };
+          element.currentTime = position;
+          await element.play();
+          diagnose('song-bed playing');
+          scheduleRebuild();
+          return;
+        }
+        // Kept in step with the page: a drift past a second is corrected with one seek.
+        if (Math.abs(songBed.element.currentTime - position) > 1) songBed.element.currentTime = position;
+        if (songBed.element.paused) await songBed.element.play();
+      } catch {
+        diagnose('song-bed failed');
+      }
     };
 
     // The simulcast radio stays in the returns only while the simulcast is on: asked again every few seconds.
@@ -521,6 +573,7 @@ export default function ReturnRouterRoute() {
       if (runner && !cancelled) stopPublicForwarder = startPublicForwarder({ programId, rendererKey, programRoom: room, report: diagnose });
       await loadRoutes();
       void startProgramAudio();
+      songTimer = window.setInterval(() => void followSong(), 1000);
       keepContextRunning();
       levelsTimer = window.setInterval(() => {
         keepContextRunning();
@@ -559,6 +612,8 @@ export default function ReturnRouterRoute() {
       window.clearTimeout(rebuildTimer);
       window.clearInterval(stateTimer);
       window.clearTimeout(programAudioTimer);
+      window.clearInterval(songTimer);
+      songBed?.element.pause();
       window.clearInterval(levelsTimer);
       events?.close();
       stopProgramAudio();
