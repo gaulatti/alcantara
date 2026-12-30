@@ -129,6 +129,17 @@ export interface Caller {
   slot: number;
   name: string;
   invitation: Invitation;
+  /** The caller in the room, for the cue that opens their sound to Program. */
+  identity: string;
+}
+
+/** Cues a caller live: their sound reaches Program only while they are. A failure is left to the Guest calls page. */
+export async function cueLive(programId: string, identity: string): Promise<void> {
+  await authFetch(`/webrtc/rooms/${encodeURIComponent(programId)}/participants/${encodeURIComponent(identity)}/control`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'cue', cue: 'live' })
+  }).catch(() => null);
 }
 
 export interface ConnectedCallersApi {
@@ -160,7 +171,7 @@ export function useConnectedCallers(programId: string): ConnectedCallersApi {
         .filter((participant) => participant.connectionState === 'connected' && !participant.screening)
         .flatMap((participant) => {
           const invitation = calls.invitations.find((item) => item.id === participant.invitationId);
-          return invitation ? [{ slot: participant.slotNumber, name: participant.name, invitation }] : [];
+          return invitation ? [{ slot: participant.slotNumber, name: participant.name, invitation, identity: participant.identity }] : [];
         })
         .sort((a, b) => a.slot - b.slot)
     );

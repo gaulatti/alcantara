@@ -1,7 +1,7 @@
 import { Button } from '@gaulatti/bleecker';
 import { Mic, MicOff } from 'lucide-react';
 import '../CallerDesk.css';
-import { useConnectedCallers } from './guestCalls';
+import { cueLive, useConnectedCallers, type Caller } from './guestCalls';
 import { useGuestOnAir } from './useGuestOnAir';
 
 /**
@@ -16,11 +16,16 @@ export function CallersPanel({ programId, canOperate }: { programId: string; can
   const allMuted = callers.every((caller) => caller.invitation.sourceMuted);
   const onAir = (slot: number) => air.guests.find((guest) => guest.slot === slot);
   const allOn = callers.every((caller) => onAir(caller.slot));
+  // On air means seen and heard: the picture goes to Program, and the live cue opens the caller's sound to it.
+  const setOne = async (caller: Caller, on: boolean) => {
+    await air.set(caller.slot, on);
+    if (on) await cueLive(programId, caller.identity);
+  };
   // Callers leave Program when another scene is taken, so bringing them all back is one click. One at a time: each
   // answer is the layout the next one joins. A composed scene's guests are not taken off from here.
   const setAll = async (on: boolean) => {
-    const slots = callers.filter((caller) => (on ? !onAir(caller.slot) : onAir(caller.slot)?.builtIn)).map((caller) => caller.slot);
-    for (const slot of slots) await air.set(slot, on);
+    const targets = callers.filter((caller) => (on ? !onAir(caller.slot) : onAir(caller.slot)?.builtIn));
+    for (const caller of targets) await setOne(caller, on);
   };
 
   return (
@@ -56,7 +61,7 @@ export function CallersPanel({ programId, canOperate }: { programId: string; can
                 // A composed scene carries its guests itself: they come off when another scene is taken.
                 disabled={!canOperate || air.pending !== null || (shown ? !shown.builtIn : false)}
                 title={shown && !shown.builtIn ? `On air through “${shown.sceneName}”. Take another scene to change it.` : undefined}
-                onClick={() => void air.set(slot, !shown)}
+                onClick={() => void setOne(caller, !shown)}
               >
                 {shown ? 'Take off air' : 'Put on air'}
               </Button>
