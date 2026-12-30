@@ -1,5 +1,8 @@
+import { PrismaService } from '../prisma.service';
 import {
   ForbiddenException,
+  Inject,
+  Optional,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -37,6 +40,21 @@ export class ReturnRouterService {
     private readonly monitor: RadioMonitorService,
     private readonly metrics: ManagedMetricsService,
   ) {}
+
+  @Optional()
+  @Inject(PrismaService)
+  private readonly prisma?: PrismaService;
+
+  /** The radio a television program simulcasts now, whose sound is its program sound. */
+  private async simulcastRadio(programId: string): Promise<string | null> {
+    const row = await this.prisma?.programSimulcast
+      .findUnique({
+        where: { programId },
+        select: { enabled: true, radioProgramId: true },
+      })
+      .catch(() => null);
+    return row?.enabled ? row.radioProgramId : null;
+  }
 
   /** The clock; tests replace it. */
   now: () => number = Date.now;
@@ -118,9 +136,14 @@ export class ReturnRouterService {
       throw error;
     }
     try {
-      const grant = await this.monitor.issue(programId, { skipBurst: true });
+      // A program that simulcasts a radio has that radio's sound as its music. It carries no guest's voice, so the
+      // return router may keep it in a guest's ears while they are on air (`voiceFree`).
+      const radio = await this.simulcastRadio(programId);
+      const grant = await this.monitor.issue(radio ?? programId, {
+        skipBurst: true,
+      });
       this.metrics.recordReturnAudioTicket('issued');
-      return grant;
+      return radio ? { ...grant, voiceFree: true } : grant;
     } catch (error) {
       // A program without a radio connection has no program audio to offer: the router keeps to the program feed.
       this.metrics.recordReturnAudioTicket('unavailable');

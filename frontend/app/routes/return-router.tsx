@@ -134,7 +134,8 @@ export default function ReturnRouterRoute() {
     let programAudioFailures = 0;
     // The program's own audio (Palazzo's output, through the backend's grant), mixed in as the program bus when no
     // program feed is in the room. Without it a guest hears nothing unless the desktop Feed or Alana is publishing.
-    let programAudio: { element: HTMLAudioElement; source: MediaElementAudioSourceNode; meter: AnalyserNode } | null = null;
+    // `voiceFree`: the sound of a simulcast radio, with no guest's voice in it, so it stays in the returns on air.
+    let programAudio: { element: HTMLAudioElement; source: MediaElementAudioSourceNode; meter: AnalyserNode; voiceFree: boolean } | null = null;
     let levelsTimer = 0;
     let stopPublicForwarder: (() => void) | null = null;
     let lastContextState = '';
@@ -273,6 +274,7 @@ export default function ReturnRouterRoute() {
         const { destination } = mix;
         mix.program.gain.value = musicLevels.get(route.participantIdentity) ?? 1;
         const keepsProgram = musicOnAir.get(route.participantIdentity) === true;
+        const voiceFreeBed = programAudio?.voiceFree === true;
         for (const input of heard) {
           const isOwnGuest = input.participantIdentity === route.participantIdentity;
           const isOtherGuest = input.participantIdentity.startsWith('guest-') && !isOwnGuest;
@@ -288,7 +290,7 @@ export default function ReturnRouterRoute() {
             (input.trackName === `talkback:${route.participantIdentity.replace(/^guest-/, '')}` || input.trackName === 'talkback:all');
           if (isTargetedTalkback || isHost) {
             input.source.connect(destination);
-          } else if (isSelectedBus && !(programBus && anyoneOnAir && !keepsProgram)) {
+          } else if (isSelectedBus && !(programBus && (voiceFreeBed || (anyoneOnAir && !keepsProgram)))) {
             // The studio sound goes through the guest's own level; voices spoken to them never do.
             input.source.connect(mix.program);
           } else if (isOtherGuest) {
@@ -304,7 +306,8 @@ export default function ReturnRouterRoute() {
         }
         // No program feed carries audio: the program bus is the program's own audio, when the program has it.
         const programBus = route.returnAudioBus === 'master' || route.returnAudioBus === 'program';
-        if (programBus && (!anyoneOnAir || keepsProgram) && programFeedsWithAudio.size === 0 && programAudio) programAudio.source.connect(mix.program);
+        // A voice-free bed (the simulcast radio) is the studio sound whoever is on air, in place of the program feed.
+        if (programBus && programAudio && (voiceFreeBed || ((!anyoneOnAir || keepsProgram) && programFeedsWithAudio.size === 0))) programAudio.source.connect(mix.program);
       }
       // Each bus: every source its route puts on it, at its gain (the same per-source gain and mute as the returns).
       for (const name of AUDIO_BUSES) {
@@ -391,7 +394,7 @@ export default function ReturnRouterRoute() {
           body: JSON.stringify({ programId })
         });
         if (!response.ok) throw new Error(`ticket_${response.status}`);
-        const grant = (await response.json()) as { streamPath?: unknown };
+        const grant = (await response.json()) as { streamPath?: unknown; voiceFree?: unknown };
         if (typeof grant.streamPath !== 'string' || !grant.streamPath.startsWith('/radio/')) throw new Error('grant_malformed');
         if (cancelled) return;
         stopProgramAudio();
@@ -402,7 +405,7 @@ export default function ReturnRouterRoute() {
         const meter = context.createAnalyser();
         meter.fftSize = 2048;
         source.connect(meter);
-        programAudio = { element, source, meter };
+        programAudio = { element, source, meter, voiceFree: grant.voiceFree === true };
         element.addEventListener('playing', () => {
           programAudioFailures = 0;
           diagnose('program-audio playing');
