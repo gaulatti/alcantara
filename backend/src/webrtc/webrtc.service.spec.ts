@@ -65,6 +65,8 @@ describe('WebrtcService', () => {
         findFirst: jest.fn(),
         update: jest.fn(),
       },
+      // No guest slot has a route: the join and heartbeat answers read none.
+      sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
       guestEvent: { create: jest.fn().mockResolvedValue({}) },
     };
     prisma.$transaction.mockImplementation(

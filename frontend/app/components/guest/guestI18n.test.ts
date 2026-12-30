@@ -40,7 +40,16 @@ it("fills the places of a text and leaves unknown text as it is", () => {
 it("has both languages for every text the page builds elsewhere", () => {
   const built = [
     ...Object.values(GUEST_RETURN_COPY),
-    ...(["live", "standby"] as const).flatMap((cue) => [guestOnAirCopy(cue).title, guestOnAirCopy(cue).body]),
+    ...(["live", "standby"] as const).flatMap((cue) =>
+      [true, false].flatMap((studioMuted) =>
+        [true, false].flatMap((microphoneEnabled) => {
+          const copy = guestOnAirCopy({ cue, studioMuted, microphoneEnabled });
+          return [copy.title, copy.body, ...(copy.reason ? [copy.reason] : [])];
+        }),
+      ),
+    ),
+    "Now playing",
+    "Song progress",
     ...["NotAllowedError", "NotFoundError", "NotReadableError", "Other"].flatMap((name) =>
       ["iPhone Safari", "Android Chrome/1", "Mac"].flatMap((agent) => {
         const help = mediaErrorHelp(Object.assign(new Error("x"), { name }), agent);

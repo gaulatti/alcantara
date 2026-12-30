@@ -144,6 +144,18 @@ export function sceneGuestSlot(
  * source needs its own Program route, which only TAKE turns on; Preview never
  * counts.
  */
+/**
+ * Whether a guest's sound may reach Program once they are on air: the studio has not muted them, and their slot's
+ * Program audio is not turned off (a slot with no route is heard). One rule for the public output and for what the
+ * guest's own page is told.
+ */
+export function guestProgramAudio(
+  route: { programAudio: boolean } | null | undefined,
+  sourceMuted: boolean,
+): boolean {
+  return (route?.programAudio ?? true) && !sourceMuted;
+}
+
 export function publicOutputSlots(
   program: PublicOutputProgram,
   guests: PublicOutputGuest[],
@@ -168,7 +180,7 @@ export function publicOutputSlots(
       trackName: `guest-slot-${guest.slotNumber}`,
       slotNumber: guest.slotNumber,
       video: route?.programVideo ?? true,
-      audio: (route?.programAudio ?? true) && !guest.sourceMuted,
+      audio: guestProgramAudio(route, guest.sourceMuted),
     });
   }
   for (const route of routes) {

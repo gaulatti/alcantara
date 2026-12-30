@@ -121,6 +121,13 @@ export class WebrtcController {
     return this.webrtc.heartbeat(body.sessionToken, body.telemetry);
   }
 
+  /** The guest's own cue and studio mute, read with their session token. */
+  @Post('session/on-air')
+  @Public()
+  guestOnAir(@Body() body: Record<string, unknown>) {
+    return this.webrtc.guestOnAir(body.sessionToken);
+  }
+
   @Post('commands/:commandId/ack')
   @Public()
   acknowledge(

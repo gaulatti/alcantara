@@ -61,6 +61,8 @@ function setup(overrides: Record<string, unknown> = {}) {
         .fn<Promise<unknown>, [Update]>()
         .mockResolvedValue({ count: 1 }),
     },
+    // No guest slot has a route: the join and heartbeat answers read none.
+    sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
     guestEvent: { create: jest.fn() },
   };
   const listRooms = jest

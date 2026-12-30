@@ -12,6 +12,7 @@ describe('WebrtcController delegation', () => {
     'updateReturn',
     'redeemInvitation',
     'heartbeat',
+    'guestOnAir',
     'acknowledgeCommand',
     'listParticipants',
     'createOperatorToken',
@@ -71,6 +72,13 @@ describe('WebrtcController delegation', () => {
       'heartbeat-result',
     );
     expect(webrtc.heartbeat).toHaveBeenCalledWith('sess', telemetry);
+  });
+
+  it('answers the guest on-air read from the session token alone', () => {
+    expect(controller.guestOnAir({ sessionToken: 'sess', telemetry: {} })).toBe(
+      'guestOnAir-result',
+    );
+    expect(webrtc.guestOnAir).toHaveBeenCalledWith('sess');
   });
 
   it('forwards command acknowledgements', () => {

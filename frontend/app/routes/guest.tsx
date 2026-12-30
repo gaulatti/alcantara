@@ -12,6 +12,7 @@ import { GuestChat } from '../components/call-chat/GuestChat';
 import { mediaErrorHelp, type MediaHelp } from '../utils/guestMediaHelp';
 import { GUEST_RETURN_COPY, RETURN_STALL_MS, guestReturnState, returnFeedHealthFor } from '../components/guest/guestReturnCopy';
 import { GuestOnAirState, guestOnAirBannerVisible, type GuestCue } from '../components/guest/GuestOnAirState';
+import { GuestSongProgress } from '../components/guest/GuestSongProgress';
 import { GuestPeers, type GuestPeer } from '../components/guest/GuestPeers';
 import { tr } from '../components/guest/guestI18n';
 import { GuestReturnLevel } from '../components/guest/GuestReturnLevel';
@@ -49,6 +50,10 @@ async function responseError(response: Response) {
   }
 }
 
+// How often the page asks the studio for its own on-air state while in the call.
+const ON_AIR_POLL_MS = 2_500;
+// The studio stores a cue just after it sends it: a read this soon after a cue message could answer the old one.
+const CUE_SETTLE_MS = 2_000;
 const INVITATION_CLOSED_HINT = 'Ask the studio for a new link.';
 const IN_USE_ELSEWHERE = 'This invitation is already in use in another window. Try again in a minute.';
 const STUDIO_NOT_READY = 'The studio is not ready for guests yet. Try again in a minute.';
@@ -141,6 +146,11 @@ export default function GuestRoute() {
   const [displayName, setDisplayName] = useState('Guest');
   // The studio's cue for this guest's session: live is on air. Null until the studio has said, so nothing is guessed.
   const [cue, setCue] = useState<GuestCue | null>(null);
+  // The studio keeps this guest's sound off the broadcast (its mute, or the slot's Program audio off), as last answered.
+  const [studioMuted, setStudioMuted] = useState(false);
+  const studioOrderRef = useRef(0);
+  // When the studio's last cue message arrived: the server stores a cue just after sending it.
+  const cueMessageAtRef = useRef(0);
   // Orders the studio's cue messages against the heartbeat's answers (see heartbeat).
   const orderRef = useRef(0);
   const cueOrderRef = useRef(0);
@@ -166,6 +176,39 @@ export default function GuestRoute() {
       body: JSON.stringify({ sessionToken: sessionTokenRef.current, telemetry: { left: true } })
     }).catch(() => undefined);
   };
+
+  // The studio's answer about this guest's own on-air state, from the join, a heartbeat or the on-air read.
+  const applyOnAir = (answer: { cue?: GuestCue; studioMuted?: unknown } | null, requestOrder: number) => {
+    // An answer whose request began before the last studio cue was applied describes an older state: it is ignored.
+    if (answer?.cue && requestOrder > cueOrderRef.current) setCue(answer.cue);
+    if (typeof answer?.studioMuted === 'boolean' && requestOrder > studioOrderRef.current) {
+      studioOrderRef.current = requestOrder;
+      setStudioMuted(answer.studioMuted);
+    }
+  };
+
+  // Between heartbeats the page asks only for its own on-air state, so a mute, an unmute or a cue the studio gives
+  // shows within a few seconds. It reads and nothing more; a refused session is the heartbeat's to handle.
+  const readOnAir = async () => {
+    if (!sessionTokenRef.current || waitingRef.current) return;
+    // A cue message just arrived and the server may not have stored it yet: the confirming beat reads it settled.
+    if (Date.now() - cueMessageAtRef.current < CUE_SETTLE_MS) return;
+    const requestOrder = ++orderRef.current;
+    const response = await fetch(apiUrl('/webrtc/session/on-air'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionToken: sessionTokenRef.current })
+    });
+    if (!response.ok) return;
+    applyOnAir((await response.json().catch(() => null)) as { cue?: GuestCue; studioMuted?: unknown } | null, requestOrder);
+  };
+  const readOnAirRef = useRef(readOnAir);
+  readOnAirRef.current = readOnAir;
+  useEffect(() => {
+    if (status !== 'live') return;
+    const timer = window.setInterval(() => void readOnAirRef.current().catch(() => undefined), ON_AIR_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [status]);
 
   const stopHeartbeat = () => {
     if (heartbeatRef.current !== null) window.clearInterval(heartbeatRef.current);
@@ -202,9 +245,8 @@ export default function GuestRoute() {
     if (response.ok) lastHeardRef.current = Date.now();
     if (response.ok) {
       // The studio's cue for this session is kept current on every heartbeat, so a missed message never leaves the page wrong.
-      const answer = (await response.json().catch(() => null)) as { admission?: string; cue?: GuestCue } | null;
-      // An answer whose request began before the last studio cue was applied describes an older state: it is ignored.
-      if (answer?.cue && requestOrder > cueOrderRef.current) setCue(answer.cue);
+      const answer = (await response.json().catch(() => null)) as { admission?: string; cue?: GuestCue; studioMuted?: unknown } | null;
+      applyOnAir(answer, requestOrder);
       if (waitingRef.current) {
         // Another heartbeat may have seen it first.
         if (answer?.admission === 'admitted' && waitingRef.current) {
@@ -461,10 +503,13 @@ export default function GuestRoute() {
         // Absent from a backend without screening: the guest goes straight in.
         admission?: 'waiting' | 'admitted';
         cue?: GuestCue;
+        studioMuted?: boolean;
       };
       window.sessionStorage.setItem(storageKey, credentials.sessionToken);
       // A new join starts with no cue: the next answer from the studio decides.
       setCue(credentials.cue ?? null);
+      studioOrderRef.current = ++orderRef.current;
+      setStudioMuted(credentials.studioMuted === true);
       sessionTokenRef.current = credentials.sessionToken;
       // The join itself is the studio hearing from this page.
       lastHeardRef.current = Date.now();
@@ -661,13 +706,14 @@ export default function GuestRoute() {
             // The studio's cue shows at once; the next heartbeat's cue corrects it after a reload, a reconnect or a missed message.
             if (command.type === 'cue' && (command.cue === 'live' || command.cue === 'standby' || command.cue === 'wrap')) {
               cueOrderRef.current = ++orderRef.current;
+              cueMessageAtRef.current = Date.now();
               setCue(command.cue);
               // The studio stores a live cue after it sends it, so a beat about two seconds later reads it settled.
               if (confirmTimerRef.current !== null) window.clearTimeout(confirmTimerRef.current);
               confirmTimerRef.current = window.setTimeout(() => {
                 confirmTimerRef.current = null;
                 void heartbeatNowRef.current().catch(() => undefined);
-              }, 2_000);
+              }, CUE_SETTLE_MS);
             }
             if (command.type === 'message') void acknowledge(command, 'read');
           }
@@ -871,7 +917,8 @@ export default function GuestRoute() {
           </div>
           <StatusBadge className='ml-auto' label={tr(status)} variant={status === 'live' ? 'live' : status === 'reconnecting' ? 'offline' : 'default'} />
         </header>
-        {guestOnAirBannerVisible(status, cue) ? <GuestOnAirState cue={cue} /> : null}
+        {guestOnAirBannerVisible(status, cue) ? <GuestOnAirState cue={cue} studioMuted={studioMuted} microphoneEnabled={microphoneEnabled} /> : null}
+        {(status === 'live' || status === 'reconnecting') && programId ? <GuestSongProgress programId={programId} /> : null}
         {recording && (status === 'live' || status === 'reconnecting') ? (
           <p role='status' data-testid='guest-recording' className='mb-3 border-l-4 border-red-500 bg-red-500/10 px-3 py-2 text-sm'>
             <strong className='font-semibold'>{tr('This call is being recorded:')}</strong> {tr(canShare ? 'your camera, your microphone and any screen you share' : 'your camera and microphone')}{tr(' are saved while you are in the studio.')}

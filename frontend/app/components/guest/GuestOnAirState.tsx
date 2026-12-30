@@ -1,15 +1,45 @@
-// The guest's own on-air state, from the studio's cue for their session (`cue` on the join and heartbeat responses).
-// Only a live cue is on air; standby and wrap are off air. A missing value shows nothing rather than a guess.
+// The guest's own on-air state. A guest is heard on the broadcast only when all of these hold: the studio cued them
+// live (`cue` on the join, heartbeat and on-air answers), the studio is not keeping their sound off Program
+// (`studioMuted` on the same answers), and their own microphone is on. Standby and wrap are off air. A missing cue
+// shows nothing rather than a guess.
 
 import { tr } from "./guestI18n";
 
 export type GuestCue = "live" | "standby" | "wrap";
 
-export function guestOnAirCopy(cue: GuestCue): { title: string; body: string; onAir: boolean } {
-  if (cue === "live") {
-    return { title: "You're on air", body: "The studio is sending you to air now.", onAir: true };
+/** heard: on the broadcast and audible. muted: on air, but the broadcast does not hear them. off: not on air. */
+export type GuestAirState = "heard" | "muted" | "off";
+
+export interface GuestAir {
+  cue: GuestCue;
+  /** The studio muted the guest, or turned their sound off on the broadcast. */
+  studioMuted: boolean;
+  /** The guest's own microphone, as they set it on this page. */
+  microphoneEnabled: boolean;
+}
+
+export function guestOnAirCopy({ cue, studioMuted, microphoneEnabled }: GuestAir): {
+  state: GuestAirState;
+  title: string;
+  body: string;
+  /** Why the broadcast does not hear a guest who is on air. */
+  reason: string | null;
+} {
+  if (cue !== "live") return { state: "off", title: "Off air", body: "Only the people in the call hear you", reason: null };
+  if (!studioMuted && microphoneEnabled) {
+    return { state: "heard", title: "On air", body: "You are being heard on the broadcast", reason: null };
   }
-  return { title: "Off air", body: "You are not on air. The producer can still see and hear you.", onAir: false };
+  return {
+    state: "muted",
+    title: "On air, muted",
+    body: "The broadcast can't hear you",
+    // The studio's mute comes first: turning the microphone on would not be enough.
+    reason: studioMuted
+      ? microphoneEnabled
+        ? "The studio muted you"
+        : "The studio muted you, and your microphone is off"
+      : "Your microphone is off",
+  };
 }
 
 /**
@@ -20,22 +50,33 @@ export function guestOnAirBannerVisible(status: string, cue: GuestCue | null): c
   return cue !== null && status === "live";
 }
 
+// Colour and words together, never colour alone. Short screens (a phone on its side) get one line.
+const TONE: Record<GuestAirState, string> = {
+  heard: "border-red-300 bg-red-600",
+  muted: "border-amber-300 bg-amber-900",
+  off: "border-white/30 bg-zinc-900",
+};
+
 /** A large, unmissable banner. Polite live region, so a change is read out once. */
-export function GuestOnAirState({ cue }: { cue: GuestCue }) {
-  const copy = guestOnAirCopy(cue);
+export function GuestOnAirState(air: GuestAir) {
+  const copy = guestOnAirCopy(air);
   return (
     <div
       role="status"
       aria-live="polite"
-      data-on-air={copy.onAir ? "true" : "false"}
-      className={
-        copy.onAir
-          ? "mb-4 rounded-2xl border-2 border-red-400 bg-red-600 px-5 py-4 text-center text-white"
-          : "mb-4 rounded-2xl border-2 border-white/30 bg-zinc-900 px-5 py-4 text-center text-white"
-      }
+      data-air-state={copy.state}
+      className={`mb-2 rounded-xl border-2 px-4 py-2 text-center text-white [@media(max-height:500px)]:flex [@media(max-height:500px)]:flex-wrap [@media(max-height:500px)]:items-baseline [@media(max-height:500px)]:justify-center [@media(max-height:500px)]:gap-x-3 [@media(max-height:500px)]:py-1 ${TONE[copy.state]}`}
     >
-      <p className="text-3xl font-bold uppercase tracking-wider">{tr(copy.title)}</p>
-      <p className="mt-1 text-sm text-white/80">{tr(copy.body)}</p>
+      <p className="text-2xl font-bold uppercase tracking-wider [@media(max-height:500px)]:text-base">{tr(copy.title)}</p>
+      <p className="text-sm text-white/90">
+        {tr(copy.body)}
+        {copy.reason ? (
+          <>
+            {" · "}
+            <strong className="font-semibold text-white">{tr(copy.reason)}</strong>
+          </>
+        ) : null}
+      </p>
     </div>
   );
 }

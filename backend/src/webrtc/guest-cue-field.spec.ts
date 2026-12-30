@@ -65,7 +65,7 @@ function serviceWith(invitation: ReturnType<typeof row>) {
 }
 
 describe('the guest heartbeat carries the guest own cue state', () => {
-  it('says live for the session the cue was given to, and only the cue field is added', async () => {
+  it('says live for the session the cue was given to, and adds only the cue and the studio mute', async () => {
     const { service } = serviceWith(row({}));
     const token = service['signSessionToken'](INVITATION, SESSION);
     const answer = await service.heartbeat(token, null);
@@ -74,7 +74,84 @@ describe('the guest heartbeat carries the guest own cue state', () => {
       'activeSessionUntil',
       'admission',
       'cue',
+      'studioMuted',
     ]);
+    expect(answer.studioMuted).toBe(false);
+  });
+
+  // What the guest's page needs to say "heard on the broadcast" truthfully: the same rule the public output uses.
+  it.each([
+    ['no route for the slot and no mute', {}, [], false],
+    ['Program audio on', {}, [{ programAudio: true }], false],
+    [
+      'Program audio turned off for the slot',
+      {},
+      [{ programAudio: false }],
+      true,
+    ],
+    ['the studio mute', { sourceMuted: true }, [], true],
+    [
+      'the studio mute with Program audio on',
+      { sourceMuted: true },
+      [{ programAudio: true }],
+      true,
+    ],
+  ])('studioMuted with %s', async (_name, overrides, routes, expected) => {
+    const { service, prisma } = serviceWith(row(overrides));
+    prisma.sourceRoute.findMany.mockResolvedValue(routes);
+    const answer = await service.heartbeat(
+      service['signSessionToken'](INVITATION, SESSION),
+      null,
+    );
+    expect(answer.studioMuted).toBe(expected);
+    // The cue is the studio's own fact and is not changed by a mute: the page combines the two.
+    expect(answer.cue).toBe('live');
+  });
+
+  it('reads only the route of the guest own slot in their own program', async () => {
+    const { service, prisma } = serviceWith(row({ slotNumber: 3 }));
+    await service.heartbeat(
+      service['signSessionToken'](INVITATION, SESSION),
+      null,
+    );
+    expect(prisma.sourceRoute.findMany).toHaveBeenCalledWith({
+      where: { programId: 'main', sourceKey: 'guest:3' },
+      select: { programAudio: true },
+      take: 1,
+    });
+  });
+
+  it('the on-air read answers the same two facts as the heartbeat, and writes nothing', async () => {
+    const { service, prisma } = serviceWith(row({}));
+    prisma.sourceRoute.findMany.mockResolvedValue([{ programAudio: false }]);
+    const token = service['signSessionToken'](INVITATION, SESSION);
+    const read = await service.guestOnAir(token);
+    expect(read).toEqual({ cue: 'live', studioMuted: true });
+    expect(prisma.guestInvitation.update).not.toHaveBeenCalled();
+    expect(prisma.guestInvitation.updateMany).not.toHaveBeenCalled();
+    expect(prisma.guestEvent.create).not.toHaveBeenCalled();
+    const beat = await service.heartbeat(token, null);
+    expect({ cue: beat.cue, studioMuted: beat.studioMuted }).toEqual(read);
+  });
+
+  it('the on-air read is refused for a session that is not the active one', async () => {
+    const { service, prisma } = serviceWith(row({}));
+    prisma.guestInvitation.findFirst.mockResolvedValue(null as never);
+    await expect(
+      service.guestOnAir(service['signSessionToken'](INVITATION, 'other')),
+    ).rejects.toThrow('Guest session is inactive.');
+  });
+
+  it('a guest without a slot is muted only by the studio mute, and no route is read', async () => {
+    const { service, prisma } = serviceWith(
+      row({ slotNumber: null, sourceMuted: true }),
+    );
+    const answer = await service.heartbeat(
+      service['signSessionToken'](INVITATION, SESSION),
+      null,
+    );
+    expect(answer.studioMuted).toBe(true);
+    expect(prisma.sourceRoute.findMany).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -185,7 +262,33 @@ describe('a rejoin after a lapse answers standby', () => {
       'fictional-invitation-token',
       service['signSessionToken'](INVITATION, SESSION),
     );
-    expect(join).toMatchObject({ cue: 'live' });
+    expect(join).toMatchObject({ cue: 'live', studioMuted: false });
+  });
+
+  it('the join response says when the studio keeps the guest off Program', async () => {
+    jest
+      .spyOn(RoomServiceClient.prototype, 'createRoom')
+      .mockResolvedValue({} as never);
+    jest
+      .spyOn(RoomServiceClient.prototype, 'listParticipants')
+      .mockResolvedValue([]);
+    const invitation = row({});
+    const { service, prisma } = serviceWith(invitation);
+    prisma.sourceRoute.findMany.mockResolvedValue([{ programAudio: false }]);
+    jest
+      .spyOn(service as never, 'verifyInvitationToken' as never)
+      .mockResolvedValue(invitation as never);
+    jest
+      .spyOn(service as never, 'ensureScreeningRoom' as never)
+      .mockResolvedValue(undefined as never);
+    prisma.guestInvitation.updateMany = jest
+      .fn<Promise<{ count: number }>, []>()
+      .mockResolvedValueOnce({ count: 1 });
+    const join = await service.redeemInvitation(
+      'fictional-invitation-token',
+      service['signSessionToken'](INVITATION, SESSION),
+    );
+    expect(join).toMatchObject({ cue: 'live', studioMuted: true });
   });
 
   it('the next heartbeat after a lapse return is standby too', async () => {

@@ -27,6 +27,7 @@ import {
   publicOutputRoomName,
   publicOutputSlots,
   type PublicOutputTokenResult,
+  guestProgramAudio,
 } from './public-output';
 import { ConfigService } from '@nestjs/config';
 import type { GuestCommand, GuestInvitation, Prisma } from '@prisma/client';
@@ -710,6 +711,7 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
               sessionId,
             )
           : 'standby',
+      studioMuted: await this.guestStudioMuted(invitation),
     };
   }
 
@@ -789,7 +791,43 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
       admission: session.invitation.admittedAt ? 'admitted' : 'waiting',
       // The guest's own cue for this session only, from the invitation the verified token resolved.
       cue: guestCueState(session.invitation, session.sessionId),
+      // Whether the studio keeps this guest's sound off Program, so their page never says "heard" when they are not.
+      studioMuted: await this.guestStudioMuted(session.invitation),
     };
+  }
+
+  /**
+   * The guest's own on-air facts and nothing else, for the page to ask every few seconds: it reads, writes nothing,
+   * and does not keep the session alive (the heartbeat does). The same two fields the heartbeat answers with.
+   */
+  async guestOnAir(sessionTokenValue: unknown) {
+    const session = await this.requireActiveSession(sessionTokenValue);
+    return {
+      cue: guestCueState(session.invitation, session.sessionId),
+      studioMuted: await this.guestStudioMuted(session.invitation),
+    };
+  }
+
+  /**
+   * True when the studio keeps this guest's sound off Program whatever their cue: the guest is muted, or their slot's
+   * Program audio is off. The same rule the public output forwards by.
+   */
+  private async guestStudioMuted(invitation: {
+    programId: string;
+    slotNumber: number | null;
+    sourceMuted: boolean;
+  }): Promise<boolean> {
+    // A guest without a slot has no route: only the studio's mute can keep them off.
+    if (invitation.slotNumber === null) return invitation.sourceMuted;
+    const [route] = await this.prisma.sourceRoute.findMany({
+      where: {
+        programId: invitation.programId,
+        sourceKey: `guest:${invitation.slotNumber}`,
+      },
+      select: { programAudio: true },
+      take: 1,
+    });
+    return !guestProgramAudio(route, invitation.sourceMuted);
   }
 
   async acknowledgeCommand(

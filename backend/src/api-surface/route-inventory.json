@@ -1804,5 +1804,11 @@
     "path": "/webrtc/session/heartbeat",
     "public": true,
     "permission": "alcantara:webrtc:read"
+  },
+  {
+    "method": "POST",
+    "path": "/webrtc/session/on-air",
+    "public": true,
+    "permission": "alcantara:webrtc:read"
   }
 ]

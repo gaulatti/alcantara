@@ -71,6 +71,11 @@ let scheduledBeat: (() => void) | null;
 let heartbeatGate: Promise<void> | null;
 // The studio's cue for the guest's session, as the join and heartbeat responses carry it.
 let cueState: 'live' | 'standby' | 'wrap' | undefined;
+// Whether the studio keeps the guest's sound off the broadcast, on the same answers and on the on-air read.
+let studioMuted: boolean;
+// The page's own on-air read, every few seconds while in the call.
+let onAirPoll: (() => void) | null;
+let onAirReads: number;
 
 const track = () => ({ enabled: true, stop() {}, getSettings: () => ({}) });
 
@@ -83,6 +88,9 @@ beforeEach(() => {
   scheduledBeat = null;
   heartbeatGate = null;
   cueState = 'standby';
+  studioMuted = false;
+  onAirPoll = null;
+  onAirReads = 0;
   window.sessionStorage.clear();
   const video = [track()];
   const audio = [track()];
@@ -103,6 +111,10 @@ beforeEach(() => {
     }
     if (delay === 20_000) {
       scheduledBeat = handler;
+      return 0;
+    }
+    if (delay === 2_500) {
+      onAirPoll = handler;
       return 0;
     }
     return realSetInterval(handler, delay);
@@ -136,14 +148,20 @@ beforeEach(() => {
           returnVideo: 'program',
           returnAudioBus: 'master',
           admission,
-          cue: cueState
+          cue: cueState,
+          studioMuted
         });
       if (url.endsWith('/webrtc/session/heartbeat')) {
         beats.push((JSON.parse(String(init!.body)) as { telemetry: Record<string, unknown> }).telemetry);
         // The server answers from the state it holds when the request arrives, whatever arrives while it is on the way.
         const answered = cueState;
         if (heartbeatGate) await heartbeatGate;
-        return refused ? new Response(null, { status: 401 }) : Response.json({ admission, cue: answered });
+        return refused ? new Response(null, { status: 401 }) : Response.json({ admission, cue: answered, studioMuted });
+      }
+      if (url.endsWith('/webrtc/session/on-air')) {
+        onAirReads += 1;
+        expect(JSON.parse(String(init!.body))).toEqual({ sessionToken: 'session-1' });
+        return Response.json({ cue: cueState, studioMuted });
       }
       return new Response(null, { status: 204 });
     })
@@ -260,18 +278,18 @@ async function joinAdmitted() {
   fireEvent.click(screen.getByRole('button', { name: /Join studio/ }));
 }
 
-it('shows You\'re on air when the studio has cued the guest live, and Off air when it stands them by', async () => {
+it('shows On air when the studio has cued the guest live, and Off air when it stands them by', async () => {
   admission = 'admitted';
   cueState = 'live';
   await joinAdmitted();
   await live();
-  expect(screen.getByText("You're on air")).toBeVisible();
-  expect(screen.getByText("You're on air").closest('[role="status"]')).toHaveAttribute('data-on-air', 'true');
+  expect(screen.getByText("On air")).toBeVisible();
+  expect(screen.getByText("On air").closest('[role="status"]')).toHaveAttribute('data-air-state', 'heard');
 
   cueState = 'standby';
   await act(async () => scheduledBeat!());
   expect(await screen.findByText('Off air')).toBeVisible();
-  expect(screen.queryByText("You're on air")).toBeNull();
+  expect(screen.queryByText("On air")).toBeNull();
 });
 
 it('shows no on-air state until the studio has said, rather than guessing Off air', async () => {
@@ -279,7 +297,7 @@ it('shows no on-air state until the studio has said, rather than guessing Off ai
   cueState = undefined;
   await joinAdmitted();
   await live();
-  expect(screen.queryByText("You're on air")).toBeNull();
+  expect(screen.queryByText("On air")).toBeNull();
   expect(screen.queryByText('Off air')).toBeNull();
 });
 
@@ -294,7 +312,7 @@ it('a director cue message flips the banner at once, without waiting for a heart
   await waitFor(() => expect(beats.length).toBeGreaterThan(0));
   expect(screen.getByText('Off air')).toBeVisible();
   act(() => lk.state.rooms[0].emit('dataReceived', cueMessage('live'), undefined, undefined, 'alcantara-director'));
-  expect(screen.getByText("You're on air")).toBeVisible();
+  expect(screen.getByText("On air")).toBeVisible();
   act(() => lk.state.rooms[0].emit('dataReceived', cueMessage('standby'), undefined, undefined, 'alcantara-director'));
   expect(screen.getByText('Off air')).toBeVisible();
 });
@@ -306,12 +324,12 @@ it('the next heartbeat corrects a banner the studio message got wrong', async ()
   await live();
   await waitFor(() => expect(beats.length).toBeGreaterThan(0));
   act(() => lk.state.rooms[0].emit('dataReceived', cueMessage('live'), undefined, undefined, 'alcantara-director'));
-  expect(screen.getByText("You're on air")).toBeVisible();
+  expect(screen.getByText("On air")).toBeVisible();
   // The server says standby (for example after a rejoin the page did not see): the heartbeat wins.
   cueState = 'standby';
   await act(async () => scheduledBeat!());
   expect(await screen.findByText('Off air')).toBeVisible();
-  expect(screen.queryByText("You're on air")).toBeNull();
+  expect(screen.queryByText("On air")).toBeNull();
 });
 
 it('a reconnect clears the banner until the studio answers again', async () => {
@@ -320,9 +338,9 @@ it('a reconnect clears the banner until the studio answers again', async () => {
   await joinAdmitted();
   await live();
   await waitFor(() => expect(beats.length).toBeGreaterThan(0));
-  expect(screen.getByText("You're on air")).toBeVisible();
+  expect(screen.getByText("On air")).toBeVisible();
   act(() => lk.state.rooms[0].emit('connectionStateChanged', 'reconnecting'));
-  expect(screen.queryByText("You're on air")).toBeNull();
+  expect(screen.queryByText("On air")).toBeNull();
   expect(screen.queryByText('Off air')).toBeNull();
 });
 
@@ -335,7 +353,7 @@ it('a cue message from another participant does not set the banner', async () =>
   act(() =>
     lk.state.rooms[0].emit('dataReceived', cueMessage('live'), { identity: 'guest-other' }, undefined, 'alcantara-director'),
   );
-  expect(screen.queryByText("You're on air")).toBeNull();
+  expect(screen.queryByText("On air")).toBeNull();
   expect(screen.getByText('Off air')).toBeVisible();
 });
 
@@ -345,7 +363,7 @@ it('a heartbeat that started before the studio cue cannot override it, in either
   await joinAdmitted();
   await live();
   await waitFor(() => expect(beats.length).toBeGreaterThan(0));
-  expect(screen.getByText("You're on air")).toBeVisible();
+  expect(screen.getByText("On air")).toBeVisible();
   // A beat that the server answers as live, held on the way back, while the studio sends wrap.
   let release!: () => void;
   heartbeatGate = new Promise<void>((resolve) => (release = resolve));
@@ -356,7 +374,7 @@ it('a heartbeat that started before the studio cue cannot override it, in either
   heartbeatGate = null;
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
   expect(screen.getByText('Off air')).toBeVisible();
-  expect(screen.queryByText("You're on air")).toBeNull();
+  expect(screen.queryByText("On air")).toBeNull();
 });
 
 it('a studio live cue, then the confirming beat, shows on air', async () => {
@@ -367,11 +385,11 @@ it('a studio live cue, then the confirming beat, shows on air', async () => {
   await waitFor(() => expect(beats.length).toBeGreaterThan(0));
   cueState = 'live';
   act(() => lk.state.rooms[0].emit('dataReceived', cueMessage('live'), undefined, undefined, 'alcantara-director'));
-  expect(screen.getByText("You're on air")).toBeVisible();
+  expect(screen.getByText("On air")).toBeVisible();
   // The confirming beat about two seconds later reads the stored state; it agrees.
   const before = beats.length;
   await waitFor(() => expect(beats.length).toBeGreaterThan(before), { timeout: 3_000 });
-  expect(screen.getByText("You're on air")).toBeVisible();
+  expect(screen.getByText("On air")).toBeVisible();
 });
 
 it('a reconnect reads the studio cue at once, not on the next 20-second beat', async () => {
@@ -384,7 +402,7 @@ it('a reconnect reads the studio cue at once, not on the next 20-second beat', a
   const before = beats.length;
   act(() => lk.state.rooms[0].emit('connectionStateChanged', 'connected'));
   await waitFor(() => expect(beats.length).toBeGreaterThan(before));
-  expect(await screen.findByText("You're on air")).toBeVisible();
+  expect(await screen.findByText("On air")).toBeVisible();
 });
 
 it('an answer in flight from before a reconnect cannot refill the cleared banner', async () => {
@@ -393,18 +411,111 @@ it('an answer in flight from before a reconnect cannot refill the cleared banner
   await joinAdmitted();
   await live();
   await waitFor(() => expect(beats.length).toBeGreaterThan(0));
-  expect(screen.getByText("You're on air")).toBeVisible();
+  expect(screen.getByText("On air")).toBeVisible();
   let release!: () => void;
   heartbeatGate = new Promise<void>((resolve) => (release = resolve));
   await act(async () => scheduledBeat!());
   act(() => lk.state.rooms[0].emit('connectionStateChanged', 'reconnecting'));
-  expect(screen.queryByText("You're on air")).toBeNull();
+  expect(screen.queryByText("On air")).toBeNull();
   await act(async () => release());
   heartbeatGate = null;
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-  expect(screen.queryByText("You're on air")).toBeNull();
+  expect(screen.queryByText("On air")).toBeNull();
 });
 
+// Heard on the broadcast needs three things: a live cue, no studio mute, and the guest's own microphone on.
+const banner = () => screen.getByText(/^(On air|On air, muted|Off air)$/).closest('[role="status"]')!;
+
+it('says On air, heard, only when cued live, not muted by the studio and with the microphone on', async () => {
+  admission = 'admitted';
+  cueState = 'live';
+  await joinAdmitted();
+  await live();
+  expect(banner()).toHaveAttribute('data-air-state', 'heard');
+  expect(banner()).toHaveTextContent('You are being heard on the broadcast');
+});
+
+it('says On air, muted, The studio muted you, within one on-air read of the studio muting, and back when it unmutes', async () => {
+  admission = 'admitted';
+  cueState = 'live';
+  await joinAdmitted();
+  await live();
+  await waitFor(() => expect(onAirPoll).not.toBeNull());
+  studioMuted = true;
+  await act(async () => onAirPoll!());
+  await waitFor(() => expect(banner()).toHaveAttribute('data-air-state', 'muted'));
+  expect(screen.getByText('On air, muted')).toBeVisible();
+  expect(banner()).toHaveTextContent("The broadcast can't hear you · The studio muted you");
+  expect(screen.queryByText('On air')).toBeNull();
+
+  studioMuted = false;
+  await act(async () => onAirPoll!());
+  await waitFor(() => expect(banner()).toHaveAttribute('data-air-state', 'heard'));
+});
+
+it('says the studio muted the guest from the join answer on, before any read', async () => {
+  admission = 'admitted';
+  cueState = 'live';
+  studioMuted = true;
+  await joinAdmitted();
+  await live();
+  expect(banner()).toHaveTextContent('The studio muted you');
+});
+
+it('says On air, muted, Your microphone is off, at once when the guest turns their own microphone off', async () => {
+  admission = 'admitted';
+  cueState = 'live';
+  await joinAdmitted();
+  await live();
+  fireEvent.click(screen.getByRole('button', { name: /Mic on/ }));
+  await waitFor(() => expect(banner()).toHaveAttribute('data-air-state', 'muted'));
+  expect(banner()).toHaveTextContent("The broadcast can't hear you · Your microphone is off");
+  fireEvent.click(screen.getByRole('button', { name: /Mic off/ }));
+  await waitFor(() => expect(banner()).toHaveAttribute('data-air-state', 'heard'));
+});
+
+it('says Off air, only the call hears you, when not cued live, whatever the mutes', async () => {
+  admission = 'admitted';
+  cueState = 'standby';
+  studioMuted = true;
+  await joinAdmitted();
+  await live();
+  expect(banner()).toHaveAttribute('data-air-state', 'off');
+  expect(banner()).toHaveTextContent('Only the people in the call hear you');
+  expect(banner()).not.toHaveTextContent('muted');
+});
+
+it('the on-air read picks up a cue the page missed, and shows one banner only', async () => {
+  admission = 'admitted';
+  cueState = 'standby';
+  await joinAdmitted();
+  await live();
+  await waitFor(() => expect(onAirPoll).not.toBeNull());
+  cueState = 'live';
+  await act(async () => onAirPoll!());
+  await waitFor(() => expect(banner()).toHaveAttribute('data-air-state', 'heard'));
+  expect(screen.getAllByText(/^(On air|On air, muted|Off air)$/)).toHaveLength(1);
+});
+
+it('does not ask right after a cue message, when the server may not have stored the cue yet', async () => {
+  admission = 'admitted';
+  cueState = 'standby';
+  await joinAdmitted();
+  await live();
+  await waitFor(() => expect(onAirPoll).not.toBeNull());
+  act(() => lk.state.rooms[0].emit('dataReceived', cueMessage('live'), undefined, undefined, 'alcantara-director'));
+  const before = onAirReads;
+  // The server still holds standby: a read now would take the guest off air on the page for a moment.
+  await act(async () => onAirPoll!());
+  expect(onAirReads).toBe(before);
+  expect(banner()).toHaveAttribute('data-air-state', 'heard');
+});
+
+it('does not ask for the on-air state while waiting to be let in', async () => {
+  await join();
+  expect(onAirPoll).toBeNull();
+  expect(onAirReads).toBe(0);
+});
 
 // A studio that cannot be reached while the guest waits: nothing is thrown at the page, and the wait goes on.
 const dropHeartbeats = () => {

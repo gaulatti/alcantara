@@ -4,6 +4,7 @@ import { useParams } from 'react-router';
 import { apiUrl } from '../utils/apiBaseUrl';
 import { isProgramFeed, preferredProgramFeed } from '../utils/programFeed';
 import { startPublicForwarder } from '../utils/publicForwarder';
+import { songPosition } from '../utils/songPosition';
 import type { GuestScreen } from '../utils/guestSlots';
 import { AUDIO_BUSES, BUS_TRACK_NAMES, busLevel, busRoutesOf, type AudioBus, type BusRoute } from '../components/routes/audioBuses';
 
@@ -451,13 +452,12 @@ export default function ReturnRouterRoute() {
         if (!response.ok) return;
         const playback = (await response.json()) as { audioUrl?: unknown; isPlaying?: unknown; currentTimeMs?: unknown; durationMs?: unknown; updatedAt?: unknown };
         const url = typeof playback.audioUrl === 'string' ? playback.audioUrl : '';
-        const age = Date.now() - Date.parse(String(playback.updatedAt));
-        const position = (Number(playback.currentTimeMs) + (Number.isFinite(age) && age > 0 ? age : 0)) / 1000;
-        const duration = Number(playback.durationMs) / 1000;
-        if (playback.isPlaying !== true || !url.startsWith('https://') || !Number.isFinite(position) || (Number.isFinite(duration) && duration > 0 && position >= duration)) {
+        const at = songPosition(playback);
+        if (!at || !url.startsWith('https://')) {
           stopSong();
           return;
         }
+        const position = at.positionMs / 1000;
         if (songBed?.url !== url) {
           stopSong();
           const element = new Audio();

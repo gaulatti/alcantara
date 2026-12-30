@@ -42,6 +42,8 @@ function setup() {
         .mockResolvedValue(invitation),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
+    // No guest slot has a route: the join and heartbeat answers read none.
+    sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
     guestEvent: { create: jest.fn() },
   };
   const metrics = new ManagedMetricsService();
