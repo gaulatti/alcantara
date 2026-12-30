@@ -349,7 +349,7 @@ interface RunningManualSequence {
 @Injectable()
 export class FlightService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(FlightService.name);
-  private startCheck: ((programId: string) => void) | null = null;
+  private startCheck: ((programId: string) => void | Promise<void>) | null = null;
   private readonly runtimes = new Map<string, FlightRuntimeState>();
   /** Programs whose engine is unavailable now, as handleEngineAvailability reports it. */
   private readonly enginesDown = new Set<string>();
@@ -2018,8 +2018,8 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
     return this.startAt(programId, 0);
   }
 
-  /** Asked before a rundown starts; it throws to refuse (a simulcast program takes its cues from the radio). */
-  refuseStartWhen(check: (programId: string) => void): void {
+  /** Asked before a rundown starts: it may make room first (a simulcast turns itself off), or throw to refuse. */
+  refuseStartWhen(check: (programId: string) => void | Promise<void>): void {
     this.startCheck = check;
   }
 
@@ -2087,7 +2087,7 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
     startIndex: number,
   ): Promise<{ ok: boolean }> {
     const normalizedProgramId = this.normalizeProgramId(programId);
-    this.startCheck?.(normalizedProgramId);
+    await this.startCheck?.(normalizedProgramId);
     const state = await this.getProgramStateRecord(normalizedProgramId);
 
     if (!state.activeFlightSequenceId) {

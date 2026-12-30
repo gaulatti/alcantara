@@ -129,11 +129,16 @@ export class SimulcastService
 
   async onApplicationBootstrap(): Promise<void> {
     if (isDeployCandidate()) return;
-    this.flights.refuseStartWhen((programId) => {
-      if (this.attached.has(programId))
-        throw new ConflictException(
-          'This program simulcasts a radio. Turn the simulcast off to run its rundown.',
-        );
+    // Starting a rundown is one click too: the simulcast turns itself off first, keeping its radio and recipe for
+    // the way back, instead of refusing the start until the operator finds the switch.
+    this.flights.refuseStartWhen(async (programId) => {
+      const simulcast = this.attached.get(programId);
+      if (!simulcast) return;
+      await this.put(programId, {
+        enabled: false,
+        radioProgramId: simulcast.radioProgramId,
+        recipeId: simulcast.recipeId,
+      });
     });
     await startWhenActive(this.lease, () => this.start());
   }

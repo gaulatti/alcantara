@@ -40,7 +40,7 @@ const ITEMS = [
 function setup(rows: object[] = []) {
   let onAir: ReturnType<typeof song> | null = null;
   let scene: number | null = 65;
-  let startCheck: (programId: string) => void = () => undefined;
+  let startCheck: (programId: string) => void | Promise<void> = () => undefined;
   const ran: string[] = [];
   const prisma = {
     programSimulcast: {
@@ -380,9 +380,16 @@ describe('SimulcastService', () => {
       expect(t.scene()).toBe(65);
     });
 
-    it('refuses to start the rundown of a simulcast program only', () => {
-      expect(() => t.startCheck(TV)).toThrow(ConflictException);
-      expect(() => t.startCheck('other')).not.toThrow();
+    it('turns the simulcast off when the rundown of that program starts, keeping its radio and recipe', async () => {
+      await t.startCheck('other');
+      expect((await t.service.live(TV)).radioProgramId).toBe(FM);
+      await t.startCheck(TV);
+      expect((await t.service.live(TV)).radioProgramId).toBeNull();
+      expect(t.prisma.programSimulcast.upsert).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          update: expect.objectContaining({ enabled: false, radioProgramId: FM }),
+        }),
+      );
     });
   });
 
