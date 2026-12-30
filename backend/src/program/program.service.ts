@@ -4197,57 +4197,6 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
    * failed timed cue, a rundown stopSong cue) stops the song but keeps the
    * rotation's mode; only operator stops halt it (#173).
    */
-  /**
-   * A single song put on air by hand or by a rundown stays in the show's song slot after it ends on its own, and
-   * the on-air page then keeps showing it as playing. When the playout says nothing plays any more, that one song
-   * leaves the slot. A rotation (more than one song, or autoplay) is left alone, and so is a slot that already
-   * holds another song.
-   */
-  private async emptyEndedSongSlot(
-    programId: string,
-    endedAudioUrl: string,
-  ): Promise<void> {
-    if (!endedAudioUrl) return;
-    const state = await this.prisma.programState.findUnique({
-      where: { programId },
-      select: { songSequence: true, audioMixer: true },
-    });
-    const sequence = state?.songSequence;
-    if (!sequence || typeof sequence !== 'object' || Array.isArray(sequence))
-      return;
-    const record = sequence as Record<string, unknown>;
-    const items = Array.isArray(record.items) ? record.items : [];
-    const only = items[0] as Record<string, unknown> | undefined;
-    if (
-      record.mode !== 'manual' ||
-      items.length !== 1 ||
-      !only ||
-      only.kind === 'sequence' ||
-      record.activeItemId !== only.id ||
-      only.audioUrl !== endedAudioUrl
-    )
-      return;
-    const updatedSequence = { ...record, activeItemId: null };
-    await this.prisma.programState.update({
-      where: { programId },
-      data: {
-        songSequence: updatedSequence as unknown as Prisma.InputJsonValue,
-      },
-    });
-    this.broadcastUpdate(programId, {
-      type: 'audio_bus_update',
-      programId,
-      settings: {
-        songSequence: updatedSequence,
-        sequenceVersion: programSongSequenceVersion(updatedSequence),
-        mixerSettings: this.withResolvedProgramAudioMixerSettings(
-          state.audioMixer,
-        ),
-      },
-      updatedAt: new Date().toISOString(),
-    });
-  }
-
   takeProgramSongOffAir(
     programId: string = ProgramService.DEFAULT_PROGRAM_ID,
     options: { flightDriven?: boolean } = {},
@@ -4927,14 +4876,6 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
           triggeredAt: event.triggeredAt,
           playback,
         });
-        void this.emptyEndedSongSlot(
-          normalizedProgramId,
-          previous?.audioUrl ?? '',
-        ).catch((error) =>
-          console.error(
-            `[Program] ended song slot not emptied on ${normalizedProgramId}: ${String(error)}`,
-          ),
-        );
         break;
       }
       case 'jingle_command': {
