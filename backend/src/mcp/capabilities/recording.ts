@@ -55,7 +55,7 @@ export class RecordingMcpTools {
         name: 'recording_status',
         title: 'Read the recording of a program',
         description:
-          'Reads the recording of a program: state, times, size, segments, errors, finalization and disk quota. A program on air through Condell is recorded by Croccante: the answer then also has recordingId (the recording wanted now, or null) and recordings, the recorded parts newest first (id, recordingId, state, times, bytes, seconds, whether it has a file). It carries no link to a file: parts are downloaded from the console. When the recorder cannot be used the answer is unavailable, with the reason.',
+          'Reads the recording of a program: state, times, size, segments, errors, finalization and disk quota. A program on air through Condell is recorded by Croccante: the answer then also has recordingId (the recording wanted now, or null) and recordings, the recorded parts newest first (id, recordingId, state, times, bytes, seconds, whether it has a file), and, when Croccante joins the parts, wholeRecordings, one entry per recording newest first (id, state, times, bytes, seconds, parts, discontinuities, partIds, whether it has a file). It carries no link to a file: recordings are downloaded from the console. When the recorder cannot be used the answer is unavailable, with the reason.',
         permission: permissions.read,
         shape: { program_id: programIdArg },
         run: (args) =>

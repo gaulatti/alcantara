@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RecordingState, RecordingStatus } from "../models/broadcast";
@@ -120,6 +121,164 @@ describe("RecordingStatusView: parts recorded by Croccante", () => {
       />,
     );
     expect(screen.queryByRole("list")).toBeNull();
+  });
+});
+
+describe("RecordingStatusView: whole recordings", () => {
+  const part = (id: string) => ({
+    id,
+    recordingId: "rec-1",
+    state: "complete" as const,
+    startedAt: "2026-12-27T15:30:20Z",
+    endedAt: "2026-12-27T16:30:20Z",
+    bytes: 2_500_000,
+    durationSeconds: 3600,
+    sha256: null,
+    downloadable: true,
+  });
+  const whole = (
+    id: string,
+    extra: Partial<
+      NonNullable<RecordingStatus["wholeRecordings"]>[number]
+    > = {},
+  ) => ({
+    id,
+    state: "complete" as const,
+    startedAt: "2026-12-27T15:30:20Z",
+    endedAt: "2026-12-27T17:40:20Z",
+    bytes: 7_500_000,
+    durationSeconds: 7800,
+    parts: 3,
+    discontinuities: 0,
+    partIds: ["p0", "p1", "p2"],
+    downloadable: true,
+    ...extra,
+  });
+  const parts = [part("p2"), part("p1"), part("p0")];
+  const view = (
+    status: Partial<RecordingStatus>,
+    onDownload = vi.fn(),
+    downloading: string | null = null,
+  ) => {
+    render(
+      <RecordingStatusView
+        status={{
+          ...baseStatus("complete"),
+          recorder: "croccante",
+          recordingId: null,
+          recordings: parts,
+          ...status,
+        }}
+        busy={null}
+        message=""
+        onStart={vi.fn()}
+        onStop={vi.fn()}
+        onRefresh={vi.fn()}
+        downloading={downloading}
+        onDownload={onDownload}
+      />,
+    );
+    return onDownload;
+  };
+
+  it("shows one row and one download for a recording of three parts", () => {
+    const onDownload = view({ wholeRecordings: [whole("rec-1")] });
+    const list = screen.getByRole("list", { name: "Recordings" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("Complete · 2:10:00 · 7.5 MB · 3 parts");
+    expect(rows[0]).not.toHaveTextContent("join");
+    const buttons = screen.getAllByRole("button", {
+      name: "Download recording (.ts)",
+    });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(onDownload).toHaveBeenCalledWith("rec-1");
+  });
+
+  it("keeps the parts under a closed Parts disclosure, each with its own download", () => {
+    const onDownload = view({ wholeRecordings: [whole("rec-1")] });
+    const disclosure = screen.getByText("Parts").closest("details")!;
+    expect(disclosure.open).toBe(false);
+    const inside = within(disclosure);
+    expect(inside.getAllByRole("listitem", { hidden: true })).toHaveLength(3);
+    const buttons = inside.getAllByRole("button", {
+      name: "Download .ts",
+      hidden: true,
+    });
+    expect(buttons).toHaveLength(3);
+    fireEvent.click(buttons[1]);
+    expect(onDownload).toHaveBeenCalledWith("p1");
+  });
+
+  it("says in plain words when joins may show, and offers no download for a recording without a file", () => {
+    view({
+      wholeRecordings: [
+        whole("rec-3", {
+          state: "recording",
+          downloadable: false,
+          parts: 1,
+          startedAt: null,
+        }),
+        whole("rec-2", { state: "partial", discontinuities: 2 }),
+        whole("rec-1", { discontinuities: 1 }),
+      ],
+    });
+    const rows = within(
+      screen.getByRole("list", { name: "Recordings" }),
+    ).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("rec-3 · Recording");
+    expect(rows[0]).toHaveTextContent("1 part");
+    expect(rows[0]).not.toHaveTextContent("1 parts");
+    expect(within(rows[0]).queryByRole("button")).toBeNull();
+    expect(rows[1]).toHaveTextContent(
+      "Partial · 2:10:00 · 7.5 MB · 3 parts · 2 joins may show a brief jump",
+    );
+    expect(rows[2]).toHaveTextContent("1 join may show a brief jump");
+  });
+
+  it("shows which download is being prepared and holds the others", () => {
+    view(
+      { wholeRecordings: [whole("rec-2"), whole("rec-1")] },
+      vi.fn(),
+      "rec-2",
+    );
+    expect(screen.getByRole("button", { name: "Preparing…" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Download recording (.ts)" }),
+    ).toBeDisabled();
+  });
+
+  it("has no Parts disclosure when no part is listed", () => {
+    view({ wholeRecordings: [whole("rec-1")], recordings: [] });
+    expect(screen.queryByText("Parts")).toBeNull();
+  });
+
+  it("renders what it rendered before when the status has no whole recordings", () => {
+    const listOf = (status: Partial<RecordingStatus>) => {
+      view(status);
+      const html = screen.getByRole("region", {
+        name: "Program recording",
+      }).outerHTML;
+      cleanup();
+      return html;
+    };
+    const before = listOf({});
+    expect(listOf({ wholeRecordings: [] })).toBe(before);
+    expect(listOf({ wholeRecordings: undefined })).toBe(before);
+
+    view({});
+    expect(screen.queryByText("Parts")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Recordings" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Download recording (.ts)" }),
+    ).toBeNull();
+    expect(
+      within(screen.getByRole("list", { name: "Recorded files" })).getAllByRole(
+        "button",
+        { name: "Download .ts" },
+      ),
+    ).toHaveLength(3);
   });
 });
 

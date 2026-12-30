@@ -80,6 +80,24 @@ export interface RecordingPart {
   downloadable: boolean;
 }
 
+/** One whole recording of a program recorded by Croccante: every part of one taping, downloaded as one file. */
+export interface WholeRecording {
+  /** The recording's id: what a download names. */
+  id: string;
+  state: RecordingPart["state"];
+  startedAt: string | null;
+  endedAt: string | null;
+  bytes: number;
+  durationSeconds: number;
+  /** How many parts the recording has. */
+  parts: number;
+  /** The joins in the file where the capture did not run on: the picture may jump there. */
+  discontinuities: number;
+  /** The parts' ids, oldest first. */
+  partIds: string[];
+  downloadable: boolean;
+}
+
 export interface RecordingStatus {
   /** Set for a program on air through Condell orders: Croccante records it. Absent: Alana does. */
   recorder?: "croccante";
@@ -87,6 +105,8 @@ export interface RecordingStatus {
   recordingId?: string | null;
   /** The recorded parts, newest first (Croccante only). */
   recordings?: RecordingPart[];
+  /** The whole recordings, newest first. Absent when Croccante does not join the parts yet: the parts are then listed. */
+  wholeRecordings?: WholeRecording[];
   enabled: boolean;
   state: RecordingState;
   requestedAt: string | null;

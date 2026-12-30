@@ -92,6 +92,31 @@ export interface RecordingWire {
   label?: string;
 }
 
+/**
+ * One whole recording as the service lists it: every part recorded under one label, read as one file. `id` is the
+ * label, and the `recording_id` ReadRecording takes to read the parts back to back. A service from before this
+ * lists none and answers NOT_FOUND to a label.
+ */
+export interface WholeRecordingWire {
+  id: string;
+  /** recording, finalizing, complete, partial or failed. */
+  state: string;
+  started_at?: string;
+  ended_at?: string;
+  byte_length?: string | number;
+  duration_ms?: string | number;
+  parts?: string | number;
+  discontinuities?: string | number;
+  /** The parts' ids, oldest first. */
+  part_ids?: string[];
+}
+
+/** What ListRecordings answers: the parts, and the whole recordings when the service has them. */
+export interface RecordingListWire {
+  recordings: RecordingWire[];
+  whole_recordings: WholeRecordingWire[];
+}
+
 export interface ReadRecordingChunkWire {
   data: Uint8Array;
   offset?: string | number;
@@ -114,10 +139,13 @@ export interface StreamControlClient {
   /** Apply (create, update or renew) an order, authorized by a service PAT. */
   apply(order: OrderWire, token: string): Promise<StreamStatusWire>;
   stop(streamId: string, generation: number, token: string): Promise<void>;
-  /** croccante#68: the recorded parts of a stream, newest first. `UNIMPLEMENTED` from a service with no recorder. */
-  listRecordings(streamId: string, token: string): Promise<RecordingWire[]>;
   /**
-   * croccante#68: the final MPEG-TS of one part from a byte offset, in chunks of at most 1 MiB. Nothing is sent
+   * croccante#68: the recorded parts of a stream, newest first, and its whole recordings (none from a service that
+   * does not join parts yet). `UNIMPLEMENTED` from a service with no recorder.
+   */
+  listRecordings(streamId: string, token: string): Promise<RecordingListWire>;
+  /**
+   * croccante#68: the final MPEG-TS of one part, or of a whole recording by its label, from a byte offset, in chunks of at most 1 MiB. Nothing is sent
    * until the first chunk is asked for; ending the iteration early, or the signal, cancels the call.
    */
   readRecording(

@@ -13,6 +13,7 @@ import {
   type ReadRecordingChunkWire,
   type RecordingWire,
   type StreamControlClient,
+  type WholeRecordingWire,
 } from './stream-control';
 
 /**
@@ -95,11 +96,36 @@ export interface RecordingPart {
   downloadable: boolean;
 }
 
+/**
+ * One whole recording, as listed to an operator: every part recorded under one label, downloaded as one file.
+ * Croccante joins the parts as it sends them; a Croccante from before that lists none.
+ */
+export interface WholeRecording {
+  /** The recording's id (the order's `recording.id`): what a download names. */
+  id: string;
+  state: RecordingPartState;
+  startedAt: string | null;
+  endedAt: string | null;
+  /** The size of the one file. */
+  bytes: number;
+  durationSeconds: number;
+  /** How many parts the recording has. */
+  parts: number;
+  /** The joins in the file where the capture did not run on: the picture may jump there. */
+  discontinuities: number;
+  /** The parts' ids, oldest first. */
+  partIds: string[];
+  /** Whether the recording has a file to download (complete or partial). */
+  downloadable: boolean;
+}
+
 /** The console's recording status, plus what only this recorder knows: the wanted recording and the parts. */
 export type CondellRecordingStatus = RecordingStatus & {
   recorder: 'croccante';
   recordingId: string | null;
   recordings: RecordingPart[];
+  /** The whole recordings, newest first. Absent when Croccante lists none (one from before it joined parts). */
+  wholeRecordings?: WholeRecording[];
 };
 
 export interface RecorderStore {
@@ -205,6 +231,36 @@ function partOf(wire: RecordingWire): RecordingPart | null {
   };
 }
 
+/** A hard bound on the part ids kept of one recording: a day of hourly parts is 24. */
+const MAX_PART_IDS = 1000;
+
+/** A listed whole recording, bounded the same way as a part. */
+function wholeOf(wire: WholeRecordingWire): WholeRecording | null {
+  if (typeof wire?.id !== 'string' || !CONDELL_STREAM_ID_PATTERN.test(wire.id))
+    return null;
+  const state = partStates.has(wire.state)
+    ? (wire.state as RecordingPartState)
+    : 'failed';
+  const bytes = count(wire.byte_length);
+  return {
+    id: wire.id,
+    state,
+    startedAt: timestamp(wire.started_at),
+    endedAt: timestamp(wire.ended_at),
+    bytes,
+    durationSeconds: count(wire.duration_ms) / 1000,
+    parts: Math.floor(count(wire.parts)),
+    discontinuities: Math.floor(count(wire.discontinuities)),
+    partIds: (Array.isArray(wire.part_ids) ? wire.part_ids : [])
+      .filter(
+        (id): id is string =>
+          typeof id === 'string' && CONDELL_STREAM_ID_PATTERN.test(id),
+      )
+      .slice(0, MAX_PART_IDS),
+    downloadable: (state === 'complete' || state === 'partial') && bytes > 0,
+  };
+}
+
 const RANGE = /^bytes=(\d*)-(\d*)$/;
 
 /** The first and last byte a Range header asks for, `null` for an unsatisfiable one, the whole file with no header. */
@@ -281,10 +337,20 @@ export class CondellRecorder {
 
   /** The recorded parts of the program's stream, newest first. */
   async list(target: RecorderTarget): Promise<RecordingPart[]> {
+    return (await this.listing(target)).parts;
+  }
+
+  /** One ListRecordings call: the parts, and the whole recordings when Croccante lists them (else none). */
+  private async listing(
+    target: RecorderTarget,
+  ): Promise<{ parts: RecordingPart[]; whole: WholeRecording[] }> {
     if ((this.absentUntil.get(target.endpoint) ?? 0) > this.options.now())
       throw new RecorderUnavailableError('recorder-not-implemented');
     const token = await this.token();
-    let wire: RecordingWire[];
+    let wire: {
+      recordings?: RecordingWire[];
+      whole_recordings?: WholeRecordingWire[];
+    };
     try {
       wire = await this.options
         .endpoint(target.endpoint)
@@ -298,9 +364,14 @@ export class CondellRecorder {
         );
       throw refusal;
     }
-    return (Array.isArray(wire) ? wire : []).flatMap(
-      (entry) => partOf(entry) ?? [],
-    );
+    const entries = <T>(value: T[] | undefined) =>
+      Array.isArray(value) ? value : [];
+    return {
+      parts: entries(wire?.recordings).flatMap((entry) => partOf(entry) ?? []),
+      whole: entries(wire?.whole_recordings).flatMap(
+        (entry) => wholeOf(entry) ?? [],
+      ),
+    };
   }
 
   /** The `recording` output of the program's Distribute order, as Croccante last answered it. */
@@ -315,13 +386,15 @@ export class CondellRecorder {
     programId: string,
     target: RecorderTarget,
   ): Promise<CondellRecordingStatus> {
-    const parts = await this.list(target);
+    const { parts, whole } = await this.listing(target);
     const wanted = target.wanted;
     const base = {
       recorder: 'croccante' as const,
       enabled: true,
       recordingId: wanted,
       recordings: parts,
+      // Only when Croccante lists them: a status without the field is the one from before, part by part.
+      ...(whole.length > 0 ? { wholeRecordings: whole } : {}),
       requestedAt: null,
       updatedAt: new Date(this.options.now()).toISOString(),
       droppedFrames: 0,
@@ -485,7 +558,9 @@ export class CondellRecorder {
 
   /**
    * Opens one part's final MPEG-TS as a byte stream, from the offset a Range header asks for. With no part named it
-   * is the newest one that has a file. The body is read from Croccante one chunk at a time, as fast as the reader
+   * is the newest one that has a file. An id that is no part's is a whole recording's (its label), as Croccante
+   * itself reads it: the parts back to back, as one file named `<stream>-<label>.ts`. A Croccante that lists no
+   * whole recordings is never asked for one: the answer is 404. The body is read from Croccante one chunk at a time, as fast as the reader
    * takes it; the caller owns it and calls `abort` when the reader goes away.
    */
   async open(
@@ -499,8 +574,31 @@ export class CondellRecorder {
       body: null,
       abort: () => undefined,
     };
-    const parts = (await this.list(target)).filter((part) => part.downloadable);
-    const part = partId ? parts.find((entry) => entry.id === partId) : parts[0];
+    const listed = await this.listing(target);
+    const parts = listed.parts.filter((entry) => entry.downloadable);
+    const one = partId ? parts.find((entry) => entry.id === partId) : parts[0];
+    // A part's id is looked for first, among every listed part: an id of a part with no file is never a label.
+    const whole =
+      partId && !listed.parts.some((entry) => entry.id === partId)
+        ? listed.whole.find(
+            (entry) => entry.id === partId && entry.downloadable,
+          )
+        : undefined;
+    const part = one
+      ? {
+          id: one.id,
+          bytes: one.bytes,
+          name: [target.streamId, one.recordingId, one.id]
+            .filter((piece) => piece.length > 0)
+            .join('-'),
+        }
+      : whole
+        ? {
+            id: whole.id,
+            bytes: whole.bytes,
+            name: `${target.streamId}-${whole.id}`,
+          }
+        : null;
     if (!part) return missing;
     const span = byteRange(range, part.bytes);
     const unsatisfiable: RecordingFile = {
@@ -545,16 +643,13 @@ export class CondellRecorder {
     }
     const call = controller;
     const length = span.end - span.start + 1;
-    const name = [target.streamId, part.recordingId, part.id]
-      .filter((piece) => piece.length > 0)
-      .join('-');
     return {
       status: span.partial ? 206 : 200,
       headers: {
         'content-type': 'video/mp2t',
         'content-length': String(length),
         'accept-ranges': 'bytes',
-        'content-disposition': `attachment; filename="${name}.ts"`,
+        'content-disposition': `attachment; filename="${part.name}.ts"`,
         ...(span.partial
           ? {
               'content-range': `bytes ${span.start}-${span.end}/${part.bytes}`,

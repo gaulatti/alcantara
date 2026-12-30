@@ -123,6 +123,49 @@ describe('RecordingService (croccante#68)', () => {
     );
   });
 
+  it('passes the whole recordings of a status on, and opens one by its id like a part', async () => {
+    const { alana, condell, service } = build();
+    const wholeRecordings = [
+      {
+        id: 'rec-1',
+        state: 'complete',
+        startedAt: '2026-12-27T15:30:20Z',
+        endedAt: '2026-12-27T17:40:20Z',
+        bytes: 3000,
+        durationSeconds: 7800,
+        parts: 3,
+        discontinuities: 0,
+        partIds: ['p0', 'p1', 'p2'],
+        downloadable: true,
+      },
+    ];
+    condell.status.mockResolvedValue({
+      state: 'complete',
+      recorder: 'croccante',
+      recordings: [],
+      wholeRecordings,
+    });
+    await expect(service.status('fifthbell')).resolves.toMatchObject({
+      wholeRecordings,
+    });
+    await service.openFile('fifthbell', 'rec-1', 'bytes=100-');
+    expect(condell.open).toHaveBeenCalledWith(TARGET, 'rec-1', 'bytes=100-');
+    expect(alana.openRecordingFile).not.toHaveBeenCalled();
+
+    condell.open.mockRejectedValue(
+      new RecorderUnavailableError('recorder-busy'),
+    );
+    const refusal = await service
+      .openFile('fifthbell', 'rec-1', undefined)
+      .catch((caught: unknown) => caught);
+    expect((refusal as ServiceUnavailableException).getResponse()).toEqual({
+      error: 'RECORDING_UNAVAILABLE',
+      reason: 'recorder-busy',
+      message:
+        'Croccante is sending other recordings right now. Try again in a moment.',
+    });
+  });
+
   it('answers a start or stop that does not apply as 409 with its reason', async () => {
     const { condell, service } = build();
     condell.stop.mockRejectedValue(new RecorderRejectedError('not-active'));

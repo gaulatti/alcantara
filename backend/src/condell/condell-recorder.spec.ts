@@ -716,6 +716,283 @@ describe('CondellRecorder (croccante#68)', () => {
     });
   });
 
+  describe('whole recordings', () => {
+    const PARTS = [0, 1, 2].map((index) =>
+      Buffer.from(
+        Array.from({ length: 400 }, (_, at) => (at + index * 7) % 251),
+      ),
+    );
+    const WHOLE = Buffer.concat(PARTS);
+
+    const whole = (
+      id: string,
+      state: string,
+      bytes: number,
+      extra: Record<string, unknown> = {},
+    ) => ({
+      id,
+      state,
+      started_at: '2026-12-27T15:30:20Z',
+      ended_at: state === 'recording' ? '' : '2026-12-27T17:40:20Z',
+      byte_length: String(bytes),
+      duration_ms: '7800000',
+      parts: '3',
+      discontinuities: '0',
+      part_ids: ['p0', 'p1', 'p2'],
+      ...extra,
+    });
+
+    /** One recording of three parts. `joined` is the Croccante that lists it whole and reads it by its label. */
+    function taped(joined: boolean) {
+      const built = build();
+      built.fake.chunkBytes = 100;
+      built.fake.recordings.set(CROCCANTE, [
+        part('p2', 'complete', 'rec-1', 400),
+        part('p1', 'complete', 'rec-1', 400),
+        part('p0', 'complete', 'rec-1', 400),
+      ]);
+      PARTS.forEach((file, index) => built.fake.files.set(`p${index}`, file));
+      if (joined) {
+        built.fake.wholeRecordings.set(CROCCANTE, [
+          whole('rec-1', 'complete', WHOLE.length),
+        ]);
+        built.fake.files.set('rec-1', WHOLE);
+      }
+      return built;
+    }
+
+    it('puts one entry per recording in the status, next to every field it had', async () => {
+      const { fake, recorder, target } = taped(true);
+      const before = await taped(false).recorder.status(
+        PROGRAM,
+        await target(),
+      );
+      const status = await recorder.status(PROGRAM, await target());
+      expect(status.wholeRecordings).toEqual([
+        {
+          id: 'rec-1',
+          state: 'complete',
+          startedAt: '2026-12-27T15:30:20Z',
+          endedAt: '2026-12-27T17:40:20Z',
+          bytes: 1200,
+          durationSeconds: 7800,
+          parts: 3,
+          discontinuities: 0,
+          partIds: ['p0', 'p1', 'p2'],
+          downloadable: true,
+        },
+      ]);
+      // Everything else is what a Croccante without whole recordings gives for the same parts.
+      expect({ ...status, wholeRecordings: undefined }).toEqual(before);
+      expect(fake.listed).toHaveLength(1);
+    });
+
+    it('has no such field against a Croccante that lists none: the status is the one from before', async () => {
+      const { recorder, target } = taped(false);
+      const status = await recorder.status(PROGRAM, await target());
+      expect('wholeRecordings' in status).toBe(false);
+      expect(status.recordings.map((entry) => entry.id)).toEqual([
+        'p2',
+        'p1',
+        'p0',
+      ]);
+      expect(status.state).toBe('complete');
+    });
+
+    it('bounds what is listed: no contract id is dropped, an open or failed one has no file', async () => {
+      const { fake, recorder, target } = taped(true);
+      fake.wholeRecordings.set(CROCCANTE, [
+        whole('rec-3', 'recording', 50),
+        whole('rec-2', 'partial', 800, {
+          discontinuities: '2',
+          parts: '4',
+          part_ids: ['a', 'bad id', 7, 'b'],
+        }),
+        whole('bad label', 'complete', 5),
+        { id: 'rec-0', state: 'new-state', byte_length: -1 } as never,
+        whole('rec-e', 'complete', 0),
+      ]);
+      const status = await recorder.status(PROGRAM, await target());
+      expect(
+        status.wholeRecordings!.map((entry) => [
+          entry.id,
+          entry.state,
+          entry.downloadable,
+        ]),
+      ).toEqual([
+        ['rec-3', 'recording', false],
+        ['rec-2', 'partial', true],
+        ['rec-0', 'failed', false],
+        ['rec-e', 'complete', false],
+      ]);
+      expect(status.wholeRecordings![1]).toMatchObject({
+        parts: 4,
+        discontinuities: 2,
+        partIds: ['a', 'b'],
+      });
+      expect(status.wholeRecordings![2]).toEqual({
+        id: 'rec-0',
+        state: 'failed',
+        startedAt: null,
+        endedAt: null,
+        bytes: 0,
+        durationSeconds: 0,
+        parts: 0,
+        discontinuities: 0,
+        partIds: [],
+        downloadable: false,
+      });
+    });
+
+    it('downloads a whole recording as one file named after the program and the recording', async () => {
+      const { fake, recorder, target } = taped(true);
+      const file = await recorder.open(await target(), 'rec-1', undefined);
+      expect(file.status).toBe(200);
+      expect(file.headers).toEqual({
+        'content-type': 'video/mp2t',
+        'content-length': '1200',
+        'accept-ranges': 'bytes',
+        'content-disposition': `attachment; filename="${PROGRAM}-rec-1.ts"`,
+      });
+      expect((await drain(file.body!)).equals(WHOLE)).toBe(true);
+      expect(fake.reads).toEqual([
+        {
+          endpoint: CROCCANTE,
+          streamId: PROGRAM,
+          recordingId: 'rec-1',
+          offset: 0,
+          token: FIXTURE_SERVICE_TOKEN,
+          chunks: 12,
+          cancelled: false,
+        },
+      ]);
+    });
+
+    it('resumes a whole recording from the offset of a Range, across the join of two parts', async () => {
+      const { fake, recorder, target } = taped(true);
+      const open = await recorder.open(await target(), 'rec-1', 'bytes=350-');
+      expect(open.status).toBe(206);
+      expect(open.headers['content-length']).toBe('850');
+      expect(open.headers['content-range']).toBe('bytes 350-1199/1200');
+      expect((await drain(open.body!)).equals(WHOLE.subarray(350))).toBe(true);
+      expect(fake.reads[0].offset).toBe(350);
+
+      const closed = await recorder.open(
+        await target(),
+        'rec-1',
+        'bytes=390-409',
+      );
+      expect(closed.headers['content-range']).toBe('bytes 390-409/1200');
+      expect((await drain(closed.body!)).equals(WHOLE.subarray(390, 410))).toBe(
+        true,
+      );
+
+      const past = await recorder.open(await target(), 'rec-1', 'bytes=1200-');
+      expect(past.status).toBe(416);
+      expect(past.headers).toEqual({ 'content-range': 'bytes */1200' });
+      expect(fake.reads).toHaveLength(2);
+    });
+
+    it('still downloads a part by its id, and looks for a part before a recording', async () => {
+      const { fake, recorder, target } = taped(true);
+      const one = await recorder.open(await target(), 'p1', undefined);
+      expect(one.headers['content-disposition']).toBe(
+        `attachment; filename="${PROGRAM}-rec-1-p1.ts"`,
+      );
+      expect((await drain(one.body!)).equals(PARTS[1])).toBe(true);
+      // A part that has no file yet is not read as a recording of the same name.
+      fake.recordings.set(CROCCANTE, [part('rec-1', 'recording', 'rec-1', 50)]);
+      expect(
+        (await recorder.open(await target(), 'rec-1', undefined)).status,
+      ).toBe(404);
+      expect(fake.reads).toHaveLength(1);
+    });
+
+    it('answers 404 for a recording that is open, failed or not listed, without asking for it', async () => {
+      const { fake, recorder, target } = taped(true);
+      fake.wholeRecordings.set(CROCCANTE, [
+        whole('rec-2', 'recording', 50),
+        whole('rec-0', 'failed', 0),
+      ]);
+      for (const id of ['rec-2', 'rec-0', 'rec-9'])
+        expect(
+          (await recorder.open(await target(), id, undefined)).status,
+        ).toBe(404);
+      expect(fake.reads).toEqual([]);
+    });
+
+    it("answers 404 against today's Croccante, which lists no whole recording and knows no label", async () => {
+      const { fake, recorder, target } = taped(false);
+      // What that Croccante would say if it were asked: NOT_FOUND. It is not asked.
+      expect(
+        (await recorder.open(await target(), 'rec-1', undefined)).status,
+      ).toBe(404);
+      expect(fake.reads).toEqual([]);
+      // Its parts download as they always did.
+      const newest = await recorder.open(await target(), undefined, undefined);
+      expect((await drain(newest.body!)).equals(PARTS[2])).toBe(true);
+    });
+
+    it('answers 404 when Croccante no longer has the recording, and 416 when it is shorter than listed', async () => {
+      const { fake, recorder, target } = taped(true);
+      fake.readRefusals.push(new CondellError('NOT_FOUND', null));
+      expect(
+        (await recorder.open(await target(), 'rec-1', undefined)).status,
+      ).toBe(404);
+      fake.readRefusals.push(new CondellError('INVALID_ARGUMENT', null));
+      const short = await recorder.open(await target(), 'rec-1', 'bytes=900-');
+      expect(short.status).toBe(416);
+      expect(short.headers).toEqual({ 'content-range': 'bytes */1200' });
+      fake.readRefusals.push(new CondellError('PERMISSION_DENIED', null));
+      await expect(
+        recorder.open(await target(), 'rec-1', undefined),
+      ).rejects.toEqual(new RecorderUnavailableError('recorder-refused'));
+    });
+
+    it('tries a busy Croccante again for a whole recording, then says it is busy', async () => {
+      const built = taped(true);
+      const waits: number[] = [];
+      const recorder = new CondellRecorder({
+        enabled: true,
+        store: {
+          read: () =>
+            Promise.resolve({ distributeUrl: CROCCANTE, recordingId: null }),
+          write: () => Promise.resolve(),
+        },
+        detector: new CapabilityDetector(built.fake.probe, built.clock.now),
+        endpoint: built.fake.endpoint,
+        tokens: built.tokens,
+        reconciler: built.reconciler,
+        now: built.clock.now,
+        sleep: (ms) => {
+          waits.push(ms);
+          return Promise.resolve();
+        },
+      });
+      const busy = () => new CondellError('RESOURCE_EXHAUSTED', null);
+      built.fake.readRefusals.push(busy());
+      const file = await recorder.open(
+        await built.target(),
+        'rec-1',
+        undefined,
+      );
+      expect((await drain(file.body!)).equals(WHOLE)).toBe(true);
+      expect(waits).toEqual([READ_BUSY_WAIT_MS]);
+
+      built.fake.readRefusals.push(busy(), busy(), busy());
+      await expect(
+        recorder.open(await built.target(), 'rec-1', undefined),
+      ).rejects.toEqual(new RecorderUnavailableError('recorder-busy'));
+    });
+
+    it('fails the answer when Croccante sends fewer bytes than the recording has', async () => {
+      const { fake, recorder, target } = taped(true);
+      fake.files.set('rec-1', WHOLE.subarray(0, 500));
+      const file = await recorder.open(await target(), 'rec-1', undefined);
+      await expect(drain(file.body!)).rejects.toThrow('recording ended early');
+    });
+  });
+
   it('parses byte ranges', () => {
     expect(byteRange(undefined, 10)).toEqual({
       start: 0,

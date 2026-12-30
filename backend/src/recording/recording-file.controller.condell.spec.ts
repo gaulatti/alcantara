@@ -105,4 +105,39 @@ describe('RecordingFileController: a part recorded by Croccante', () => {
       'content-range': 'bytes */7',
     });
   });
+
+  it('takes a whole recording by its id through the same route and ticket', async () => {
+    const { openFile, tickets, controller, reply } = build();
+    const body = Readable.from([Buffer.from('ts')]);
+    openFile.mockResolvedValue({
+      status: 200,
+      headers: {
+        'content-length': '2',
+        'content-disposition': 'attachment; filename="fifthbell-rec-1.ts"',
+      },
+      body,
+      abort: jest.fn(),
+    });
+    const { ticket } = tickets.issue('fifthbell');
+    await controller.file(
+      'fifthbell',
+      ticket,
+      undefined,
+      reply as never,
+      'rec-20261227T153012Z-a1b2c3',
+    );
+    expect(openFile).toHaveBeenCalledWith(
+      'fifthbell',
+      'rec-20261227T153012Z-a1b2c3',
+      undefined,
+    );
+    expect(reply.status).toHaveBeenCalledWith(200);
+    expect(reply.headers).toHaveBeenCalledWith(
+      expect.objectContaining({
+        'content-length': '2',
+        'content-disposition': 'attachment; filename="fifthbell-rec-1.ts"',
+      }),
+    );
+    expect(reply.send).toHaveBeenCalledWith(body);
+  });
 });

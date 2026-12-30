@@ -53,7 +53,13 @@ message ListResponse { repeated StreamStatus streams = 1; }
 message StopRequest { string stream_id = 1; int64 generation = 2; }
 message CapabilitiesRequest {}
 message ListRecordingsRequest { string stream_id = 1; }
-message ListRecordingsResponse { repeated Recording recordings = 1; }   // newest first
+message ListRecordingsResponse { repeated Recording recordings = 1;     // the parts, newest first
+  repeated WholeRecording whole_recordings = 2; }                     // one per label, newest first; none from an older service
+message WholeRecording { string id = 1; string state = 2;             // the label; recording, finalizing, complete, partial, failed
+  string started_at = 3; string ended_at = 4;                         // RFC 3339, empty when unknown
+  int64 byte_length = 5; int64 duration_ms = 6;                       // of the file ReadRecording serves for this id
+  int64 parts = 7; int64 discontinuities = 8;                         // joins where the capture did not run on
+  repeated string part_ids = 9; }                                     // oldest first
 message Recording { string id = 1; string state = 2;                  // recording, finalizing, complete, partial, failed
   string started_at = 3; string ended_at = 4;                         // RFC 3339, empty when unknown
   int64 byte_length = 5; int64 duration_ms = 6; string sha256 = 7;

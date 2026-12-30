@@ -17,7 +17,7 @@ import {
   type CapabilitiesWire,
   type OrderWire,
   type ReadRecordingChunkWire,
-  type RecordingWire,
+  type RecordingListWire,
   type StreamControlClient,
   type StreamStatusWire,
 } from './stream-control';
@@ -127,21 +127,29 @@ export class GrpcStreamControlClient implements StreamControlClient {
   async listRecordings(
     streamId: string,
     token: string,
-  ): Promise<RecordingWire[]> {
-    const response = await new Promise<
-      { recordings?: RecordingWire[] } | undefined
-    >((resolve, reject) => {
-      this.client.ListRecordings(
-        { stream_id: streamId },
-        bearer(token),
-        { deadline: new Date(Date.now() + LIST_RECORDINGS_DEADLINE_MS) },
-        (error, answer) => {
-          if (error) reject(toCondellError(error));
-          else resolve(answer as { recordings?: RecordingWire[] });
-        },
-      );
-    });
-    return Array.isArray(response?.recordings) ? response.recordings : [];
+  ): Promise<RecordingListWire> {
+    const response = await new Promise<Partial<RecordingListWire> | undefined>(
+      (resolve, reject) => {
+        this.client.ListRecordings(
+          { stream_id: streamId },
+          bearer(token),
+          { deadline: new Date(Date.now() + LIST_RECORDINGS_DEADLINE_MS) },
+          (error, answer) => {
+            if (error) reject(toCondellError(error));
+            else resolve(answer as Partial<RecordingListWire>);
+          },
+        );
+      },
+    );
+    return {
+      recordings: Array.isArray(response?.recordings)
+        ? response.recordings
+        : [],
+      // A service from before whole recordings sends no field 2: none.
+      whole_recordings: Array.isArray(response?.whole_recordings)
+        ? response.whole_recordings
+        : [],
+    };
   }
 
   async *readRecording(

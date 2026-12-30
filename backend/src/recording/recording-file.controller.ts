@@ -28,7 +28,7 @@ type DownloadReply = {
 };
 
 const RANGE = /^bytes=\d*-\d*$/;
-/** A recorded part's id, as Croccante lists it (croccante#68). */
+/** A recorded part's id or a whole recording's, as Croccante lists them (croccante#68). */
 const PART_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 @Controller('program/:programId/recording')
@@ -49,7 +49,9 @@ export class RecordingFileController {
   /**
    * Streams the recorded file: Alana's verified final MP4, or, for a program
    * recorded by Croccante (croccante#68), one part's MPEG-TS (`recording`
-   * names the part; without it, the newest one with a file). Authorization is
+   * names the part; without it, the newest one with a file) or a whole
+   * recording's, every part back to back (`recording` is then the
+   * recording's id). Authorization is
    * the short-lived ticket above so a normal browser download (no
    * Authorization header) works. The body is passed on as it arrives, never
    * held in memory.

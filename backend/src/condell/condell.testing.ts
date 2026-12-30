@@ -7,6 +7,7 @@ import {
   type OrderWire,
   type ReadRecordingChunkWire,
   type RecordingWire,
+  type WholeRecordingWire,
   type StreamControlClient,
   type StreamStatusWire,
 } from './stream-control';
@@ -54,6 +55,8 @@ export class FakeCondell {
   >();
   /** What ListRecordings answers, by endpoint; newest first, as the contract lists them. */
   readonly recordings = new Map<string, RecordingWire[]>();
+  /** The whole recordings ListRecordings answers, by endpoint. None, like a Croccante from before it joined parts. */
+  readonly wholeRecordings = new Map<string, WholeRecordingWire[]>();
   /** The final file of a part, by part id. A part with no file answers ReadRecording with NOT_FOUND. */
   readonly files = new Map<string, Buffer>();
   /** An error an endpoint refuses ListRecordings and ReadRecording with. */
@@ -134,9 +137,12 @@ export class FakeCondell {
       const refusal = this.recorderRefusal(endpoint);
       if (refusal) return Promise.reject(refusal);
       this.listed.push({ endpoint, streamId, token });
-      return Promise.resolve(
-        structuredClone(this.recordings.get(endpoint) ?? []),
-      );
+      return Promise.resolve({
+        recordings: structuredClone(this.recordings.get(endpoint) ?? []),
+        whole_recordings: structuredClone(
+          this.wholeRecordings.get(endpoint) ?? [],
+        ),
+      });
     },
     readRecording: (streamId, recordingId, offset, token, signal) =>
       this.read(endpoint, streamId, recordingId, offset, token, signal),

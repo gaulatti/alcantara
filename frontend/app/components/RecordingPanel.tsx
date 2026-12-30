@@ -1,6 +1,10 @@
 import { Button } from "@gaulatti/bleecker";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RecordingPart, RecordingStatus } from "../models/broadcast";
+import type {
+  RecordingPart,
+  RecordingStatus,
+  WholeRecording,
+} from "../models/broadcast";
 import {
   fetchRecordingStatus,
   newRecordingCommandKey,
@@ -107,6 +111,80 @@ function RecordedParts({
         </li>
       ))}
     </ul>
+  );
+}
+
+/** What a recording's joins mean for whoever opens the file, or nothing when it has none. */
+function joinsNote(discontinuities: number): string {
+  if (discontinuities <= 0) return "";
+  return discontinuities === 1
+    ? "1 join may show a brief jump"
+    : `${discontinuities} joins may show a brief jump`;
+}
+
+/**
+ * The recordings Croccante lists whole, newest first: one row and one download each. The parts stay available,
+ * closed, under "Parts".
+ */
+function WholeRecordings({
+  recordings,
+  parts,
+  downloading,
+  onDownload,
+}: {
+  recordings: WholeRecording[];
+  parts: RecordingPart[];
+  downloading: string | null;
+  onDownload: (id: string) => void;
+}) {
+  return (
+    <>
+      <ul aria-label="Recordings" className="mt-3 space-y-1">
+        {recordings.map((recording) => {
+          const note = joinsNote(recording.discontinuities);
+          return (
+            <li
+              key={recording.id}
+              className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary"
+            >
+              <span>
+                {recording.startedAt
+                  ? new Date(recording.startedAt).toLocaleString()
+                  : recording.id}{" "}
+                · {partLabels[recording.state]} ·{" "}
+                {formatDuration(recording.durationSeconds)} ·{" "}
+                {formatBytes(recording.bytes)} · {recording.parts} part
+                {recording.parts === 1 ? "" : "s"}
+                {note ? ` · ${note}` : ""}
+              </span>
+              {recording.downloadable ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={downloading !== null}
+                  onClick={() => onDownload(recording.id)}
+                >
+                  {downloading === recording.id
+                    ? "Preparing…"
+                    : "Download recording (.ts)"}
+                </Button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      {parts.length > 0 ? (
+        <details className="mt-2 text-xs text-text-secondary">
+          <summary className="cursor-pointer select-none">Parts</summary>
+          <RecordedParts
+            parts={parts}
+            downloading={downloading}
+            onDownload={onDownload}
+          />
+        </details>
+      ) : null}
+    </>
   );
 }
 
@@ -236,7 +314,14 @@ export function RecordingStatusView({
           ) : null}
         </div>
       </div>
-      {status?.recordings && onDownload ? (
+      {status?.wholeRecordings?.length && onDownload ? (
+        <WholeRecordings
+          recordings={status.wholeRecordings}
+          parts={status.recordings ?? []}
+          downloading={downloading}
+          onDownload={onDownload}
+        />
+      ) : status?.recordings && onDownload ? (
         <RecordedParts
           parts={status.recordings}
           downloading={downloading}

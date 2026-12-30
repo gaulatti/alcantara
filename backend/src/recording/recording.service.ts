@@ -107,7 +107,7 @@ export class RecordingService {
     return this.alana.tapeCommand(programId, action, idempotencyKey);
   }
 
-  /** The recorded file: one part's MPEG-TS from Croccante, or Alana's final MP4. */
+  /** The recorded file: one part's MPEG-TS from Croccante or a whole recording's (by its id), or Alana's final MP4. */
   async openFile(
     programId: string,
     partId: string | undefined,
