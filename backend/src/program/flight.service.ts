@@ -2815,9 +2815,15 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
       this.scenesBeforeUse.set(key, inherited);
       return;
     }
-    const state = await this.programService.getState(programId);
-    // One way back per program at most: the chain above keeps it from growing.
-    this.scenesBeforeUse.set(key, state.activeSceneId ?? null);
+    // One way back per program at most: the chain above keeps it from growing. With guests on air the way back is
+    // the scene under them, never the built-in guest scene (it is re-dressed at every cut).
+    this.scenesBeforeUse.set(
+      key,
+      typeof this.programService.sceneUnderGuests === 'function'
+        ? await this.programService.sceneUnderGuests(programId)
+        : ((await this.programService.getState(programId)).activeSceneId ??
+            null),
+    );
   }
 
   /** The scene to go back to: the one remembered for the use, else the staged scene (the one the last take replaced). */
@@ -2835,12 +2841,19 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
     return state.stagedSceneId ?? null;
   }
 
+  /** A rundown's take keeps the guests who are on air, like the operator's own. */
+  private take(sceneId: number, programId: string, transitionId: string | null) {
+    return typeof this.programService.takeKeepingGuests === 'function'
+      ? this.programService.takeKeepingGuests(sceneId, programId, transitionId)
+      : this.programService.activateScene(sceneId, programId, transitionId);
+  }
+
   private async executeCue(programId: string, cue: FlightCue): Promise<void> {
     switch (cue.kind) {
       case 'scene':
         if (typeof cue.sceneId === 'number') {
           await this.rememberSceneBeforeUse(programId, cue);
-          await this.programService.activateScene(
+          await this.take(
             cue.sceneId,
             programId,
             cue.transitionId ?? null,
@@ -2848,7 +2861,7 @@ export class FlightService implements OnModuleInit, OnModuleDestroy {
         } else if (cue.returnToPrevious) {
           const previous = await this.sceneBeforeUse(programId, cue);
           if (previous !== null)
-            await this.programService.activateScene(
+            await this.take(
               previous,
               programId,
               cue.transitionId ?? null,

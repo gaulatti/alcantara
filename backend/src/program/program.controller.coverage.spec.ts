@@ -1,4 +1,3 @@
-import { ModuleRef } from '@nestjs/core';
 import { BadRequestException, StreamableFile } from '@nestjs/common';
 import { of } from 'rxjs';
 import { ProgramController } from './program.controller';
@@ -505,7 +504,6 @@ describe('ProgramController decorator metadata', () => {
       'ProgramService',
       'FlightService',
       'ProgramTemplateService',
-      'ModuleRef',
     ]);
   });
 
@@ -547,8 +545,6 @@ describe('ProgramController decorator metadata', () => {
         Object,
         Object,
         Object,
-        // ModuleRef, from the isolated copy of @nestjs/core.
-        expect.any(Function),
       ]);
       expect(
         Reflect.getMetadata(

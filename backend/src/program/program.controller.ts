@@ -14,7 +14,6 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import { Observable } from 'rxjs';
-import { ModuleRef } from '@nestjs/core';
 import { ProgramService } from './program.service';
 import { FlightService } from './flight.service';
 import { ALCANTARA_PERMISSIONS } from '../auth/permissions';
@@ -27,16 +26,7 @@ import {
 } from './program-template.service';
 import { RendererWrite } from '../renderer-keys/renderer-write.guard';
 
-/** The routes module binds this to its guest-on-air service; named here so this file does not import it. */
 export const GUESTS_ON_AIR = 'GUESTS_ON_AIR';
-interface GuestsOnAir {
-  get(programId: string): Promise<{
-    guests: Array<{ slot: number; builtIn: boolean }>;
-    featured: number | null;
-  }>;
-  set(programId: string, slot: number, body: unknown): Promise<unknown>;
-  feature(programId: string, slot: number, body: unknown): Promise<unknown>;
-}
 
 @Controller('program')
 @RequirePermission(ALCANTARA_PERMISSIONS.program.read)
@@ -45,50 +35,7 @@ export class ProgramController {
     private readonly programService: ProgramService,
     private readonly flightService: FlightService,
     private readonly programTemplateService: ProgramTemplateService,
-    private readonly moduleRef?: ModuleRef,
   ) {}
-
-  /** The guests "Put on air" has on Program now, and the one featured; none when calls are not in this process. */
-  private async guestsOnAir(programId: string) {
-    try {
-      const calls = this.moduleRef?.get<GuestsOnAir>(GUESTS_ON_AIR, {
-        strict: false,
-      });
-      const state = await calls?.get(programId);
-      const slots = (state?.guests ?? [])
-        .filter((guest) => guest.builtIn)
-        .map((guest) => guest.slot);
-      return { slots, featured: state?.featured ?? null };
-    } catch {
-      return { slots: [], featured: null };
-    }
-  }
-
-  /**
-   * The operator took another scene while guests were on air: the same guests go into the new scene, so who is on
-   * does not have to be rebuilt at every cut. A scene that carries guests of its own is left as it is, and a guest
-   * who cannot go on (gone, not sending) is left out: the take itself already happened.
-   */
-  private async carryGuests(
-    programId: string,
-    carried: { slots: number[]; featured: number | null },
-  ): Promise<void> {
-    if (!carried.slots.length) return;
-    try {
-      const calls = this.moduleRef?.get<GuestsOnAir>(GUESTS_ON_AIR, {
-        strict: false,
-      });
-      if (!calls || (await calls.get(programId)).guests.length) return;
-      for (const slot of carried.slots)
-        await calls.set(programId, slot, { onAir: true }).catch(() => null);
-      if (carried.featured !== null && carried.slots.length > 1)
-        await calls
-          .feature(programId, carried.featured, { featured: true })
-          .catch(() => null);
-    } catch {
-      // The take stands; the guests can be put on again by hand.
-    }
-  }
 
   @Get()
   async listPrograms() {
@@ -451,14 +398,17 @@ export class ProgramController {
     @Param('programId') programId: string,
     @Body() data: { sceneId: number; transitionId?: string | null },
   ) {
-    const carried = await this.guestsOnAir(programId);
-    const result = await this.programService.activateScene(
-      data.sceneId,
-      programId,
-      data.transitionId,
-    );
-    await this.carryGuests(programId, carried);
-    return result;
+    return typeof this.programService.takeKeepingGuests === 'function'
+      ? this.programService.takeKeepingGuests(
+          data.sceneId,
+          programId,
+          data.transitionId,
+        )
+      : this.programService.activateScene(
+          data.sceneId,
+          programId,
+          data.transitionId,
+        );
   }
 
   @Post(':programId/countdown/complete')

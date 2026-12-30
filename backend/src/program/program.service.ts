@@ -3832,6 +3832,73 @@ export class ProgramService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * A take that keeps the guests who are on air: they go into the new scene, so who is on (and whose mic is open)
+   * does not have to be rebuilt at every cut, whoever cuts: the operator, a rundown, the simulcast. A scene that
+   * carries guests of its own is left as it is, and a guest who cannot go on is left out: the take already happened.
+   */
+  async takeKeepingGuests(
+    sceneId: number,
+    programId: string = ProgramService.DEFAULT_PROGRAM_ID,
+    transitionId?: string | null,
+  ) {
+    type Calls = {
+      get(programId: string): Promise<{
+        guests: Array<{ slot: number; builtIn: boolean }>;
+        featured: number | null;
+      }>;
+      set(programId: string, slot: number, body: unknown): Promise<unknown>;
+      feature(programId: string, slot: number, body: unknown): Promise<unknown>;
+    };
+    let calls: Calls | undefined;
+    let slots: number[] = [];
+    let featured: number | null = null;
+    try {
+      calls = this.moduleRef?.get<Calls>('GUESTS_ON_AIR', { strict: false });
+      const state = await calls?.get(programId);
+      slots = (state?.guests ?? [])
+        .filter((guest) => guest.builtIn)
+        .map((guest) => guest.slot);
+      featured = state?.featured ?? null;
+    } catch {
+      slots = [];
+    }
+    const result = await this.activateScene(sceneId, programId, transitionId);
+    if (!calls || !slots.length) return result;
+    try {
+      if ((await calls.get(programId)).guests.length) return result;
+      for (const slot of slots)
+        await calls.set(programId, slot, { onAir: true }).catch(() => null);
+      if (featured !== null && slots.length > 1)
+        await calls
+          .feature(programId, featured, { featured: true })
+          .catch(() => null);
+    } catch {
+      // The take stands; the guests can be put on again by hand.
+    }
+    return result;
+  }
+
+  /** The scene on Program, or the one under the guests when the built-in guest scene is on. */
+  async sceneUnderGuests(programId: string): Promise<number | null> {
+    const state = await this.getState(programId);
+    const active = (state as { activeScene?: { metadata?: unknown } | null })
+      .activeScene;
+    let metadata: unknown = active?.metadata;
+    if (typeof metadata === 'string') {
+      try {
+        metadata = JSON.parse(metadata);
+      } catch {
+        metadata = null;
+      }
+    }
+    const built = (metadata as { builtInGuest?: { previousSceneId?: unknown } } | null)
+      ?.builtInGuest;
+    if (built && Number.isInteger(built.previousSceneId))
+      return built.previousSceneId as number;
+    return state.activeSceneId ?? null;
+  }
+
   async activateScene(
     sceneId: number,
     programId: string = ProgramService.DEFAULT_PROGRAM_ID,
