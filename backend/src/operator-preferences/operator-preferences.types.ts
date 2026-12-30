@@ -25,7 +25,8 @@ export function parseDeviceClass(value: string): DeviceClass {
 export function defaultProfile(deviceClass: DeviceClass): ConsoleProfile {
   return {
     // A tablet opens on Director like a desktop does; only a phone opens on Remote.
-    workspace: deviceClass === 'phone' ? 'compact' : 'director',
+    // The Remote ('compact') workspace is gone: every device opens on Director.
+    workspace: 'director',
     ...(deviceClass === 'phone'
       ? {}
       : { dockWidth: deviceClass === 'desktop' ? 320 : 300 }),
@@ -75,7 +76,8 @@ export function parseProfile(
     }
   }
   const result: ConsoleProfile = {
-    workspace: deviceClass === 'phone' ? 'compact' : workspace,
+    // A profile stored on the removed Remote workspace is read as Director.
+    workspace: workspace === 'compact' ? 'director' : workspace,
     touchMode: deviceClass === 'phone' ? true : record.touchMode === true,
     shortcutsEnabled:
       deviceClass === 'phone' ? false : record.shortcutsEnabled !== false,

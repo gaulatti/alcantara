@@ -125,13 +125,13 @@ describe('operator preference types coverage', () => {
       );
     });
 
-    it('omits dockWidth and forces compact touch for phones', () => {
+    it('omits dockWidth, forces touch and keeps the chosen workspace for phones', () => {
       const profile = parseProfile(
         { ...base, workspace: 'audio', dockWidth: 400, shortcutsEnabled: true },
         'phone',
       );
       expect(profile).toEqual({
-        workspace: 'compact',
+        workspace: 'audio',
         touchMode: true,
         shortcutsEnabled: false,
         selectedProgramId: 'main',

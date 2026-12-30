@@ -82,7 +82,7 @@ describe('OperatorPreferencesService coverage', () => {
         deviceClass: 'phone',
         version: 0,
         profile: {
-          workspace: 'compact',
+          workspace: 'director',
           touchMode: true,
           shortcutsEnabled: false,
           selectedProgramId: 'main',

@@ -13,7 +13,7 @@ describe('operator preference schema', () => {
       shortcutsEnabled: true,
     });
     expect(defaultProfile('phone')).toEqual({
-      workspace: 'compact',
+      workspace: 'director',
       touchMode: true,
       shortcutsEnabled: false,
       selectedProgramId: 'main',
@@ -35,7 +35,7 @@ describe('operator preference schema', () => {
         'phone',
       ),
     ).toEqual({
-      workspace: 'compact',
+      workspace: 'graphics',
       touchMode: true,
       shortcutsEnabled: false,
       selectedProgramId: 'main',
@@ -96,4 +96,21 @@ describe('operator preference schema', () => {
       parseProfile({ ...base, dockWidth: 400.4 }, 'tablet').dockWidth,
     ).toBe(400);
   });
+});
+
+it('reads a profile stored on the removed Remote workspace as Director', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { parseProfile } = require('./operator-preferences.types');
+  expect(
+    parseProfile(
+      {
+        workspace: 'compact',
+        touchMode: true,
+        shortcutsEnabled: false,
+        selectedProgramId: 'main',
+        transitions: {},
+      },
+      'phone',
+    ).workspace,
+  ).toBe('director');
 });
