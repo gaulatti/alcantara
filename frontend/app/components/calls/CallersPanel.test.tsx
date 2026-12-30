@@ -1,10 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Tooltip } from '@gaulatti/bleecker/components/tooltip';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CallersPanel } from './CallersPanel';
 import type { GuestOnAirApi } from './useGuestOnAir';
 
 const api = vi.hoisted(() => ({ authFetch: vi.fn(), air: null as unknown }));
 vi.mock('../../services/api', () => ({ authFetch: (...args: unknown[]) => api.authFetch(...args) }));
+// Bleecker shows a button's title as its tooltip: the test reads what the tooltip was given.
+vi.mock('@gaulatti/bleecker/components/tooltip', () => ({ Tooltip: vi.fn(({ children }: { children: ReactNode }) => children) }));
 vi.mock('./useGuestOnAir', () => ({ useGuestOnAir: () => api.air }));
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -29,6 +33,7 @@ const participant = (slot: number, name: string, extra: Record<string, unknown> 
   connectionState: 'connected',
   tracks: [],
   commands: [],
+  cueState: 'live',
   ...extra,
 });
 const on = (slot: number, builtIn = true) => ({ slot, builtIn, sceneId: 9, sceneName: 'Panel' });
@@ -51,17 +56,27 @@ const air = (overrides: Partial<GuestOnAirApi> = {}) => {
 let invitations: ReturnType<typeof invitation>[];
 let participants: ReturnType<typeof participant>[];
 let patches: Array<{ url: string; body: { sourceMuted: boolean } }>;
-let refusePatch: string | null;
+let cues: Array<{ url: string; body: unknown }>;
+let refuseCue: string | null;
 
 beforeEach(() => {
   invitations = [invitation(1, 'Ada'), invitation(2, 'Bruno'), invitation(3, 'Carla'), invitation(4, 'Dino')];
   participants = [participant(2, 'Bruno'), participant(1, 'Ada'), participant(3, 'Carla', { screening: true }), participant(4, 'Dino', { connectionState: 'offline' })];
   patches = [];
-  refusePatch = null;
+  cues = [];
+  vi.mocked(Tooltip).mockClear();
+  refuseCue = null;
   vi.stubGlobal('fetch', vi.fn(async () => json({ enabled: true })));
   api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST' && url.endsWith('/control')) {
+      if (refuseCue) return json({ message: refuseCue }, 409);
+      const body = JSON.parse(String(init.body)) as { type: string; cue: string };
+      cues.push({ url, body });
+      const target = participants.find((item) => url.includes(`/participants/${item.identity}/`))!;
+      (target as { cueState: string }).cueState = body.cue;
+      return json({});
+    }
     if (init?.method === 'PATCH') {
-      if (refusePatch) return json({ message: refusePatch }, 409);
       const body = JSON.parse(String(init.body)) as { sourceMuted: boolean };
       patches.push({ url, body });
       const target = invitations.find((item) => url.includes(item.id))!;
@@ -136,31 +151,64 @@ it('takes everyone off with one click when all are on, leaving a composed scene 
   expect(row('Bruno').getByRole('button', { name: 'Take off air' })).toBeDisabled();
 });
 
-it('mutes one caller and unmutes them', async () => {
+// The buttons drawn with the hint, by their label: Mute all and each caller's Mute.
+const hinted = () =>
+  new Set(
+    vi
+      .mocked(Tooltip)
+      .mock.calls.filter(([props]) => props.content === 'Off the broadcast only. Callers still hear each other.')
+      .map(([props]) => {
+        const drawn = render(<>{props.children}</>);
+        const label = drawn.container.textContent;
+        drawn.unmount();
+        return label;
+      }),
+  );
+const cue = (slot: number, state: string) => ({ url: `/webrtc/rooms/main/participants/guest-${slot}/control`, body: { type: 'cue', cue: state } });
+
+it('mutes one caller with the standby cue, leaving the call alone, and unmutes them with the live cue', async () => {
   show();
   await screen.findByRole('region', { name: 'Callers' });
-  fireEvent.click(row('Bruno').getByRole('button', { name: 'Mute' }));
+  const mute = row('Bruno').getByRole('button', { name: 'Mute' });
+  expect(hinted()).toEqual(new Set(['Mute all', 'Mute']));
+  fireEvent.click(mute);
   expect(await row('Bruno').findByRole('button', { name: 'Unmute' })).toHaveAttribute('aria-pressed', 'true');
-  expect(patches).toEqual([{ url: '/webrtc/invitations/inv-2/return', body: expect.objectContaining({ sourceMuted: true, returnAudioBus: 'program', sourceGain: 1 }) }]);
+  expect(cues).toEqual([cue(2, 'standby')]);
+  expect(patches).toEqual([]);
   expect(row('Ada').getByRole('button', { name: 'Mute' })).toBeVisible();
   await waitFor(() => expect(row('Bruno').getByRole('button', { name: 'Unmute' })).toBeEnabled());
   fireEvent.click(row('Bruno').getByRole('button', { name: 'Unmute' }));
   await row('Bruno').findByRole('button', { name: 'Mute' });
-  expect(patches[1].body.sourceMuted).toBe(false);
+  expect(cues[1]).toEqual(cue(2, 'live'));
+  expect(patches).toEqual([]);
+});
+
+it('reads the mute from the cue, and from a mute left by the older behaviour, which an unmute clears', async () => {
+  invitations = [invitation(1, 'Ada', true), invitation(2, 'Bruno'), invitation(5, 'Elio')];
+  participants = [participant(1, 'Ada'), participant(2, 'Bruno', { cueState: 'standby' }), participant(5, 'Elio', { cueState: undefined })];
+  show();
+  await screen.findByRole('region', { name: 'Callers' });
+  for (const name of ['Ada', 'Bruno', 'Elio']) expect(row(name).getByRole('button', { name: 'Unmute' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Unmute all' })).toBeVisible();
+  fireEvent.click(row('Ada').getByRole('button', { name: 'Unmute' }));
+  await row('Ada').findByRole('button', { name: 'Mute' });
+  expect(patches).toEqual([{ url: '/webrtc/invitations/inv-1/return', body: expect.objectContaining({ sourceMuted: false, returnAudioBus: 'program', sourceGain: 1 }) }]);
+  expect(cues).toEqual([cue(1, 'live')]);
+  expect(screen.getByRole('button', { name: 'Mute all' })).toBeVisible();
 });
 
 it('mutes all listed callers, then unmutes all', async () => {
   show();
-  fireEvent.click(await screen.findByRole('button', { name: 'Mute all' }));
+  const muteAll = await screen.findByRole('button', { name: 'Mute all' });
+  expect(hinted()).toEqual(new Set(['Mute all', 'Mute']));
+  fireEvent.click(muteAll);
   const unmuteAll = await screen.findByRole('button', { name: 'Unmute all' });
-  expect(patches.map((patch) => [patch.url, patch.body.sourceMuted])).toEqual([
-    ['/webrtc/invitations/inv-1/return', true],
-    ['/webrtc/invitations/inv-2/return', true],
-  ]);
+  expect(cues).toEqual([cue(1, 'standby'), cue(2, 'standby')]);
   await waitFor(() => expect(unmuteAll).toBeEnabled());
   fireEvent.click(unmuteAll);
   await screen.findByRole('button', { name: 'Mute all' });
-  expect(patches.slice(2).map((patch) => patch.body.sourceMuted)).toEqual([false, false]);
+  expect(cues.slice(2)).toEqual([cue(1, 'live'), cue(2, 'live')]);
+  expect(patches).toEqual([]);
 });
 
 it('shows why a click was refused: on air by the caller, a mute by the header', async () => {
@@ -168,10 +216,11 @@ it('shows why a click was refused: on air by the caller, a mute by the header', 
   show();
   await screen.findByRole('region', { name: 'Callers' });
   expect(await row('Ada').findByRole('alert')).toHaveTextContent('Not put on air: source not ready.');
-  refusePatch = 'Guest calls are read-only for you.';
+  refuseCue = 'Guest calls are read-only for you.';
   fireEvent.click(row('Bruno').getByRole('button', { name: 'Mute' }));
   await waitFor(() => expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toContain('Guest calls are read-only for you.'));
   expect(row('Bruno').getByRole('button', { name: 'Mute' })).toBeVisible();
+  expect(patches).toEqual([]);
 });
 
 it('lets a viewer see the callers without changing them', async () => {

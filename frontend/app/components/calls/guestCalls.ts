@@ -131,15 +131,28 @@ export interface Caller {
   invitation: Invitation;
   /** The caller in the room, for the cue that opens their sound to Program. */
   identity: string;
+  /** Cued live: only then does their sound reach the broadcast. */
+  live: boolean;
+}
+
+/** Off the broadcast: not cued live, or still silenced by the older mute that also cut the other callers' returns. */
+export function callerMuted(caller: Caller): boolean {
+  return !caller.live || caller.invitation.sourceMuted;
+}
+
+/** Sends a caller a cue, and throws with the reason when it is refused. The other callers' returns do not follow it. */
+export async function sendCue(programId: string, identity: string, cue: 'standby' | 'live'): Promise<void> {
+  const response = await authFetch(`/webrtc/rooms/${encodeURIComponent(programId)}/participants/${encodeURIComponent(identity)}/control`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'cue', cue })
+  });
+  if (!response.ok) throw new Error(await readError(response));
 }
 
 /** Cues a caller live: their sound reaches Program only while they are. A failure is left to the Guest calls page. */
 export async function cueLive(programId: string, identity: string): Promise<void> {
-  await authFetch(`/webrtc/rooms/${encodeURIComponent(programId)}/participants/${encodeURIComponent(identity)}/control`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'cue', cue: 'live' })
-  }).catch(() => null);
+  await sendCue(programId, identity, 'live').catch(() => null);
 }
 
 export interface ConnectedCallersApi {
@@ -152,7 +165,7 @@ export interface ConnectedCallersApi {
   busy: boolean;
   /** Why the last mute did nothing. */
   error: string | null;
-  /** Mutes or unmutes these callers on Program and in the other guests' returns. */
+  /** Takes these callers off the broadcast, or puts them back. They keep hearing each other in the call either way. */
   setMuted(targets: readonly Caller[], muted: boolean): Promise<void>;
 }
 
@@ -179,7 +192,7 @@ export function useConnectedCallers(programId: string): ConnectedCallersApi {
         .filter((participant) => (screening ? participant.screening === true : participant.connectionState === 'connected' && !participant.screening))
         .flatMap((participant) => {
           const invitation = calls.invitations.find((item) => item.id === participant.invitationId);
-          return invitation ? [{ slot: participant.slotNumber, name: participant.name, invitation, identity: participant.identity }] : [];
+          return invitation ? [{ slot: participant.slotNumber, name: participant.name, invitation, identity: participant.identity, live: participant.cueState === 'live' }] : [];
         })
         .sort((a, b) => a.slot - b.slot);
     setCallers(listed(false));
@@ -211,16 +224,27 @@ export function useConnectedCallers(programId: string): ConnectedCallersApi {
       generation.current += 1;
       setBusy(true);
       setError(null);
-      const results = await Promise.allSettled(targets.map((caller) => patchInvitationReturn(caller.invitation, 'sourceMuted', muted)));
+      // A mute is the standby cue: off the broadcast, still heard by the other callers. An unmute also clears a mute
+      // left by the older behaviour, which would keep the caller silent everywhere.
+      const results = await Promise.allSettled(
+        targets.map(async (caller) => {
+          if (!muted && caller.invitation.sourceMuted) await patchInvitationReturn(caller.invitation, 'sourceMuted', false);
+          await sendCue(programId, caller.identity, muted ? 'standby' : 'live');
+        })
+      );
       const done = new Set(targets.filter((_, index) => results[index].status === 'fulfilled').map((caller) => caller.invitation.id));
-      setCallers((current) => current.map((caller) => (done.has(caller.invitation.id) ? { ...caller, invitation: { ...caller.invitation, sourceMuted: muted } } : caller)));
+      setCallers((current) =>
+        current.map((caller) =>
+          done.has(caller.invitation.id) ? { ...caller, live: !muted, invitation: muted ? caller.invitation : { ...caller.invitation, sourceMuted: false } } : caller
+        )
+      );
       const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
       if (failed) setError(failed.reason instanceof Error ? failed.reason.message : 'That did not work. Try again.');
       generation.current += 1;
       setBusy(false);
       void refresh();
     },
-    [refresh]
+    [programId, refresh]
   );
 
   return { callers, waiting, admit, busy, error, setMuted };

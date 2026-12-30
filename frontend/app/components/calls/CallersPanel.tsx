@@ -1,12 +1,14 @@
 import { Button } from '@gaulatti/bleecker';
 import { Mic, MicOff } from 'lucide-react';
 import '../CallerDesk.css';
-import { cueLive, useConnectedCallers, type Caller } from './guestCalls';
+import { callerMuted, cueLive, useConnectedCallers, type Caller } from './guestCalls';
+
+const MUTE_HINT = 'Off the broadcast only. Callers still hear each other.';
 import { useGuestOnAir } from './useGuestOnAir';
 
 /**
  * The callers who are admitted and connected, on the TV control page's Director tab: put each on air or take them
- * off, and mute one or all of them on Program. Nothing is drawn while no caller is in the call. The Guest calls page
+ * off, and mute one or all of them on the broadcast only (they keep hearing each other). Nothing is drawn while no caller is in the call. The Guest calls page
  * keeps everything else (admitting, cues, talkback).
  */
 export function CallersPanel({ programId, canOperate }: { programId: string; canOperate: boolean }) {
@@ -41,7 +43,7 @@ export function CallersPanel({ programId, canOperate }: { programId: string; can
         {waitingRows}
       </section>
     );
-  const allMuted = callers.every((caller) => caller.invitation.sourceMuted);
+  const allMuted = callers.every(callerMuted);
   const onAir = (slot: number) => air.guests.find((guest) => guest.slot === slot);
   const allOn = callers.every((caller) => onAir(caller.slot));
   // On air means seen and heard: the picture goes to Program, and the live cue opens the caller's sound to it.
@@ -60,7 +62,7 @@ export function CallersPanel({ programId, canOperate }: { programId: string; can
     <section className='mt-3 border-t border-sand/30 pt-3' aria-label='Callers'>
       <div className='flex items-center gap-3'>
         <h2 className='text-sm font-semibold'>Callers · {callers.length}</h2>
-        <Button size='xs' variant={allMuted ? 'destructive' : 'secondary'} disabled={!canOperate || busy} onClick={() => void setMuted(callers, !allMuted)}>
+        <Button size='xs' variant={allMuted ? 'destructive' : 'secondary'} disabled={!canOperate || busy} title={MUTE_HINT} onClick={() => void setMuted(callers, !allMuted)}>
           {allMuted ? 'Unmute all' : 'Mute all'}
         </Button>
         <Button size='xs' variant={allOn ? 'destructive' : 'primary'} disabled={!canOperate || air.pending !== null} onClick={() => void setAll(!allOn)}>
@@ -76,7 +78,7 @@ export function CallersPanel({ programId, canOperate }: { programId: string; can
       <ul className='on-screen-guests'>
         {callers.map((caller) => {
           const { slot, name } = caller;
-          const muted = caller.invitation.sourceMuted;
+          const muted = callerMuted(caller);
           const shown = onAir(slot);
           const refused = air.errors.get(slot);
           return (
@@ -94,7 +96,7 @@ export function CallersPanel({ programId, canOperate }: { programId: string; can
               >
                 {shown ? 'Take off air' : 'Put on air'}
               </Button>
-              <Button size='xs' variant={muted ? 'destructive' : 'secondary'} aria-pressed={muted} disabled={!canOperate || busy} onClick={() => void setMuted([caller], !muted)}>
+              <Button size='xs' variant={muted ? 'destructive' : 'secondary'} aria-pressed={muted} disabled={!canOperate || busy} title={MUTE_HINT} onClick={() => void setMuted([caller], !muted)}>
                 {muted ? <MicOff size={13} /> : <Mic size={13} />}
                 {muted ? 'Unmute' : 'Mute'}
               </Button>
