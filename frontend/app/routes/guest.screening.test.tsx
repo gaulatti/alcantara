@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import GuestRoute from './guest';
@@ -63,7 +63,7 @@ vi.mock('livekit-client', () => ({
     TrackUnmuted: 'trackUnmuted'
   },
   DisconnectReason: { CLIENT_INITIATED: 1, DUPLICATE_IDENTITY: 2, PARTICIPANT_REMOVED: 4, ROOM_DELETED: 5 },
-  Track: { Kind: { Video: 'video', Audio: 'audio' }, Source: { Camera: 'camera' } }
+  Track: { Kind: { Video: 'video', Audio: 'audio' }, Source: { Camera: 'camera', ScreenShare: 'screen_share', ScreenShareAudio: 'screen_share_audio' } }
 }));
 
 let admission: 'waiting' | 'admitted';
@@ -82,6 +82,8 @@ let onAirPoll: (() => void) | null;
 let onAirReads: number;
 let nameChanges: Array<{ sessionToken: string; displayName: string }>;
 let refuseName: boolean;
+// The share the studio has on air, as the heartbeat and the on-air read answer it; undefined is an older backend.
+let screenOnAir: { slot: number; track: string } | null | undefined;
 
 const track = () => ({ enabled: true, stop() {}, getSettings: () => ({}) });
 
@@ -99,6 +101,7 @@ beforeEach(() => {
   onAirReads = 0;
   nameChanges = [];
   refuseName = false;
+  screenOnAir = undefined;
   window.sessionStorage.clear();
   const video = [track()];
   const audio = [track()];
@@ -164,7 +167,7 @@ beforeEach(() => {
         // The server answers from the state it holds when the request arrives, whatever arrives while it is on the way.
         const answered = cueState;
         if (heartbeatGate) await heartbeatGate;
-        return refused ? new Response(null, { status: 401 }) : Response.json({ admission, cue: answered, studioMuted });
+        return refused ? new Response(null, { status: 401 }) : Response.json({ admission, cue: answered, studioMuted, screen: screenOnAir });
       }
       if (url.endsWith('/webrtc/session/name')) {
         const body = JSON.parse(String(init!.body)) as { sessionToken: string; displayName: string };
@@ -174,7 +177,7 @@ beforeEach(() => {
       if (url.endsWith('/webrtc/session/on-air')) {
         onAirReads += 1;
         expect(JSON.parse(String(init!.body))).toEqual({ sessionToken: 'session-1' });
-        return Response.json({ cue: cueState, studioMuted });
+        return Response.json({ cue: cueState, studioMuted, screen: screenOnAir });
       }
       return new Response(null, { status: 204 });
     })
@@ -717,4 +720,42 @@ it('reports a join that failed on a custom link with the slug', async () => {
   await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/webrtc/join/failure'))).toBe(true));
   const [, init] = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith('/webrtc/join/failure'))!;
   expect(JSON.parse(String(init!.body))).toEqual({ slug: 'morning-show', reason: 'permission_denied' });
+});
+
+// A shared screen is seen by everyone in the call as soon as it is shared; the mark says whether viewers see it too.
+it('marks another caller’s shared screen On air only while the studio has that share on air', async () => {
+  admission = 'admitted';
+  await joinAdmitted();
+  await live();
+  const room = lk.state.rooms.at(-1)!;
+  const shared = { kind: 'video', attach: vi.fn(), detach: vi.fn() };
+  act(() => room.emit('trackSubscribed', shared, { kind: 'video', source: 'screen_share', trackSid: 'TR_screen' }, { identity: 'guest-bo', name: 'Bo' }));
+  const tile = await screen.findByTestId('guest-shared-screen');
+  expect(within(tile).getByText('Bo is sharing their screen')).toBeVisible();
+  expect(shared.attach).toHaveBeenCalledWith(tile.querySelector('video'));
+  const badge = () => within(screen.getByTestId('guest-shared-screen')).getByTestId('screen-air-badge');
+  // An older backend says nothing of it.
+  expect(badge()).toHaveTextContent('Not on air');
+  await waitFor(() => expect(onAirPoll).not.toBeNull());
+  screenOnAir = { slot: 2, track: 'TR_screen' };
+  await act(async () => onAirPoll!());
+  await waitFor(() => expect(badge()).toHaveTextContent('On air'));
+  expect(badge()).toHaveAttribute('data-on-air', 'true');
+  // Another share is on air (this caller's earlier one, or someone else's): this one is not.
+  screenOnAir = { slot: 2, track: 'TR_earlier' };
+  await act(async () => onAirPoll!());
+  await waitFor(() => expect(badge()).toHaveTextContent('Not on air'));
+  // The heartbeat carries the same answer.
+  screenOnAir = { slot: 2, track: 'TR_screen' };
+  await act(async () => scheduledBeat!());
+  await waitFor(() => expect(badge()).toHaveTextContent('On air'));
+  screenOnAir = null;
+  await act(async () => onAirPoll!());
+  await waitFor(() => expect(badge()).toHaveTextContent('Not on air'));
+  // A rename reaches the caption; the share ending takes the tile away.
+  act(() => room.emit('participantNameChanged', 'Bo Fictional', { identity: 'guest-bo', isLocal: false }));
+  expect(screen.getByText('Bo Fictional is sharing their screen')).toBeVisible();
+  act(() => room.emit('trackUnsubscribed', shared, {}, { identity: 'guest-bo' }));
+  expect(screen.queryByTestId('guest-shared-screen')).toBeNull();
+  expect(shared.detach).toHaveBeenCalled();
 });

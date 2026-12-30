@@ -14,6 +14,7 @@ import { GUEST_RETURN_COPY, RETURN_STALL_MS, guestReturnState, returnFeedHealthF
 import { GuestOnAirState, guestOnAirBannerVisible, type GuestCue } from '../components/guest/GuestOnAirState';
 import { GuestSongProgress } from '../components/guest/GuestSongProgress';
 import { GuestPeers, type GuestPeer } from '../components/guest/GuestPeers';
+import { GuestSharedScreen, ScreenAirBadge, type SharedScreen } from '../components/guest/GuestSharedScreen';
 import { tr } from '../components/guest/guestI18n';
 import { GuestReturnLevel } from '../components/guest/GuestReturnLevel';
 import { createReturnLevel, levelOfAmplitude, type ReturnLevel } from '../components/guest/returnLevel';
@@ -134,6 +135,11 @@ export default function GuestRoute() {
   }, [returnFeed]);
   // The other guests' cameras, shown beside the program picture.
   const [peers, setPeers] = useState<GuestPeer[]>([]);
+  // What the other callers share of their computers: seen by everyone in the call, on air or not.
+  const [sharedScreens, setSharedScreens] = useState<SharedScreen[]>([]);
+  // The share viewers see now, by its track, as the studio last answered; and this guest's own share's track.
+  const [screenOnAir, setScreenOnAir] = useState<string | null>(null);
+  const [ownShare, setOwnShare] = useState<string | null>(null);
   const [canShare, setCanShare] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [shareHelp, setShareHelp] = useState('');
@@ -208,13 +214,15 @@ export default function GuestRoute() {
   };
 
   // The studio's answer about this guest's own on-air state, from the join, a heartbeat or the on-air read.
-  const applyOnAir = (answer: { cue?: GuestCue; studioMuted?: unknown } | null, requestOrder: number) => {
+  const applyOnAir = (answer: { cue?: GuestCue; studioMuted?: unknown; screen?: { track?: unknown } | null } | null, requestOrder: number) => {
     // An answer whose request began before the last studio cue was applied describes an older state: it is ignored.
     if (answer?.cue && requestOrder > cueOrderRef.current) setCue(answer.cue);
     if (typeof answer?.studioMuted === 'boolean' && requestOrder > studioOrderRef.current) {
       studioOrderRef.current = requestOrder;
       setStudioMuted(answer.studioMuted);
     }
+    // Absent from an older backend: the marks then stay "Not on air".
+    if (answer && 'screen' in answer) setScreenOnAir(typeof answer.screen?.track === 'string' ? answer.screen.track : null);
   };
 
   // Between heartbeats the page asks only for its own on-air state, so a mute, an unmute or a cue the studio gives
@@ -230,7 +238,7 @@ export default function GuestRoute() {
       body: JSON.stringify({ sessionToken: sessionTokenRef.current })
     });
     if (!response.ok) return;
-    applyOnAir((await response.json().catch(() => null)) as { cue?: GuestCue; studioMuted?: unknown } | null, requestOrder);
+    applyOnAir((await response.json().catch(() => null)) as { cue?: GuestCue; studioMuted?: unknown; screen?: { track?: unknown } | null } | null, requestOrder);
   };
   const readOnAirRef = useRef(readOnAir);
   readOnAirRef.current = readOnAir;
@@ -275,7 +283,7 @@ export default function GuestRoute() {
     if (response.ok) lastHeardRef.current = Date.now();
     if (response.ok) {
       // The studio's cue for this session is kept current on every heartbeat, so a missed message never leaves the page wrong.
-      const answer = (await response.json().catch(() => null)) as { admission?: string; cue?: GuestCue; studioMuted?: unknown } | null;
+      const answer = (await response.json().catch(() => null)) as { admission?: string; cue?: GuestCue; studioMuted?: unknown; screen?: { track?: unknown } | null } | null;
       applyOnAir(answer, requestOrder);
       if (waitingRef.current) {
         // Another heartbeat may have seen it first.
@@ -565,6 +573,8 @@ export default function GuestRoute() {
       // A new room has no return feed and no quality reading yet: a rejoin does not report the last room's.
       setReturnFeed(false);
       setPeers([]);
+      setSharedScreens([]);
+      setOwnShare(null);
       setReturnEverPlayed(false);
       setSharing(false);
       setShareHelp('');
@@ -580,7 +590,14 @@ export default function GuestRoute() {
       // Another guest's camera: picture only, their voice already comes in the mix-minus return.
       const peerCamera = (publication: RemoteTrackPublication, participant: RemoteParticipant) =>
         participant.identity.startsWith('guest-') && publication.kind === Track.Kind.Video && publication.source === Track.Source.Camera;
+      // What another guest shares of their computer: everyone in the call sees it, before and while it is on air.
+      // Picture only: a shared computer's sound (ScreenShareAudio) is never subscribed to here, it comes in the
+      // mix-minus return when the studio puts it on. The desktop's program feed is also published as a screen share,
+      // by an identity that is not a guest's, and stays the program picture.
+      const peerScreen = (publication: RemoteTrackPublication, participant: RemoteParticipant) =>
+        participant.identity.startsWith('guest-') && publication.kind === Track.Kind.Video && publication.source === Track.Source.ScreenShare;
       const wantedTrack = (publication: RemoteTrackPublication, participant: RemoteParticipant) => {
+        if (peerScreen(publication, participant)) return true;
         if (peerCamera(publication, participant)) return true;
         if (!wantedParticipant(participant)) return false;
         if (publication.kind === Track.Kind.Video) {
@@ -617,6 +634,11 @@ export default function GuestRoute() {
         show(preferred ?? programTracks.values().next().value ?? monitorTrack ?? null);
       };
       const attach = (track: RemoteTrack, publication: RemoteTrackPublication, participant: RemoteParticipant) => {
+        if (peerScreen(publication, participant)) {
+          const shared = { identity: participant.identity, name: participant.name || 'Guest', track, sid: publication.trackSid };
+          setSharedScreens((current) => [...current.filter((other) => other.identity !== shared.identity), shared]);
+          return;
+        }
         if (peerCamera(publication, participant)) {
           const peer = { identity: participant.identity, name: participant.name || 'Guest', track, muted: participant.isMicrophoneEnabled === false };
           setPeers((current) => [...current.filter((other) => other.identity !== peer.identity), peer]);
@@ -641,14 +663,19 @@ export default function GuestRoute() {
       };
       room.on(RoomEvent.TrackPublished, subscribe);
       // The browser's own "Stop sharing" bar ends the share without a click here.
-      const shareChanged = () => setSharing(room.localParticipant.isScreenShareEnabled);
+      const shareChanged = () => {
+        setSharing(room.localParticipant.isScreenShareEnabled);
+        setOwnShare(room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.trackSid ?? null);
+      };
       room.on(RoomEvent.LocalTrackPublished, shareChanged);
       room.on(RoomEvent.LocalTrackUnpublished, shareChanged);
       room.on(RoomEvent.RecordingStatusChanged, (recorded: boolean) => setRecording(recorded));
       room.on(RoomEvent.TrackSubscribed, attach);
       room.on(RoomEvent.TrackUnsubscribed, (track, _publication, participant) => {
         if (participant?.identity.startsWith('guest-')) {
+          // A guest's camera or their shared screen: whichever list holds this track lets go of it.
           setPeers((current) => current.filter((other) => other.track !== track));
+          setSharedScreens((current) => current.filter((other) => other.track !== track));
           return;
         }
         if (track.kind === Track.Kind.Video && participant && programTracks.get(participant.identity) === track) {
@@ -721,7 +748,10 @@ export default function GuestRoute() {
       room.on(RoomEvent.ParticipantNameChanged, (name, participant) => {
         if (!name) return;
         if (participant.isLocal) setDisplayName(name);
-        else setPeers((current) => current.map((peer) => (peer.identity === participant.identity ? { ...peer, name } : peer)));
+        else {
+          setPeers((current) => current.map((peer) => (peer.identity === participant.identity ? { ...peer, name } : peer)));
+          setSharedScreens((current) => current.map((shared) => (shared.identity === participant.identity ? { ...shared, name } : shared)));
+        }
       });
       room.on(RoomEvent.ConnectionQualityChanged, (next, participant) => {
         if (participant.isLocal) setQuality(String(next).toLowerCase());
@@ -907,6 +937,7 @@ export default function GuestRoute() {
         resolution: { width: 1920, height: 1080, frameRate: 15 }
       });
       setSharing(!sharing);
+      setOwnShare(sharing ? null : (room.localParticipant.getTrackPublication(Track.Source.ScreenShare)?.trackSid ?? null));
     } catch (reason) {
       const { name, message } = (reason ?? {}) as { name?: string; message?: string };
       // Closing the browser's picker is a change of mind, not a failure.
@@ -1049,6 +1080,8 @@ export default function GuestRoute() {
             </div>
           ) : null}
         </div>
+        {/* Under the main picture and above the others' cameras: the whole shared screen, no taller than part of the window. */}
+        {status === 'live' || status === 'reconnecting' ? <GuestSharedScreen screens={sharedScreens} onAirTrack={screenOnAir} /> : null}
         {status === 'live' || status === 'reconnecting' ? <GuestPeers peers={peers} level={peerLevel} /> : null}
         {/* Under the picture, never over it; pinned to the top on a phone held sideways. Nothing is asked of a guest
           who has left. */}
@@ -1096,8 +1129,9 @@ export default function GuestRoute() {
           </div>
         ) : null}
         {status === 'live' && (sharing || shareHelp) ? (
-          <p role={shareHelp ? 'alert' : 'status'} className={`mt-4 text-center text-sm ${shareHelp ? 'text-amber-200' : 'text-white/70'}`}>
-            {tr(shareHelp || 'The studio can see your screen. They decide when viewers see it, so open only what you want shown.')}
+          <p role={shareHelp ? 'alert' : 'status'} className={`mt-4 flex flex-wrap items-center justify-center gap-2 text-center text-sm ${shareHelp ? 'text-amber-200' : 'text-white/70'}`}>
+            <span>{tr(shareHelp || 'Everyone in the call can see your screen. The studio decides when viewers see it.')}</span>
+            {sharing && !shareHelp ? <ScreenAirBadge onAir={ownShare !== null && ownShare === screenOnAir} /> : null}
           </p>
         ) : null}
         {/* Phones get two equal columns the thumb can reach; the join and leave controls take a full row. */}
@@ -1132,8 +1166,10 @@ export default function GuestRoute() {
             </div>
           ) : null}
           {status === 'live' && canShare ? (
-            <Button className='col-span-2 sm:col-span-1' variant={sharing ? 'primary' : 'secondary'} onClick={() => void toggleShare()}>
-              {sharing ? <MonitorX size={18} /> : <MonitorUp size={18} />} {tr(sharing ? 'Stop sharing' : 'Share screen')}
+            // One share at a time: while another caller shares, this one waits its turn.
+            <Button className='col-span-2 sm:col-span-1' variant={sharing ? 'primary' : 'secondary'} disabled={!sharing && sharedScreens.length > 0} onClick={() => void toggleShare()}>
+              {sharing ? <MonitorX size={18} /> : <MonitorUp size={18} />}{' '}
+              {sharing ? tr('Stop sharing') : sharedScreens.length > 0 ? tr('{name} is sharing', { name: sharedScreens[0].name }) : tr('Share screen')}
             </Button>
           ) : null}
           {status === 'joining' ? <Button loading>{tr('Joining')}</Button> : null}

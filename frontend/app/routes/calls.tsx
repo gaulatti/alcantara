@@ -26,6 +26,7 @@ import {
   loadGuestCalls,
   patchInvitationReturn,
   readError,
+  sharedScreen,
   slugProblem,
   type Command,
   type Invitation,
@@ -44,12 +45,6 @@ import { InvitationLinks } from '../components/calls/InvitationLinks';
 function airOf(guests: ReadonlyArray<{ slot: number; builtIn: boolean; sceneName: string }>, slot: number) {
   const found = guests.find((guest) => guest.slot === slot);
   return found ? { scene: found.builtIn ? null : found.sceneName } : null;
-}
-
-/** What a guest is sharing of their computer, as the room lists it. */
-function sharedScreen(tracks: Participant['tracks']) {
-  const video = tracks.find((track) => track.source === 'screen_share' && !track.muted);
-  return video ? { track: video.sid, hasSound: tracks.some((track) => track.source === 'screen_share_audio') } : null;
 }
 
 export function meta({}: Route.MetaArgs) {

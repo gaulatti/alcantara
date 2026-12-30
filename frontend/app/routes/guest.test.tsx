@@ -99,7 +99,7 @@ vi.mock("livekit-client", () => ({
   },
   Track: {
     Kind: { Video: "video", Audio: "audio" },
-    Source: { Camera: "camera" },
+    Source: { Camera: "camera", ScreenShare: "screen_share", ScreenShareAudio: "screen_share_audio" },
   },
 }));
 vi.mock("@gaulatti/bleecker", async (original) => {
@@ -1478,7 +1478,9 @@ describe("sharing a screen", () => {
     await joined();
     const asked = onShare(async () => undefined);
     fireEvent.click(shareButton()!);
-    expect(await screen.findByText(/They decide when viewers see it/)).toBeVisible();
+    expect(await screen.findByText("Everyone in the call can see your screen. The studio decides when viewers see it.")).toBeVisible();
+    // The sharer's own mark: nothing is on air until the studio puts it there.
+    expect(screen.getByTestId("screen-air-badge")).toHaveTextContent("Not on air");
     expect(asked).toHaveBeenCalledWith(true, expect.objectContaining({ systemAudio: "exclude", surfaceSwitching: "exclude" }));
     expect(screen.getByRole("button", { name: /Stop sharing/ })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /Stop sharing/ }));
@@ -1498,6 +1500,60 @@ describe("sharing a screen", () => {
     onShare(async () => { throw new Error("no"); });
     fireEvent.click(shareButton()!);
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("could not be shared"));
+  });
+
+  it("shows everyone a screen another caller shares, never takes its sound, and lets one share at a time", async () => {
+    shareable();
+    await joined();
+    const subscribed: [string, boolean][] = [];
+    const publication = (sid: string, kind: string, source: string) => ({
+      kind,
+      source,
+      trackName: "",
+      trackSid: sid,
+      setSubscribed: async (value: boolean) => {
+        subscribed.push([sid, value]);
+      },
+    });
+    const bo = { identity: "guest-bo", name: "Bo" };
+    const picture = publication("TR_screen", "video", "screen_share");
+    emit("trackPublished", picture, bo);
+    emit("trackPublished", publication("TR_screen_sound", "audio", "screen_share_audio"), bo);
+    emit("trackPublished", publication("TR_mic", "audio", "microphone"), bo);
+    // The picture only: the shared computer's sound, like every voice, comes in the mix-minus return.
+    expect(subscribed).toEqual([
+      ["TR_screen", true],
+      ["TR_screen_sound", false],
+      ["TR_mic", false],
+    ]);
+    expect(screen.queryByTestId("guest-shared-screen")).toBeNull();
+    const shared = { kind: "video", attach: vi.fn(), detach: vi.fn() };
+    emit("trackSubscribed", shared, picture, bo);
+    const tile = screen.getByTestId("guest-shared-screen");
+    expect(within(tile).getByText("Bo is sharing their screen")).toBeVisible();
+    expect(within(tile).getByText("Not on air")).toBeVisible();
+    expect(tile.querySelector("video")).toHaveProperty("muted", true);
+    // It is not one of the cameras, and not the program picture.
+    expect(screen.queryByTestId("guest-peer")).toBeNull();
+    const waiting = screen.getByRole("button", { name: "Bo is sharing" });
+    expect(waiting).toBeDisabled();
+    expect(shareButton()).toBeNull();
+    emit("trackUnsubscribed", shared, picture, bo);
+    expect(screen.queryByTestId("guest-shared-screen")).toBeNull();
+    expect(shareButton()).toBeEnabled();
+  });
+
+  it("keeps the desktop's program feed as the program picture, though it is published as a screen share", async () => {
+    await joined();
+    const feed = { kind: "video", attach: vi.fn(), detach: vi.fn() };
+    emit(
+      "trackSubscribed",
+      feed,
+      { kind: "video", source: "screen_share", trackName: "program", trackSid: "TR_program" },
+      { identity: "desktop-program-feed-main", name: "Program" },
+    );
+    expect(feed.attach).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("guest-shared-screen")).toBeNull();
   });
 
   it("is not offered on FifthBell, on a phone, or by a studio that does not take it", async () => {

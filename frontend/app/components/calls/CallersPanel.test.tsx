@@ -10,6 +10,7 @@ vi.mock('../../services/api', () => ({ authFetch: (...args: unknown[]) => api.au
 // Bleecker shows a button's title as its tooltip: the test reads what the tooltip was given.
 vi.mock('@gaulatti/bleecker/components/tooltip', () => ({ Tooltip: vi.fn(({ children }: { children: ReactNode }) => children) }));
 vi.mock('./useGuestOnAir', () => ({ useGuestOnAir: () => api.air }));
+vi.mock('./ScreenPreview', () => ({ ScreenPreview: ({ track }: { track: string }) => <div>preview of {track}</div> }));
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const invitation = (slot: number, name: string, sourceMuted = false, programId = 'main') => ({
@@ -334,4 +335,74 @@ it('says why a rename was refused, in the panel, and keeps the old name', async 
 it('offers no rename to someone who cannot operate', async () => {
   show(false);
   expect(await screen.findByRole('button', { name: 'Rename Ada' })).toBeDisabled();
+});
+
+// A caller's shared screen: everyone in the call sees it as soon as it is shared, and it goes on air from here too.
+const sharingScreen = (sound = false) => {
+  participants = [
+    participant(1, 'Ada', {
+      tracks: [
+        { sid: 'TR_cam', source: 'camera', muted: false },
+        { sid: 'TR_screen', source: 'screen_share', muted: false },
+        ...(sound ? [{ sid: 'TR_sound', source: 'screen_share_audio', muted: false }] : []),
+      ],
+    }),
+    participant(2, 'Bruno'),
+  ];
+};
+
+it('lists a caller’s shared screen as not on air, with a preview, and puts it on air', async () => {
+  sharingScreen();
+  const live = air();
+  show();
+  const screenRow = within(await screen.findByRole('listitem', { name: 'Ada’s screen' }));
+  expect(screenRow.getByText('Not on air')).toBeVisible();
+  expect(screen.queryByRole('listitem', { name: 'Bruno’s screen' })).toBeNull();
+  expect(screenRow.queryByRole('button', { name: /Sound/ })).toBeNull();
+  fireEvent.click(screenRow.getByRole('button', { name: 'Preview' }));
+  expect(screenRow.getByText('preview of TR_screen')).toBeVisible();
+  fireEvent.click(screenRow.getByRole('button', { name: 'Close preview' }));
+  expect(screenRow.queryByText('preview of TR_screen')).toBeNull();
+  fireEvent.click(screenRow.getByRole('button', { name: 'Put on air' }));
+  expect(live.setScreen).toHaveBeenCalledWith(1, true);
+});
+
+it('marks the share on air, takes it off, and turns its sound on', async () => {
+  sharingScreen(true);
+  const live = air({ guests: [on(1)], screen: { slot: 1, track: 'TR_screen', sound: false } });
+  show();
+  const screenRow = within(await screen.findByRole('listitem', { name: 'Ada’s screen' }));
+  expect(screenRow.getByText('On air')).toBeVisible();
+  fireEvent.click(screenRow.getByRole('button', { name: 'Sound off' }));
+  expect(live.setScreen).toHaveBeenCalledWith(1, true, true);
+  fireEvent.click(screenRow.getByRole('button', { name: 'Take off air' }));
+  expect(live.setScreen).toHaveBeenLastCalledWith(1, false);
+});
+
+it('treats a new share as not on air though the one before it was, and holds the buttons when it cannot change it', async () => {
+  sharingScreen();
+  air({ guests: [on(1, false)], screen: { slot: 1, track: 'TR_earlier', sound: true } });
+  show();
+  const screenRow = within(await screen.findByRole('listitem', { name: 'Ada’s screen' }));
+  expect(screenRow.getByText('Not on air')).toBeVisible();
+  // A composed scene carries the guests: the screen is not changed from here.
+  expect(screenRow.getByRole('button', { name: 'Put on air' })).toBeDisabled();
+  cleanup();
+  air();
+  show(false);
+  expect(within(await screen.findByRole('listitem', { name: 'Ada’s screen' })).getByRole('button', { name: 'Put on air' })).toBeDisabled();
+});
+
+it('offers no screen row where a screen cannot go on air: another brand, or a backend without it', async () => {
+  sharingScreen();
+  air({ screen: undefined });
+  show();
+  await screen.findByRole('listitem', { name: 'Ada' });
+  expect(screen.queryByRole('listitem', { name: 'Ada’s screen' })).toBeNull();
+  cleanup();
+  invitations = [invitation(1, 'Ada', false, 'fifthbell')];
+  air();
+  render(<CallersPanel programId='fifthbell' canOperate />);
+  await screen.findByRole('listitem', { name: 'Ada' });
+  expect(screen.queryByRole('listitem', { name: 'Ada’s screen' })).toBeNull();
 });

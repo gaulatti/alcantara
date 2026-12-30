@@ -73,7 +73,7 @@ vi.mock("livekit-client", () => ({
   },
   Track: {
     Kind: { Video: "video", Audio: "audio" },
-    Source: { Camera: "camera" },
+    Source: { Camera: "camera", ScreenShare: "screen_share", ScreenShareAudio: "screen_share_audio" },
   },
 }));
 

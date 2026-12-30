@@ -68,6 +68,7 @@ function setup(overrides: Record<string, unknown> = {}) {
   const prisma = {
     guestInvitation,
     sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
+    programState: { findUnique: jest.fn().mockResolvedValue(null) },
     guestEvent: { create: jest.fn() },
     $transaction: jest.fn((run: (tx: unknown) => Promise<unknown>) =>
       run({ guestInvitation }),

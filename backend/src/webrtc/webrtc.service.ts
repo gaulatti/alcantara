@@ -790,7 +790,8 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
           ? [TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO]
           : []),
       ],
-      // A waiting guest subscribes to hear the producer.
+      // A waiting guest subscribes to hear the producer. An admitted one always may too (a return bus is always set):
+      // the page chooses each track itself, and that is how it sees the other callers and a shared screen.
       canSubscribe:
         !admitted ||
         invitation.returnVideo !== 'none' ||
@@ -931,19 +932,39 @@ export class WebrtcService implements OnModuleInit, OnModuleDestroy {
       cue: guestCueState(session.invitation, session.sessionId),
       // Whether the studio keeps this guest's sound off Program, so their page never says "heard" when they are not.
       studioMuted: await this.guestStudioMuted(session.invitation),
+      screen: await this.guestScreenOnAir(session.invitation),
     };
   }
 
   /**
    * The guest's own on-air facts and nothing else, for the page to ask every few seconds: it reads, writes nothing,
-   * and does not keep the session alive (the heartbeat does). The same two fields the heartbeat answers with.
+   * and does not keep the session alive (the heartbeat does). The same fields the heartbeat answers with.
    */
   async guestOnAir(sessionTokenValue: unknown) {
     const session = await this.requireActiveSession(sessionTokenValue);
     return {
       cue: guestCueState(session.invitation, session.sessionId),
       studioMuted: await this.guestStudioMuted(session.invitation),
+      screen: await this.guestScreenOnAir(session.invitation),
     };
+  }
+
+  /**
+   * The shared screen viewers see now, for the pages in the call: every caller sees a shared screen as soon as it is
+   * shared, so each page marks whether that share (by its track) is also on air. Null when none is, and for a guest
+   * still waiting, who is not in the call.
+   */
+  private async guestScreenOnAir(invitation: {
+    programId: string;
+    admittedAt: Date | null;
+  }): Promise<{ slot: number; track: string } | null> {
+    if (!invitation.admittedAt) return null;
+    const onAir = await this.prisma.programState.findUnique({
+      where: { programId: invitation.programId },
+      select: { activeScene: { include: { layout: true } } },
+    });
+    const screen = sceneGuestScreen(onAir?.activeScene ?? null);
+    return screen ? { slot: screen.slot, track: screen.track } : null;
   }
 
   /**

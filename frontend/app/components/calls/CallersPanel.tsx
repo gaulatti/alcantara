@@ -6,6 +6,8 @@ import { GUEST_NAME_MAX, callerMuted, cueLive, useConnectedCallers, type Caller 
 
 const MUTE_HINT = 'Off the broadcast only. Callers still hear each other.';
 import { useGuestOnAir } from './useGuestOnAir';
+import { ScreenRow } from './ScreenRow';
+import { programBrand } from '../../program/sceneLibrary';
 
 /**
  * A caller's name with its rename control: the pencil turns the name into a field. Enter or leaving the field saves,
@@ -95,6 +97,10 @@ export function CallersPanel({ programId, canOperate }: { programId: string; can
         {waitingRows}
       </section>
     );
+  // A shared screen goes on air where the Guest calls page puts it: ModoItaliano's scenes, on a backend that can.
+  const sharing = programBrand(programId) === 'modoitaliano' && air.screen !== undefined ? callers.filter((caller) => caller.screen) : [];
+  // A composed scene carries its guests itself: the screen is not changed from here while one is on.
+  const composed = air.guests.some((guest) => !guest.builtIn);
   const allMuted = callers.every(callerMuted);
   const onAir = (slot: number) => air.guests.find((guest) => guest.slot === slot);
   const allOn = callers.every((caller) => onAir(caller.slot));
@@ -158,6 +164,20 @@ export function CallersPanel({ programId, canOperate }: { programId: string; can
             </li>
           );
         })}
+        {sharing.map((caller) => (
+          <ScreenRow
+            key={`screen-${caller.slot}-${caller.screen!.track}`}
+            programId={programId}
+            name={caller.name}
+            screen={caller.screen!}
+            // A share that ended is still stored until the next change: only the share being made now counts.
+            shown={air.screen?.slot === caller.slot && air.screen.track === caller.screen!.track}
+            sound={air.screen?.sound === true}
+            disabled={!canOperate || air.pending !== null || composed}
+            onToggle={(onAir) => void air.setScreen(caller.slot, onAir)}
+            onSound={(sound) => void air.setScreen(caller.slot, true, sound)}
+          />
+        ))}
       </ul>
     </section>
   );

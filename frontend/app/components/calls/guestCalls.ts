@@ -3,6 +3,7 @@ import { authFetch } from '../../services/api';
 import { apiUrl } from '../../utils/apiBaseUrl';
 import type { CueState } from '../../utils/callerDesk';
 import type { CallFailure, IcePath } from '../../utils/callTelemetry';
+import type { SharedScreenTrack } from './ScreenRow';
 
 // The guest-call lists and the per-guest return settings, read and written the same way by the Guest calls page and
 // by the Callers panel of the TV control page.
@@ -156,6 +157,12 @@ export async function setInvitationLink(invitationId: string, slug: string | nul
   if (!response.ok) throw new Error(await readError(response));
 }
 
+/** What a guest is sharing of their computer, as the room lists it; null while they share nothing. */
+export function sharedScreen(tracks: Participant['tracks']): SharedScreenTrack | null {
+  const video = tracks.find((track) => track.source === 'screen_share' && !track.muted);
+  return video ? { track: video.sid, hasSound: tracks.some((track) => track.source === 'screen_share_audio') } : null;
+}
+
 /** A guest who was let in and is in the call now. */
 export interface Caller {
   slot: number;
@@ -165,6 +172,8 @@ export interface Caller {
   identity: string;
   /** Their sound is off Program by their route: off the broadcast, still heard by the other callers. */
   audioOff: boolean;
+  /** What they share of their computer now. The call sees it; viewers do once it is put on air. */
+  screen?: SharedScreenTrack | null;
 }
 
 /** Off the broadcast: Program audio off, or still silenced by the older mute that also cut the other callers' returns. */
@@ -250,7 +259,9 @@ export function useConnectedCallers(programId: string): ConnectedCallersApi {
         .filter((participant) => (screening ? participant.screening === true : participant.connectionState === 'connected' && !participant.screening))
         .flatMap((participant) => {
           const invitation = calls.invitations.find((item) => item.id === participant.invitationId);
-          return invitation ? [{ slot: participant.slotNumber, name: participant.name, invitation, identity: participant.identity, audioOff: off.has(participant.slotNumber) }] : [];
+          return invitation
+            ? [{ slot: participant.slotNumber, name: participant.name, invitation, identity: participant.identity, audioOff: off.has(participant.slotNumber), screen: sharedScreen(participant.tracks) }]
+            : [];
         })
         .sort((a, b) => a.slot - b.slot);
     setCallers(listed(false));

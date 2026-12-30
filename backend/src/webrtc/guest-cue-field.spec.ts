@@ -48,6 +48,7 @@ function serviceWith(invitation: ReturnType<typeof row>) {
   const prisma = {
     // No guest slot has a route here (gaulatti/alcantara#903): the cue alone decides.
     sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
+    programState: { findUnique: jest.fn().mockResolvedValue(null) },
     sourcePan: { findMany: jest.fn().mockResolvedValue([]) },
     guestInvitation: {
       findFirst: jest.fn(() => Promise.resolve(invitation)),
@@ -65,7 +66,7 @@ function serviceWith(invitation: ReturnType<typeof row>) {
 }
 
 describe('the guest heartbeat carries the guest own cue state', () => {
-  it('says live for the session the cue was given to, and adds only the cue and the studio mute', async () => {
+  it('says live for the session the cue was given to, and adds only the cue, the studio mute and the shared screen on air', async () => {
     const { service } = serviceWith(row({}));
     const token = service['signSessionToken'](INVITATION, SESSION);
     const answer = await service.heartbeat(token, null);
@@ -74,6 +75,7 @@ describe('the guest heartbeat carries the guest own cue state', () => {
       'activeSessionUntil',
       'admission',
       'cue',
+      'screen',
       'studioMuted',
     ]);
     expect(answer.studioMuted).toBe(false);
@@ -121,17 +123,25 @@ describe('the guest heartbeat carries the guest own cue state', () => {
     });
   });
 
-  it('the on-air read answers the same two facts as the heartbeat, and writes nothing', async () => {
+  it('the on-air read answers the same facts as the heartbeat, and writes nothing', async () => {
     const { service, prisma } = serviceWith(row({}));
     prisma.sourceRoute.findMany.mockResolvedValue([{ programAudio: false }]);
     const token = service['signSessionToken'](INVITATION, SESSION);
     const read = await service.guestOnAir(token);
-    expect(read).toEqual({ cue: 'live', studioMuted: true });
+    expect(read).toEqual({
+      cue: 'live',
+      studioMuted: true,
+      screen: null,
+    });
     expect(prisma.guestInvitation.update).not.toHaveBeenCalled();
     expect(prisma.guestInvitation.updateMany).not.toHaveBeenCalled();
     expect(prisma.guestEvent.create).not.toHaveBeenCalled();
     const beat = await service.heartbeat(token, null);
-    expect({ cue: beat.cue, studioMuted: beat.studioMuted }).toEqual(read);
+    expect({
+      cue: beat.cue,
+      studioMuted: beat.studioMuted,
+      screen: beat.screen,
+    }).toEqual(read);
   });
 
   it('the on-air read is refused for a session that is not the active one', async () => {
@@ -174,6 +184,7 @@ describe('the guest heartbeat carries the guest own cue state', () => {
     const prisma = {
       // No guest slot has a route here (gaulatti/alcantara#903): the cue alone decides.
       sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
+      programState: { findUnique: jest.fn().mockResolvedValue(null) },
       sourcePan: { findMany: jest.fn().mockResolvedValue([]) },
       guestInvitation: {
         findFirst: jest.fn(() => Promise.resolve(stored)),
@@ -308,6 +319,7 @@ describe('a rejoin after a lapse answers standby', () => {
     const prisma = {
       // No guest slot has a route here (gaulatti/alcantara#903): the cue alone decides.
       sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
+      programState: { findUnique: jest.fn().mockResolvedValue(null) },
       sourcePan: { findMany: jest.fn().mockResolvedValue([]) },
       guestInvitation: {
         findFirst: jest.fn(() => Promise.resolve(store)),
@@ -366,6 +378,7 @@ describe('a rejoin after a lapse answers standby', () => {
     const prisma = {
       // No guest slot has a route here (gaulatti/alcantara#903): the cue alone decides.
       sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
+      programState: { findUnique: jest.fn().mockResolvedValue(null) },
       sourcePan: { findMany: jest.fn().mockResolvedValue([]) },
       guestInvitation: {
         findFirst: jest.fn(

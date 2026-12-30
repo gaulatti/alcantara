@@ -63,6 +63,7 @@ function setup(overrides: Record<string, unknown> = {}) {
     },
     // No guest slot has a route: the join and heartbeat answers read none.
     sourceRoute: { findMany: jest.fn().mockResolvedValue([]) },
+    programState: { findUnique: jest.fn().mockResolvedValue(null) },
     guestEvent: { create: jest.fn() },
   };
   const listRooms = jest
@@ -404,6 +405,85 @@ describe('screening before air', () => {
     await expect(
       service.createScreeningToken({ subject: 's', principalId: null }, id),
     ).resolves.toMatchObject({ roomName: screening });
+  });
+
+  // A shared screen is seen by every caller as soon as it is shared: each page marks whether that share is on air.
+  describe('the shared screen on air, told to the pages in the call', () => {
+    const sceneWith = (screen: unknown) => ({
+      activeScene: {
+        metadata: JSON.stringify({
+          'webrtc-guest': { slotNumbers: [1, 2], screen },
+        }),
+        layout: { componentType: 'webrtc-guest' },
+      },
+    });
+
+    it('answers the heartbeat and the on-air read with the share on air, by slot and track only', async () => {
+      const { service, prisma } = setup({ admittedAt: new Date() });
+      const { sessionToken } = await service.redeemInvitation(token, undefined);
+      prisma.programState.findUnique.mockResolvedValue(
+        sceneWith({ slot: 2, track: 'TR_screen', sound: true }),
+      );
+      const screen = { slot: 2, track: 'TR_screen' };
+      await expect(service.heartbeat(sessionToken, undefined)).resolves.toEqual(
+        expect.objectContaining({ screen }),
+      );
+      await expect(service.guestOnAir(sessionToken)).resolves.toEqual({
+        cue: 'standby',
+        studioMuted: false,
+        screen,
+      });
+      expect(prisma.programState.findUnique).toHaveBeenCalledWith({
+        where: { programId: 'main' },
+        select: { activeScene: { include: { layout: true } } },
+      });
+    });
+
+    it('answers null while no share is on air: none stored, no scene, or a guest the scene does not show', async () => {
+      const { service, prisma } = setup({ admittedAt: new Date() });
+      const { sessionToken } = await service.redeemInvitation(token, undefined);
+      for (const state of [
+        null,
+        { activeScene: null },
+        sceneWith(null),
+        sceneWith({ slot: 5, track: 'TR_screen', sound: false }),
+      ]) {
+        prisma.programState.findUnique.mockResolvedValue(state);
+        await expect(service.guestOnAir(sessionToken)).resolves.toMatchObject({
+          screen: null,
+        });
+        await expect(
+          service.heartbeat(sessionToken, undefined),
+        ).resolves.toMatchObject({ screen: null });
+      }
+    });
+
+    it('tells a guest still waiting nothing of it, and does not read the scene for them', async () => {
+      const { service, prisma } = setup();
+      const { sessionToken } = await service.redeemInvitation(token, undefined);
+      prisma.programState.findUnique.mockResolvedValue(
+        sceneWith({ slot: 2, track: 'TR_screen', sound: false }),
+      );
+      await expect(
+        service.heartbeat(sessionToken, undefined),
+      ).resolves.toMatchObject({ admission: 'waiting', screen: null });
+      await expect(service.guestOnAir(sessionToken)).resolves.toMatchObject({
+        screen: null,
+      });
+      expect(prisma.programState.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('lets every admitted guest subscribe, whatever their return, so they can see the other callers and a share', async () => {
+      for (const returnVideo of ['none', 'program', 'preview']) {
+        const { service } = setup({ admittedAt: new Date(), returnVideo });
+        const joined = await service.redeemInvitation(token, undefined);
+        expect(claims(joined.token).video).toMatchObject({
+          room: 'alcantara-main',
+          canSubscribe: true,
+        });
+        jest.restoreAllMocks();
+      }
+    });
   });
 
   it('marks who is waiting on the participants list', async () => {

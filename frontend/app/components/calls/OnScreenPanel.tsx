@@ -1,7 +1,6 @@
 import { Button } from '@gaulatti/bleecker';
-import { useState } from 'react';
 import { extendedWidgets, programBrand, programWidgets } from '../../program/sceneLibrary';
-import { ScreenPreview } from './ScreenPreview';
+import { ScreenRow } from './ScreenRow';
 import type { GuestOnAirApi } from './useGuestOnAir';
 
 export interface OnScreenGuest {
@@ -17,7 +16,7 @@ type Cell = { left: number; top: number; width: number; height: number };
 /**
  * What viewers see of a television show's guests, and the two actions that change it, in one place at the top of the
  * desk: a map of the live layout, and every guest in one row with Put on air and Feature. A guest's shared screen is a
- * row of its own: nobody but the desk sees it until it is put on air. The cards below stay for
+ * row of its own: the call sees it as soon as it is shared, viewers only once it is put on air. The cards below stay for
  * each guest's own call. The map is drawn from the brand package's own layout, so it cannot disagree with Program.
  */
 export function OnScreenPanel({ programId, guests, air, canOperate }: { programId: string; guests: OnScreenGuest[]; air: GuestOnAirApi; canOperate: boolean }) {
@@ -30,7 +29,6 @@ export function OnScreenPanel({ programId, guests, air, canOperate }: { programI
   // Brokaw's layout takes the count alone and ignores the second value.
   const layout = programWidgets(brand).guestCells as (count: number, featured?: number | null) => Cell[];
   const featured = air.featured ?? null;
-  const [previewing, setPreviewing] = useState<string | null>(null);
   const sharing = canFeature && air.screen !== undefined ? guests.filter((guest) => guest.screen) : [];
   // A share that ended is still stored until the next change, but viewers no longer see it.
   const screenOn = sharing.find((guest) => guest.slot === air.screen?.slot && guest.screen?.track === air.screen.track) ?? null;
@@ -99,42 +97,20 @@ export function OnScreenPanel({ programId, guests, air, canOperate }: { programI
               </li>
             );
           })}
-          {sharing.map(({ slot, name, screen }) => {
-            const label = `${name}’s screen`;
-            const shown = screenOn?.slot === slot;
-            const open = previewing === screen!.track;
-            return (
-              <li key={`screen-${slot}`} aria-label={label}>
-                <span className='on-screen-name' title={label}>
-                  {label}
-                </span>
-                <Button size='xs' variant='secondary' aria-expanded={open} onClick={() => setPreviewing(open ? null : screen!.track)}>
-                  {open ? 'Close preview' : 'Preview'}
-                </Button>
-                <Button
-                  size='xs'
-                  variant={shown ? 'destructive' : 'primary'}
-                  disabled={!canOperate || air.pending !== null || Boolean(composed)}
-                  onClick={() => void air.setScreen(slot, !shown)}
-                >
-                  {shown ? 'Take off air' : 'Put on air'}
-                </Button>
-                {shown && screen!.hasSound ? (
-                  <Button
-                    size='xs'
-                    variant={air.screen!.sound ? 'primary' : 'secondary'}
-                    aria-pressed={air.screen!.sound}
-                    disabled={!canOperate || air.pending !== null}
-                    title='Whether viewers and the other guests hear what this computer plays'
-                    onClick={() => void air.setScreen(slot, true, !air.screen!.sound)}
-                  >
-                    {air.screen!.sound ? 'Sound on' : 'Sound off'}
-                  </Button>
-                ) : null}
-                {open ? <ScreenPreview programId={programId} track={screen!.track} name={label} /> : null}
-              </li>
-            );
-          })}
+          {sharing.map(({ slot, name, screen }) => (
+            <ScreenRow
+              key={`screen-${slot}-${screen!.track}`}
+              programId={programId}
+              name={name}
+              screen={screen!}
+              shown={screenOn?.slot === slot}
+              sound={air.screen?.sound === true}
+              // Sound has no composed-scene case: the share is on air only through the built-in scene.
+              disabled={!canOperate || air.pending !== null || Boolean(composed)}
+              onToggle={(onAir) => void air.setScreen(slot, onAir)}
+              onSound={(sound) => void air.setScreen(slot, true, sound)}
+            />
+          ))}
         </ul>
         {composed ? (
           <p className='on-screen-note'>These guests are on through “{composed.sceneName}”. Take another scene to change them.</p>

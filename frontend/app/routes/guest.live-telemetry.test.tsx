@@ -75,7 +75,7 @@ vi.mock("livekit-client", () => ({
   DisconnectReason: { CLIENT_INITIATED: 1, DUPLICATE_IDENTITY: 2, PARTICIPANT_REMOVED: 4, ROOM_DELETED: 5 },
   Track: {
     Kind: { Video: "video", Audio: "audio" },
-    Source: { Camera: "camera" },
+    Source: { Camera: "camera", ScreenShare: "screen_share", ScreenShareAudio: "screen_share_audio" },
   },
 }));
 

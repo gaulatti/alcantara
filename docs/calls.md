@@ -208,8 +208,12 @@ others stacked beside them; with any other count everyone is the same size and t
 ends when that guest leaves. It is stored in the built-in scene as `featuredSlot`. FifthBell's package has no featured
 layout, so its desk does not offer it.
 
-**A guest's screen.** An admitted guest on a computer has **Share screen**. The share appears on the On screen panel with
-Preview and Put on air, and is not on air until it is put there. On air it is shown whole on the left three quarters, with
+**A guest's screen.** An admitted guest on a computer has **Share screen**. Everyone in the call sees the share at once, on their
+own page, under the main picture: picture only, with **Not on air** or **On air** on it (the sharer sees the same mark),
+and while one caller shares the others' **Share screen** reads "… is sharing". The mark comes from `screen: {slot, track}`
+in the guest's heartbeat and `POST /webrtc/session/on-air` answers, compared with the share's track. Viewers do not see
+it yet: the share appears on the On screen panel, and in the Director's **Callers** panel, with the same mark, Preview
+and Put on air, and is not on air until it is put there. On air it is shown whole on the left three quarters, with
 every guest in a column beside it; Feature waits while it is on. **Sound** adds the shared computer's sound to Program and
 to the other guests' returns, and is off by default. The built-in scene stores the share as `screen: {slot, track, sound}`:
 the track is that one share, so when the guest stops, the picture goes back to the guests alone and their next share waits
