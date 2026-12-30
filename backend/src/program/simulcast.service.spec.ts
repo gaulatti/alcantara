@@ -66,6 +66,9 @@ function setup(rows: object[] = []) {
       }),
     },
     flightSequence: { findFirst: jest.fn().mockResolvedValue(null) },
+    programScene: {
+      findFirst: jest.fn(({ where }) => Promise.resolve({ sceneId: where.sceneId })),
+    },
   };
   let nextSongId: number | null = null;
   let version = 0;
@@ -398,6 +401,34 @@ describe('SimulcastService', () => {
       track: null,
     });
     await expect(t.service.audio(TV)).rejects.toThrow(ConflictException);
+  });
+
+  it('turning it off goes back to the scene that was on Program before it was turned on', async () => {
+    const t = setup();
+    t.take(35);
+    await t.on();
+    t.play(song('a'));
+    await t.service.tick(0);
+    expect(t.scene()).not.toBe(35);
+    await t.service.put(TV, {
+      enabled: false,
+      radioProgramId: FM,
+      recipeId: 9,
+    });
+    expect(t.scene()).toBe(35);
+  });
+
+  it('turning it off leaves a scene the operator took meanwhile', async () => {
+    const t = setup();
+    t.take(35);
+    await t.on();
+    t.take(40);
+    await t.service.put(TV, {
+      enabled: false,
+      radioProgramId: FM,
+      recipeId: 9,
+    });
+    expect(t.scene()).toBe(40);
   });
 
   it('grants the audio of the attached radio, close to live', async () => {

@@ -85,6 +85,8 @@ interface Attached {
   generation: number;
   silentSince: number | null;
   busy: boolean;
+  /** The scene that was on Program when the simulcast was switched on: switching it off returns there. */
+  sceneBefore: number | null;
 }
 
 const OFF: SimulcastConfig = {
@@ -206,7 +208,10 @@ export class SimulcastService
     });
     const before = this.attached.get(id);
     if (enabled) {
-      this.attach({ programId: id, ...data });
+      // What the operator had on Program, kept across a second "on" and never one of the simulcast's own pictures.
+      const sceneBefore =
+        before?.sceneBefore ?? (await this.sceneOutside(id, recipeId));
+      this.attach({ programId: id, ...data }).sceneBefore = sceneBefore;
       // The radio decides what plays now: a song of the program's own is over.
       if (this.engine.getSongOnAir(id))
         await this.programs.takeProgramSongOffAir(id);
@@ -214,7 +219,7 @@ export class SimulcastService
     } else if (before) {
       this.attached.delete(id);
       before.generation += 1;
-      await this.leave(before);
+      await this.leave(before, true);
     }
     this.announce(id);
     return { enabled, radioProgramId, recipeId };
@@ -275,6 +280,7 @@ export class SimulcastService
       generation: 0,
       silentSince: null,
       busy: false,
+      sceneBefore: null,
     };
     this.attached.set(row.programId, simulcast);
     return simulcast;
@@ -482,24 +488,59 @@ export class SimulcastService
     await this.leave(simulcast);
   }
 
-  /** Takes the recipe's return scene, only over the simulcast's own pictures: a scene an operator took stays. */
-  private async leave(simulcast: Attached): Promise<void> {
+  /** The scene on Program, unless it is one of the recipe's own (its bumper, slideshow or return). */
+  private async sceneOutside(
+    programId: string,
+    recipeId: number | null,
+  ): Promise<number | null> {
+    const onAir = await this.sceneOnAir(programId);
+    if (onAir === null || recipeId === null) return onAir;
+    const recipe = await this.prisma.rundownRecipe.findUnique({
+      where: { id: recipeId },
+    });
+    return recipe &&
+      [
+        recipe.bumperSceneId,
+        recipe.slideshowSceneId,
+        recipe.returnSceneId,
+      ].includes(onAir)
+      ? null
+      : onAir;
+  }
+
+  /**
+   * Takes the recipe's return scene, only over the simulcast's own pictures: a scene an operator took stays. When
+   * the simulcast is switched off (`off`) it goes back to the scene that was on before it was switched on, when
+   * that is known and still on the program, and it leaves the return scene too.
+   */
+  private async leave(simulcast: Attached, off = false): Promise<void> {
     if (simulcast.recipeId === null) return;
     const recipe = await this.prisma.rundownRecipe.findUnique({
       where: { id: simulcast.recipeId },
     });
-    if (!recipe?.returnSceneId) return;
+    if (!recipe) return;
     const onAir = await this.sceneOnAir(simulcast.programId);
-    if (
-      onAir === null ||
-      (onAir !== recipe.bumperSceneId && onAir !== recipe.slideshowSceneId)
-    )
-      return;
+    const own = [recipe.bumperSceneId, recipe.slideshowSceneId];
+    if (off) own.push(recipe.returnSceneId);
+    if (onAir === null || !own.includes(onAir)) return;
+    const before = off ? simulcast.sceneBefore : null;
+    const assigned =
+      before === null
+        ? null
+        : await this.prisma.programScene.findFirst({
+            where: {
+              sceneId: before,
+              programState: { programId: simulcast.programId },
+            },
+            select: { sceneId: true },
+          });
+    const sceneId = assigned?.sceneId ?? recipe.returnSceneId;
+    if (!sceneId || sceneId === onAir) return;
     await this.run(simulcast, [
       {
         id: 'simulcast.back',
         kind: 'scene',
-        sceneId: recipe.returnSceneId,
+        sceneId,
         transitionId: recipe.transitionId,
       },
     ]);
