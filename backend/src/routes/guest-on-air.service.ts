@@ -26,7 +26,7 @@ import { TAKE_GATE, type TakeGate } from './take-gate';
 const GUEST_COMPONENT = 'webrtc-guest';
 const BUILT_IN = 'builtInGuest';
 /** Components that fill the frame with a picture of their own. */
-const PICTURE = /slideshow|video|stream/;
+const PICTURE = /slideshow|video|stream|bumper/;
 
 interface BuiltInGuest {
   programId: string;
