@@ -189,12 +189,20 @@ describe('a guest card: put on air and take off air', () => {
     const h = harness({ scenes: [row(1)], active: 1 });
     const state = await h.service.set('main', '2', on);
 
+    // The guest goes into the scene on air: behind its graphics, in a layout made for that mix.
     expect(h.layouts).toEqual([
       expect.objectContaining({
         name: 'Guest full frame (built in)',
         componentType: 'webrtc-guest',
       }),
+      expect.objectContaining({
+        name: 'Guest with ticker (built in)',
+        componentType: 'webrtc-guest,ticker',
+      }),
     ]);
+    expect(h.scenes[1]).toEqual(
+      expect.objectContaining({ layoutId: h.layouts[1].id }),
+    );
     const built = h.scenes[1];
     expect(JSON.parse(built.metadata!)).toEqual({
       'webrtc-guest': {
@@ -493,7 +501,33 @@ describe('a guest card: put on air and take off air', () => {
     const state = await h.service.set('main', 1, on);
     expect(state.guests.map((guest) => guest.slot)).toEqual([1]);
     expect(h.sceneApi.create).toHaveBeenCalledTimes(1);
-    expect(h.layoutApi.create).toHaveBeenCalledTimes(1);
+    expect(h.layoutApi.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the graphics and text of the scene on air, and leaves its full-frame picture out', async () => {
+    const dressed = row(
+      1,
+      { 'modoitaliano-giorgia-chyron': { show: true }, slideshow: { a: 1 } },
+      'modoitaliano-giorgia-clock,slideshow,modoitaliano-giorgia-chyron',
+    );
+    const h = harness({ scenes: [dressed], active: 1 });
+    await h.service.set('main', 1, on);
+    expect(h.layouts[1].componentType).toBe(
+      'webrtc-guest,modoitaliano-giorgia-clock,modoitaliano-giorgia-chyron',
+    );
+    const metadata = JSON.parse(h.scenes[1].metadata!);
+    expect(metadata['modoitaliano-giorgia-chyron']).toEqual({ show: true });
+    expect(metadata['webrtc-guest'].slotNumbers).toEqual([1]);
+    expect(metadata.builtInGuest.previousSceneId).toBe(1);
+  });
+
+  it('is the plain full-frame guest when nothing is on air', async () => {
+    const h = harness();
+    await h.service.set('main', 1, on);
+    expect(h.layouts).toHaveLength(1);
+    expect(h.scenes[0]).toEqual(
+      expect.objectContaining({ layoutId: h.layouts[0].id }),
+    );
   });
 
   it('does not take again a guest already on Program', async () => {

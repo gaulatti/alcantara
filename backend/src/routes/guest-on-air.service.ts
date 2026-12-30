@@ -72,6 +72,11 @@ interface SceneRow {
   layout: { componentType: string };
 }
 
+/** What a scene on air lends to the guest scene that is dressed like it. */
+interface CarriedLook {
+  chyronText?: string | null;
+}
+
 function metadataOf(scene: {
   metadata: string | null;
 }): Record<string, unknown> {
@@ -369,8 +374,10 @@ export class GuestOnAirService implements OnModuleInit {
         const built = builtInOf(row);
         return built?.programId === programId && built.slot === slot;
       }) ?? (await this.create(programId, slot));
+    // The guest goes into the picture that is on: the scene on air, with the guest behind its graphics.
+    const dressed = await this.dress(programId, found, active);
     // It goes on air with this guest alone, whoever shared it the last time.
-    const scene = await this.writeSlots(programId, found, [slot], {}, PLAIN);
+    const scene = await this.writeSlots(programId, dressed, [slot], {}, PLAIN);
     // The route first, so the scene never reaches air with its guest hidden. It shows nowhere until the TAKE.
     const held = await this.routes.showPicture(programId, sourceKey);
     try {
@@ -612,6 +619,88 @@ export class GuestOnAirService implements OnModuleInit {
       : this.prisma;
   }
 
+  /** The layout that draws `componentType`, made once and found by name afterwards. */
+  private async layoutFor(
+    library: PrismaService,
+    name: string,
+    componentType: string,
+  ) {
+    // Two first clicks (two consoles, or MCP) can both miss the layout: the loser of the unique name reuses it.
+    return (
+      (await library.layout.findFirst({ where: { name } })) ??
+      (await library.layout
+        .create({ data: { name, componentType, settings: '{}' } })
+        .catch(async (error: unknown) => {
+          const existing =
+            (error as { code?: unknown } | null)?.code === 'P2002'
+              ? await library.layout.findFirst({ where: { name } })
+              : null;
+          if (!existing) throw error;
+          return existing;
+        }))
+    );
+  }
+
+  /**
+   * Makes the built-in guest scene look like the scene on air, so a guest can be put into any scene: it takes that
+   * scene's components (the guest first, behind them), its settings, text and source. With black on air, or a scene
+   * that is itself a guest scene built here, it is the plain full-frame guest.
+   */
+  private async dress(
+    programId: string,
+    scene: SceneRow,
+    active: SceneRow | null,
+  ): Promise<SceneRow> {
+    const library = await this.library(programId);
+    const teamId = (await readProgramTeam(this.prisma, programId)) ?? 0;
+    const suffix = teamId > 0 ? `, team ${teamId}` : '';
+    const own = metadataOf(scene);
+    const kept = {
+      [GUEST_COMPONENT]: own[GUEST_COMPONENT],
+      [BUILT_IN]: own[BUILT_IN],
+    };
+    const carried =
+      active && !builtInOf(active) ? (active as SceneRow & CarriedLook) : null;
+    const components = (carried?.layout.componentType ?? '')
+      .split(',')
+      .map((component) => component.trim())
+      // The guest is the picture: a full-frame picture of the scene would only cover them.
+      .filter(
+        (component) =>
+          component &&
+          component !== GUEST_COMPONENT &&
+          !/slideshow|video|stream/.test(component),
+      );
+    const layout = components.length
+      ? await this.layoutFor(
+          library,
+          `Guest with ${components.join(' + ')} (built in${suffix})`,
+          [GUEST_COMPONENT, ...components].join(','),
+        )
+      : await this.layoutFor(
+          library,
+          `Guest full frame (built in${suffix})`,
+          GUEST_COMPONENT,
+        );
+    const {
+      [GUEST_COMPONENT]: _guest,
+      [BUILT_IN]: _built,
+      ...look
+    } = carried && components.length ? metadataOf(carried) : {};
+    return (await library.scene.update({
+      where: { id: scene.id },
+      data: {
+        layoutId: layout.id,
+        chyronText: components.length ? (carried?.chyronText ?? null) : null,
+        externalSourceId: components.length
+          ? (carried?.externalSourceId ?? null)
+          : null,
+        metadata: JSON.stringify({ ...look, ...kept }),
+      },
+      include: { layout: true },
+    })) as SceneRow;
+  }
+
   /** The program's scene for a slot: one full-frame guest, assigned to the program. */
   private async create(programId: string, slot: number): Promise<SceneRow> {
     const library = await this.library(programId);
@@ -621,21 +710,7 @@ export class GuestOnAirService implements OnModuleInit {
       teamId > 0
         ? `Guest full frame (built in, team ${teamId})`
         : 'Guest full frame (built in)';
-    // Two first Put on air clicks (two consoles, or MCP) can both miss the layout: the loser of the unique name reuses it.
-    const layout =
-      (await library.layout.findFirst({ where: { name } })) ??
-      (await library.layout
-        .create({
-          data: { name, componentType: GUEST_COMPONENT, settings: '{}' },
-        })
-        .catch(async (error: unknown) => {
-          const existing =
-            (error as { code?: unknown } | null)?.code === 'P2002'
-              ? await library.layout.findFirst({ where: { name } })
-              : null;
-          if (!existing) throw error;
-          return existing;
-        }));
+    const layout = await this.layoutFor(library, name, GUEST_COMPONENT);
     const scene = await library.scene.create({
       data: {
         name: `Guest ${slot} full frame (${programId})`,
