@@ -12,7 +12,16 @@ import { useGuestOnAir } from './useGuestOnAir';
 export function CallersPanel({ programId, canOperate }: { programId: string; canOperate: boolean }) {
   const { callers, busy, error, setMuted } = useConnectedCallers(programId);
   const air = useGuestOnAir(programId, callers.length > 0);
-  if (!callers.length) return null;
+  // Always there, so the operator knows where callers will show up; the links are sent from the Guest calls page.
+  if (!callers.length)
+    return (
+      <section className='mt-3 border-t border-sand/30 pt-3 text-sm' aria-label='Callers'>
+        <span className='font-semibold'>Callers · 0</span>
+        <span className='ml-3 text-text-secondary'>
+          Nobody is connected. They appear here once they open their link and are admitted on <a className='underline' href='/calls'>Guest calls</a>.
+        </span>
+      </section>
+    );
   const allMuted = callers.every((caller) => caller.invitation.sourceMuted);
   const onAir = (slot: number) => air.guests.find((guest) => guest.slot === slot);
   const allOn = callers.every((caller) => onAir(caller.slot));

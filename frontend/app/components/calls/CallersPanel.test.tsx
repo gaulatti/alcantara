@@ -87,16 +87,17 @@ it('lists only callers who are admitted and connected, by slot', async () => {
   expect(screen.getByRole('heading', { name: 'Callers · 2' })).toBeVisible();
 });
 
-it('renders nothing when no caller is admitted and connected, or calls are not deployed', async () => {
+it('says nobody is connected when no caller is admitted and connected, or calls are not deployed', async () => {
   participants = [participant(3, 'Carla', { screening: true })];
   const { container } = show();
   await waitFor(() => expect(api.authFetch).toHaveBeenCalledTimes(2));
-  expect(container).toBeEmptyDOMElement();
+  expect(container).toHaveTextContent('Nobody is connected');
+  expect(container.querySelector('button')).toBeNull();
   cleanup();
   vi.stubGlobal('fetch', vi.fn(async () => json({ enabled: false })));
   const off = show();
   await waitFor(() => expect(fetch).toHaveBeenCalled());
-  expect(off.container).toBeEmptyDOMElement();
+  expect(off.container).toHaveTextContent('Nobody is connected');
 });
 
 it('puts a caller on air and takes one off', async () => {
