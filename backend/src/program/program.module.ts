@@ -33,6 +33,9 @@ import { ArtistLabelsModule } from '../artist-labels/artist-labels.module';
 import { ArtistLabelsService } from '../artist-labels/artist-labels.service';
 import { SongLabelsService } from '../artist-labels/song-labels.service';
 import { RendererKeysModule } from '../renderer-keys/renderer-keys.module';
+import { GalleriesController } from '../galleries/galleries.controller';
+import { GalleriesService } from '../galleries/galleries.service';
+import { ManagedMetricsService } from '../observability/managed-metrics.service';
 
 @Global()
 @Module({
@@ -43,9 +46,11 @@ import { RendererKeysModule } from '../renderer-keys/renderer-keys.module';
     SimulcastController,
     RadioClocksController,
     RadioDaypartsController,
+    GalleriesController,
   ],
   providers: [
     ProgramService,
+    { provide: GalleriesService, useFactory: (metrics?: ManagedMetricsService) => new GalleriesService(metrics), inject: [{ token: ManagedMetricsService, optional: true }] },
     SceneAssetScope,
     ProgramRealtimeService,
     FlightService,

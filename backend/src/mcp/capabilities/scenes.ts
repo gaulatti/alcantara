@@ -204,7 +204,7 @@ export class ScenesMcpTools {
         name: 'scene_update',
         title: 'Update a scene',
         description:
-          'Changes the name, layout, chyron text, metadata or external source of a scene; only the fields given change. metadata replaces the whole metadata object; metadata_merge changes only the keys given and keeps the rest (nested objects are merged, null removes a key). Where the scene is on air the change shows at once.',
+          'Changes the name, layout, chyron text, metadata or external source of a scene; only the fields given change. metadata replaces the whole metadata object; metadata_merge changes only the keys given and keeps the rest (nested objects are merged, null removes a key). Set metadata_merge.slideshow.galleryUrl to an https://site/mediathek/<gallery ID> page link and optionally set latestPhotos from 1 to 100 (default 20) to make a slideshow follow a gallery. Linking the gallery puts its published photos on air without an approval step. Where the scene is on air the change shows at once.',
         permission: permissions.manage,
         tier: 'W',
         shape: {

@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { SlideshowEditorFields } from './SlideshowEditorFields';
+import { ComponentPropsFields } from './ComponentPropsFields';
 import { uploadFileToMediaBucket } from '../../services/uploads';
 import type { MediaLabel } from '../../models/broadcast';
 
@@ -152,7 +154,7 @@ it('follows a label, showing only its images, and clears the legacy media group'
   ]);
   expect(screen.queryByAltText('Slideshow 1')).toBeNull();
   expect(document.querySelector('input[type="file"]')).toBeNull();
-  const picker = screen.getAllByRole('combobox')[1];
+  const picker = screen.getAllByRole('combobox')[2];
   expect(within(picker).getByRole('option', { name: 'Skyline (2 images)' })).toBeInTheDocument();
   fireEvent.change(picker, { target: { value: '' } });
   expect(updateProp).toHaveBeenCalledWith(TYPE, 'labelId', null);
@@ -170,6 +172,7 @@ it('maps a legacy media group to its label, and says when a label is missing or 
   expect(screen.getByText('Loading labels...')).toBeInTheDocument();
   cleanup();
   editor({});
+  fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: 'label' } });
   expect(screen.getByText('Select a label to reuse the same images across scenes.')).toBeInTheDocument();
 });
 
@@ -184,4 +187,55 @@ it('reports no upload error when every selected image uploads', async () => {
     'https://media.example.test/all.jpg',
   ]));
   expect(screen.queryByText(/Failed to upload|Uploaded \d+ of/)).toBeNull();
+});
+
+
+it('keeps Image label selected after Gallery is cleared, then saves the chosen label', () => {
+  function Editor() {
+    const [props, setProps] = useState<Record<string, unknown>>({ galleryUrl: 'https://site/mediathek/AbC' });
+    return <SlideshowEditorFields componentType={TYPE} props={props}
+      updateProp={(_type, name, value) => setProps(previous => ({ ...previous, [name]: value }))}
+      mediaLabels={labels} isLoadingMediaLabels={false} />;
+  }
+  render(<Editor />);
+  fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: 'label' } });
+  expect(screen.getByPlaceholderText('Search labels…')).toBeInTheDocument();
+  expect(screen.getAllByRole('combobox')[1]).toHaveValue('label');
+  fireEvent.change(screen.getAllByRole('combobox')[2], { target: { value: 'skyline' } });
+  expect(screen.getByText('Using label "Skyline"')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Gallery page link')).toBeNull();
+});
+
+
+it.each([
+  ['label', { labelId: 'skyline' }],
+  ['manual', { images: ['https://media.example.test/manual.jpg'] }],
+])('restores the saved %s source when switching scenes without losing same-scene choices', (savedSource, savedProps) => {
+  const updateProp = vi.fn();
+  const renderScene = (sceneId: number, props: Record<string, unknown>) => (
+    <ComponentPropsFields componentType={TYPE} props={props} sceneId={sceneId} programId='program-a'
+      updateProp={updateProp} replaceProps={vi.fn()} songCatalog={[]} mediaGroups={[]}
+      isLoadingMediaGroups={false} mediaLabels={labels} isLoadingMediaLabels={false} />
+  );
+  const view = render(renderScene(1, {}));
+  fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: 'gallery' } });
+  expect(screen.getByLabelText('Gallery page link')).toBeInTheDocument();
+
+  // Prop writes and server echoes for this scene must keep its explicit selection.
+  view.rerender(renderScene(1, { galleryUrl: '', intervalMs: 6000 }));
+  expect(screen.getAllByRole('combobox')[1]).toHaveValue('gallery');
+  view.rerender(renderScene(2, savedProps));
+  expect(screen.getAllByRole('combobox')[1]).toHaveValue(savedSource);
+  expect(screen.queryByLabelText('Gallery page link')).toBeNull();
+  if (savedSource === 'label') {
+    expect(screen.getByText('Using label "Skyline"')).toBeInTheDocument();
+  } else {
+    expect(screen.getByAltText('Slideshow 1')).toHaveAttribute('src', 'https://media.example.test/manual.jpg');
+  }
+
+  // An unsaved label selection must survive other prop updates in the new scene.
+  fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: 'label' } });
+  view.rerender(renderScene(2, { ...savedProps, transitionMs: 500 }));
+  expect(screen.getAllByRole('combobox')[1]).toHaveValue('label');
+  expect(screen.getByPlaceholderText('Search labels…')).toBeInTheDocument();
 });

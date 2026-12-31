@@ -1,22 +1,25 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Checkbox, Button, FileInput, Input, Select } from '@gaulatti/bleecker';
 import { uploadFileToMediaBucket } from '../../services/uploads';
 import { normalizeSlideshowImageList, normalizeSlideshowLabelId, normalizeSlideshowMediaGroupId } from '../../utils/broadcast';
 import type { MediaLabel } from '../../models/broadcast';
 import { SearchableSelect } from './SearchableSelect';
+import { DEFAULT_GALLERY_PHOTO_LIMIT, loadProgramGalleries, normalizeGalleryPhotoLimit, normalizeGalleryUrl, type GalleryFeed } from '../../utils/gallerySlideshow';
 
 export function SlideshowEditorFields({
   componentType,
   props,
   updateProp,
   mediaLabels,
-  isLoadingMediaLabels
+  isLoadingMediaLabels,
+  programId
 }: {
   componentType: string;
   props: any;
   updateProp: (componentType: string, propName: string, value: any) => void;
   mediaLabels: MediaLabel[];
   isLoadingMediaLabels: boolean;
+  programId?: string;
 }) {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
@@ -39,11 +42,41 @@ export function SlideshowEditorFields({
     ? selectedLabel.assets.filter(item => item.asset.mediaType === 'IMAGE').map(item => item.asset.sourceUrl).filter(Boolean)
     : [];
   const usesLabel = selectedLabelId !== null;
+  const galleryUrl = typeof props.galleryUrl === 'string' ? props.galleryUrl : '';
+  const normalizedGalleryUrl = galleryUrl ? normalizeGalleryUrl(galleryUrl) : '';
+  // An empty string is a deliberate, editable Gallery source before its link is pasted.
+  const [selectedSource, setSelectedSource] = useState<string | null>(null);
+  const source = selectedSource ?? (props.galleryUrl !== undefined && props.galleryUrl !== null ? 'gallery' : usesLabel ? 'label' : 'manual');
+  const [galleryFeed, setGalleryFeed] = useState<GalleryFeed | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    if (!programId || !normalizedGalleryUrl) { setGalleryFeed(null); return; }
+    setGalleryFeed(null);
+    const load = () => void loadProgramGalleries(programId).then(feeds => {
+      if (!cancelled) setGalleryFeed(feeds.find(feed => feed.url === normalizedGalleryUrl) ?? null);
+    }).catch(() => { if (!cancelled) setGalleryFeed(null); });
+    load();
+    const timer = window.setInterval(load, 15_000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [programId, normalizedGalleryUrl]);
 
   const selectLabel = (value: string) => {
+    updateProp(componentType, 'galleryUrl', null);
     updateProp(componentType, 'labelId', normalizeSlideshowLabelId(value));
     updateProp(componentType, 'labelIds', null);
     updateProp(componentType, 'mediaGroupId', null);
+  };
+
+  const selectSource = (value: string) => {
+    setSelectedSource(value);
+    if (value === 'gallery') {
+      updateProp(componentType, 'galleryUrl', galleryUrl || '');
+      updateProp(componentType, 'latestPhotos', normalizeGalleryPhotoLimit(props.latestPhotos));
+
+    } else {
+      updateProp(componentType, 'galleryUrl', null);
+      if (value === 'manual') selectLabel('');
+    }
   };
 
   const uploadImages = async (files: File[]) => {
@@ -100,6 +133,15 @@ export function SlideshowEditorFields({
       </div>
 
       <div className='space-y-2'>
+        <label className='block text-xs text-text-secondary'>Image source</label>
+        <Select value={source} onChange={selectSource} options={[
+          { value: 'manual', label: 'Manual images in scene metadata' },
+          { value: 'label', label: 'Image label' },
+          { value: 'gallery', label: 'Gallery' }
+        ]} />
+      </div>
+
+      {source === 'label' ? <div className='space-y-2'>
         <label className='block text-xs text-text-secondary'>Image label</label>
         <SearchableSelect value={selectedLabelId ?? ''}
           onChange={selectLabel}
@@ -114,9 +156,30 @@ export function SlideshowEditorFields({
         <p className='text-xs text-text-secondary'>
           {isLoadingMediaLabels ? 'Loading labels...' : usesLabel ? 'This slideshow follows the selected label in its saved order.' : 'Select a label to reuse the same images across scenes.'}
         </p>
-      </div>
+      </div> : null}
 
-      {!usesLabel ? (
+      {source === 'gallery' ? <div className='space-y-2 rounded border border-sand/30 p-3'>
+        <label className='block text-xs text-text-secondary'>Gallery page link</label>
+        <Input type='url' aria-label='Gallery page link' value={galleryUrl}
+          onChange={e => updateProp(componentType, 'galleryUrl', e.target.value)}
+          onBlur={e => updateProp(componentType, 'galleryUrl', e.target.value.trim() ? normalizeGalleryUrl(e.target.value) : null)}
+          placeholder='https://site/mediathek/gallery-id' />
+        <p className='text-xs text-text-secondary'>Linking this gallery sends its published photos on air without an approval step.</p>
+        <label className='block text-xs text-text-secondary'>Latest photos</label>
+        <Input aria-label='Latest photos' type='number' min={1} max={100} step={1} value={normalizeGalleryPhotoLimit(props.latestPhotos)}
+          onChange={e => updateProp(componentType, 'latestPhotos', normalizeGalleryPhotoLimit(Math.round(Number(e.target.value))))} />
+        {galleryFeed ? <>
+          <p className='text-xs text-text-secondary'>“{galleryFeed.name}” · {galleryFeed.photoCount} photos</p>
+          <div className='grid grid-cols-2 sm:grid-cols-3 gap-2'>
+            {galleryFeed.photos.slice(0, normalizeGalleryPhotoLimit(props.latestPhotos)).map(photo => (
+              <img key={`${photo.id}-${photo.url}`} src={photo.url} alt={photo.alt || photo.caption || ''} className='h-20 w-full rounded object-cover' />
+            ))}
+          </div>
+        </>
+          : normalizedGalleryUrl ? <p className='text-xs text-text-secondary'>Gallery details are available when this scene is on air or staged.</p> : null}
+      </div> : null}
+
+      {source === 'manual' ? (
         <div className='space-y-2'>
           <label className='block text-xs text-text-secondary'>Upload images</label>
           <FileInput accept='image/*' multiple disabled={isUploading}
@@ -128,7 +191,7 @@ export function SlideshowEditorFields({
         </div>
       ) : null}
 
-      {usesLabel ? (
+      {source === 'label' ? (
         <div className='space-y-2'>
           <p className='text-xs text-text-secondary'>{selectedLabel ? `Using label "${selectedLabel.name}"` : 'Selected label not found.'}</p>
           {selectedLabel && labeledImages.length > 0 ? (
@@ -141,7 +204,7 @@ export function SlideshowEditorFields({
             </div>
           ) : <p className='text-xs text-text-secondary'>No images have this label yet.</p>}
         </div>
-      ) : images.length > 0 ? (
+      ) : source === 'manual' && images.length > 0 ? (
         <div className='grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2'>
           {images.map((url, i) => (
             <div key={`${url}_${i}`} className='rounded border border-sand/30 bg-dark-sand/80 p-2 space-y-2'>

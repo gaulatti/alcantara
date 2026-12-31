@@ -128,7 +128,7 @@ export function ComponentPropsFields({
     case 'toni-logo':
       return <p className='text-xs text-text-secondary italic'>No configurable attributes.</p>;
     case 'slideshow':
-      return <SlideshowEditorFields componentType={componentType} props={props} updateProp={updateProp} mediaLabels={mediaLabels} isLoadingMediaLabels={isLoadingMediaLabels} />;
+      return <SlideshowEditorFields key={`${programId}:${sceneId}`} componentType={componentType} props={props} updateProp={updateProp} mediaLabels={mediaLabels} isLoadingMediaLabels={isLoadingMediaLabels} programId={programId} />;
     case 'video-stream':
       return (
         <div className='space-y-3'>

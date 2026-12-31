@@ -59,6 +59,7 @@ import { resolveToniChyronLeaf } from '../utils/toniChyronSequence';
 import { getSceneTransitionPreset, stingerTransitionPreset, type SceneTransitionPreset } from '../utils/sceneTransitions';
 import { loadChartLookup, realtimeChartValues, type ChartFeedLookup } from '../utils/chartFeed';
 import { LIVE_STORY_POLL_MS, liveStoryUrlsOfScenes, loadProgramLiveStories, withLiveStoryText, type LiveStoryFeed } from '../utils/liveStoryChyron';
+import { GALLERY_POLL_MS, galleryUrlsOfScenes, loadPreloadedProgramGalleries, normalizeGalleryPhotoLimit, normalizeGalleryUrl, type GalleryFeed } from '../utils/gallerySlideshow';
 import { chartLookupId, resolveChartDisplay } from '../utils/programChartValues';
 import { getProgramRealtimeSocketUrl } from '../utils/programRealtimeSocket';
 import { getProgramSlideshowLabelIds, getProgramSlideshowMediaGroupIds, interleave, labelIdsOf, sceneLabelIds } from '../utils/programSlideshow';
@@ -250,6 +251,8 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
   const [programStingers, setProgramStingers] = useState<Array<{ id: number; name: string; videoUrl: string; cutPointMs: number }>>([]);
   const [chartLookup, setChartLookup] = useState<ChartFeedLookup | null>(null);
   const [liveStoryFeeds, setLiveStoryFeeds] = useState<Record<string, LiveStoryFeed>>({});
+  const [galleryFeeds, setGalleryFeeds] = useState<Record<string, GalleryFeed>>({});
+  const activatedGalleries = useRef(new Set<string>());
   const [activeTransition, setActiveTransition] = useState<ActiveTransition | null>(null);
   const [fadeToBlackAudioGain, setFadeToBlackAudioGain] = useState(1);
   const previousFadeToBlackRef = useRef<boolean | null>(null);
@@ -1591,6 +1594,29 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
     };
   }, [liveStoryUrlsKey, programId]);
 
+  const galleryUrlsKey = galleryUrlsOfScenes(state?.activeScene, state?.stagedScene).join('\n');
+  useEffect(() => {
+    if (!galleryUrlsKey) { setGalleryFeeds({}); return; }
+    let cancelled = false;
+    let loading = false;
+    const loadGalleries = async () => {
+      if (loading) return;
+      loading = true;
+      try {
+        const ready = await loadPreloadedProgramGalleries(programId);
+        if (!cancelled) {
+          ready.forEach(feed => { if (feed.photos.length) activatedGalleries.current.add(feed.url); });
+          setGalleryFeeds(Object.fromEntries(ready.map(feed => [feed.url, feed])));
+        }
+      } catch (error) {
+        console.error('Failed to fetch the program galleries:', error);
+      } finally { loading = false; }
+    };
+    void loadGalleries();
+    const timer = window.setInterval(() => void loadGalleries(), GALLERY_POLL_MS);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [galleryUrlsKey, programId]);
+
   useSSE({
     url: apiUrl(`/program/${encodeURIComponent(programId)}/events`),
     onMessage: handleProgramEvent,
@@ -1761,11 +1787,15 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                 return <LiveIndicator key={componentType} animate={props.animate ?? true} />;
               case 'logo-widget':
                 return <LogoWidget key={componentType} logoUrl={props.logoUrl} position={props.position} />;
-              case 'slideshow':
+              case 'slideshow': {
+                const galleryUrl = typeof props.galleryUrl === 'string' ? normalizeGalleryUrl(props.galleryUrl) : '';
+                const galleryPhotos = galleryUrl ? galleryFeeds[galleryUrl]?.photos : undefined;
+                const galleryLimit = normalizeGalleryPhotoLimit(props.latestPhotos);
                 return (
                   <Slideshow
                     key={componentType}
                     images={resolveSlideshowImages(props as Record<string, unknown>)}
+                    galleryImages={galleryPhotos && (galleryPhotos.length > 0 || activatedGalleries.current.has(galleryUrl)) ? galleryPhotos.slice(0, galleryLimit).map(photo => photo.url) : undefined}
                     intervalMs={props.intervalMs}
                     transitionMs={props.transitionMs}
                     shuffle={props.shuffle}
@@ -1773,6 +1803,7 @@ function SceneProgram({ programId, confidenceMode, suppressGuestAudio }: { progr
                     kenBurns={props.kenBurns}
                   />
                 );
+              }
               case 'video-stream': {
                 // A scene bound to an external source shows its participant in the program's room, not the URL.
                 if (scene.externalSourceId) {
