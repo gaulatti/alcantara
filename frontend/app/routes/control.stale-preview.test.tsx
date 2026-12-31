@@ -252,3 +252,26 @@ it("leaves the program switched to as it is when a fade answer for the program l
   expect(screen.queryByRole("button", { name: "RESTORE PROGRAM" })).toBeNull();
   expect(screen.getByRole("button", { name: "Fade to black" })).toBeVisible();
 });
+
+// The event stream often delivers the event of a click before the click's own answer, both with the same version.
+// The answer is then "not newer", and the console used to put the earlier pick back: the server had staged the
+// scene, Preview showed the old one, and the operator clicked again and again.
+it("keeps the picked scene in Preview when its answer is not newer than what the console has seen", async () => {
+  open({
+    "POST /program/main/stage": Response.json({
+      stagedSceneId: headlines.id,
+      stagedScene: headlines,
+      version: 5,
+    }),
+  });
+  fireEvent.click(
+    (await screen.findAllByRole("button", { name: /Fictional headlines/ }))[0],
+  );
+  await waitFor(() =>
+    expect(server.requests("POST /program/main/stage")).toHaveLength(1),
+  );
+  await settle();
+
+  expect(screen.queryAllByText("Preview")).not.toHaveLength(0);
+  expect(screen.queryByText(/Could not prepare Preview/)).toBeNull();
+});

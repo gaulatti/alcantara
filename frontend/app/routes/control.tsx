@@ -2171,8 +2171,10 @@ export default function Control() {
         shouldApplyControlUpdatePayload,
       );
       if (!acceptedResult) {
-        // An answer the console has already moved past stages nothing, so the pick is not kept either.
-        undoPick();
+        // The event stream already told this console about the change (its event for this very click often arrives
+        // before this answer, carrying the same version) or about a later one. What is on screen is the server's
+        // word, so the pick is left alone: putting the earlier pick back here showed the old scene in Preview while
+        // the server had staged the new one, and the operator had to click again and again.
         return;
       }
       const { stagedSceneId, stagedScene } = acceptedResult;
